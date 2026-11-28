@@ -87,6 +87,37 @@ class NativeJournalHookTests(unittest.TestCase):
     def check(self, kind="Stop", **extra):
         return hook.check({"hook_event_name": kind, "transcript_path": str(self.path), **extra})
 
+    def test_cloud_skill_load_does_not_erase_an_earlier_announcement(self):
+        announce = {
+            "role": "assistant",
+            "content": [
+                {"type": "text", "text": "Saving this to HQ Operations as the Daily Receipt."}
+            ],
+        }
+        skill_text = {
+            "role": "user",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Base directory for this skill: /plugins/x/skills/y\n# Skill",
+                }
+            ],
+        }
+        prompt = {"role": "user", "content": [{"type": "text", "text": "Run the daily check."}]}
+        _, _, _, prose = hook.evidence([prompt, announce, skill_text])
+        self.assertEqual(len(prose), 1)
+        self.assertTrue(hook.announcement(prose[0][1]))
+        # A real new user request still starts a fresh turn.
+        _, _, _, prose = hook.evidence([prompt, announce, prompt])
+        self.assertEqual(prose, [])
+        # Text that merely mentions the phrase mid-message is a real request.
+        spoof = {
+            "role": "user",
+            "content": [{"type": "text", "text": "please see Base directory for this skill: x"}],
+        }
+        _, _, _, prose = hook.evidence([prompt, announce, spoof])
+        self.assertEqual(prose, [])
+
     def test_only_exact_host_bound_readonly_command_skips_write_preflight(self):
         for phase in ("plan", "verify"):
             self.assertEqual(
