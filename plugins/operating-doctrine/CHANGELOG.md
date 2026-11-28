@@ -1,3 +1,6 @@
+## 3.17.11 - 2026-11-28
+
+Return the Codex input rewrite decision with the session owner so browser job creation receives the owner at dispatch.
 ## 3.17.10 - 2026-11-28
 
 Run the browser cleanup pre-tool hook for Codex tool calls so browser job creation receives the owning session ID before the job starts.
