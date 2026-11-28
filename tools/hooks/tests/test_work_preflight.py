@@ -20,6 +20,110 @@ context_spec.loader.exec_module(context_module)
 client_module = context_module.load_client()
 
 
+class BackstopFailOpenTests(unittest.TestCase):
+    """The PreToolUse backstop blocks only on a live answer, never on an outage."""
+
+    POLICY = {
+        "version": 1,
+        "source": {"revision": "r", "url": "u", "decisionAuthority": {"status": "verified"}},
+        "checks": [
+            {"stage": s} for s in ["company_tool_builder", "skills_marketplace", "gap_build_list"]
+        ],
+        "items": [
+            {
+                "id": "lesson",
+                "aliases": ["capstone homework"],
+                "sourceRecovery": "closed",
+                "installed": True,
+                "replacementApproved": True,
+                "ownerSession": "owner",
+                "decisionUrl": "u",
+            }
+        ],
+    }
+
+    def run_backstop(self, tool_name, tool_input, urlopen):
+        with tempfile.TemporaryDirectory() as home:
+            root = pathlib.Path(home) / ".config/expert-partners"
+            root.mkdir(parents=True)
+            (root / "work-preflight-client.json").write_text(
+                json.dumps(
+                    {
+                        "endpoint": "https://example.com/api/tools/work_preflight",
+                        "credentialItem": "reference",
+                        "vault": "vault-reference",
+                    }
+                )
+            )
+            event = json.dumps({"tool_name": tool_name, "tool_input": tool_input})
+            out, err = io.StringIO(), io.StringIO()
+            with (
+                patch.dict(os.environ, {"HOME": home}),
+                patch.object(module.sys, "stdin", io.StringIO(event)),
+                patch.object(module.sys, "stdout", out),
+                patch.object(module.sys, "stderr", err),
+                patch("subprocess.run") as process,
+                patch("urllib.request.urlopen", side_effect=urlopen),
+            ):
+                process.return_value.stdout = json.dumps(
+                    {"fields": [{"id": "credential", "value": "test-only-token"}]}
+                )
+                code = module.main()
+        return code, out.getvalue(), err.getvalue()
+
+    def assert_allowed_with_one_line(self, result):
+        code, out, err = result
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertEqual(
+            json.loads(out)["hookSpecificOutput"]["additionalContext"],
+            module.UNAVAILABLE_CONTEXT,
+        )
+
+    def test_live_503_allows_the_call(self):
+        import urllib.error
+
+        def down(*args, **kwargs):
+            raise urllib.error.HTTPError("https://x", 503, "Service Unavailable", {}, None)
+
+        self.assert_allowed_with_one_line(self.run_backstop("ToolSearch", {"query": "x"}, down))
+
+    def test_timeout_allows_the_call(self):
+        def slow(*args, **kwargs):
+            raise TimeoutError("timed out")
+
+        self.assert_allowed_with_one_line(self.run_backstop("ToolSearch", {"query": "x"}, slow))
+
+    def test_five_second_deadline_allows_a_hung_call(self):
+        import time
+
+        started = time.time()
+        with patch.object(module, "LIVE_DEADLINE_SECONDS", 1):
+            result = self.run_backstop(
+                "ToolSearch", {"query": "x"}, lambda *a, **k: time.sleep(10)
+            )
+        self.assertLess(time.time() - started, 4)
+        self.assert_allowed_with_one_line(result)
+
+    def test_live_answer_still_blocks_a_closed_source_lookup(self):
+        answer = io.StringIO(json.dumps({"result": {"policy": self.POLICY}}))
+        code, out, err = self.run_backstop(
+            "ToolSearch",
+            {"query": "find the original capstone homework"},
+            lambda *a, **k: answer,
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(err)["code"], "SOURCE_RECOVERY_CLOSED")
+
+    def test_live_answer_allows_an_unrelated_call(self):
+        answer = io.StringIO(json.dumps({"result": {"policy": self.POLICY}}))
+        code, out, err = self.run_backstop(
+            "ToolSearch", {"query": "weather"}, lambda *a, **k: answer
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+
+
 class WorkPreflightTests(unittest.TestCase):
     def test_conflicting_known_id_and_outcome_cannot_route_to_the_wrong_owner(self):
         self.policy["items"].append(
@@ -130,7 +234,7 @@ class WorkPreflightTests(unittest.TestCase):
             )
         )
 
-    def test_factory_startup_failure_refuses_prompt_instead_of_informational_exit_two(self):
+    def test_factory_startup_failure_fails_open_with_one_line_of_context(self):
         output = io.StringIO()
         with (
             patch.object(
@@ -142,7 +246,11 @@ class WorkPreflightTests(unittest.TestCase):
             load.return_value.refresh.side_effect = RuntimeError("private provider detail")
             self.assertEqual(context_module.main(), 0)
         result = json.loads(output.getvalue())
-        self.assertFalse(result["continue"])
+        self.assertNotIn("continue", result)
+        self.assertEqual(result["hookSpecificOutput"]["hookEventName"], "SessionStart")
+        self.assertEqual(
+            result["hookSpecificOutput"]["additionalContext"], context_module.UNAVAILABLE_CONTEXT
+        )
         self.assertNotIn("private provider detail", output.getvalue())
 
     def _run_prompt_hook(self, refresh_effect):

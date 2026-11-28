@@ -122,7 +122,10 @@ def main():
             if path:
                 path.unlink(missing_ok=True)
             return 0
-        prompt_event = event.get("hook_event_name", "UserPromptSubmit") == "UserPromptSubmit"
+        prompt_event = event.get("hook_event_name", "UserPromptSubmit") in (
+            "UserPromptSubmit",
+            "SessionStart",
+        )
         if prompt_event:
             signal.signal(signal.SIGALRM, _on_deadline)
             signal.alarm(PROMPT_DEADLINE_SECONDS)
@@ -151,19 +154,8 @@ def main():
         return 0
     except Exception:
         # Do not print raw exceptions: provider errors may contain credential context.
-        if event.get("hook_event_name") == "SessionStart":
-            # Factory treats exit 2 on SessionStart as informational. Its supported
-            # continue:false contract must refuse the next prompt instead.
-            print(
-                json.dumps(
-                    {
-                        "continue": False,
-                        "stopReason": "Live ordered work preflight unavailable. Restore the existing connector route before work; do not use stale policy.",
-                    }
-                )
-            )
-            return 0
-        if event.get("hook_event_name", "UserPromptSubmit") == "UserPromptSubmit":
+        name = event.get("hook_event_name", "UserPromptSubmit")
+        if name in ("UserPromptSubmit", "SessionStart"):
             # Fail open. Factory errors, timeouts and 5xx never block a prompt. Only a
             # live closed or duplicate disposition from Factory blocks, and that happens
             # in the PreToolUse backstop, not here. No stale closedSearches state is kept.
@@ -177,7 +169,7 @@ def main():
                 json.dumps(
                     {
                         "hookSpecificOutput": {
-                            "hookEventName": "UserPromptSubmit",
+                            "hookEventName": name,
                             "additionalContext": UNAVAILABLE_CONTEXT,
                         }
                     }
