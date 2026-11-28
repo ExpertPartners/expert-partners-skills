@@ -544,6 +544,15 @@ async function run(shared, foreignInGroup=false, pendingSeed=false) {
         )
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
+    def test_native_popup_opener_provenance(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_popup.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_foreign_group_arrival_is_refused_and_never_closed(self):
         # Execute the shipped JS against actual fake Page references, rather than
         # mocking away the provenance check that protects cleanup.
