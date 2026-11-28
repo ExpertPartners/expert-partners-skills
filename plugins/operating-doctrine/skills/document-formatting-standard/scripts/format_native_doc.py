@@ -9,10 +9,17 @@ import json
 import math
 from pathlib import Path
 import re
+import shlex
 import sys
 import urllib.request
 
 MARKER = "NATIVE_DOC_VERIFIED "
+PLAN_MARKER = "NATIVE_DOC_PLAN "
+CANDIDATE_MARKER = "NATIVE_DOC_CANDIDATE "
+NATIVE_READ = "mcp__Google_Docs__read_doc"
+NATIVE_WRITE = "mcp__Google_Docs__update_doc"
+NATIVE_META = "mcp__Google_Drive__get_file_metadata"
+NATIVE_PDF = "mcp__Google_Drive__download_file_content"
 
 
 def digest(value):
@@ -458,6 +465,530 @@ def recheck_receipt(api, receipt):
     )
 
 
+def native_hook():
+    """Use the existing journal decoder and mutation classification, not another runtime."""
+    path = Path(__file__).resolve().parents[3] / "hooks/native_save.py"
+    spec = importlib.util.spec_from_file_location("formatter_native_journal", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def native_command(command, transcript, phase=None):
+    """Only the exact canonical, six-pair native invocation can emit a plan."""
+    try:
+        quote, escaped = None, False
+        for character in command:
+            if character in "\r\n":
+                return None
+            if escaped:
+                escaped = False
+            elif character == "\\" and quote != "'":
+                escaped = True
+            elif quote:
+                if character == quote:
+                    quote = None
+                elif quote == '"' and character in "$`":
+                    return None
+            elif character in ("'", '"'):
+                quote = character
+            elif character in ";&|<>$`()":
+                return None
+        parts = shlex.split(command)
+        if (
+            len(parts) != 14
+            or not re.fullmatch(
+                r"(?:(?:/usr/bin|/usr/local/bin|/opt/homebrew/bin)/)?python3(?:\.\d+)?",
+                parts[0],
+            )
+            or Path(parts[1]).resolve() != Path(__file__).resolve()
+            or set(parts[2::2])
+            != {
+                "--native-transcript",
+                "--phase",
+                "--document-id",
+                "--rulebook-id",
+                "--name",
+                "--parent-id",
+            }
+        ):
+            return None
+        args = dict(zip(parts[2::2], parts[3::2]))
+        if (
+            Path(args["--native-transcript"]).resolve() != Path(transcript).resolve()
+            or args["--phase"] not in ("plan", "verify")
+            or (phase is not None and args["--phase"] != phase)
+        ):
+            return None
+        return args
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def native_events(transcript):
+    """Pair actual host journal calls once; do not evaluate scripts or caller snapshots."""
+    hook = native_hook()
+    messages = hook.records(transcript)
+    require(messages, "Native journal has no supported conversation evidence")
+    calls, completed, events = {}, set(), []
+    for index, message in enumerate(messages):
+        for block in message.get("content", []):
+            if block.get("type") == "tool_use":
+                key = block["id"]
+                require(key not in calls, "Native journal repeats a tool call identity")
+                calls[key] = {
+                    "id": key,
+                    "at": index,
+                    "name": block["name"],
+                    "args": hook.operation(block["input"]),
+                }
+            elif block.get("type") == "tool_result":
+                key = block.get("tool_use_id")
+                if key not in calls or key in completed:
+                    continue
+                completed.add(key)
+                call = calls[key]
+                text = hook.text_content(block.get("content"))
+                failed = bool(block.get("is_error"))
+                blocked = failed and text.startswith("PreToolUse:") and "hook error:" in text
+                definite = hook.definitive_failure(call["name"], text)
+                events.append(
+                    {
+                        **call,
+                        "end": index,
+                        "text": text,
+                        "raw": block.get("content"),
+                        "data": hook.tool_payload(block.get("content")),
+                        "success": not failed,
+                        "definitive_failure": blocked or definite,
+                    }
+                )
+    for key, call in calls.items():
+        if key not in completed:
+            events.append(
+                {
+                    **call,
+                    "end": None,
+                    "text": "",
+                    "raw": None,
+                    "data": {},
+                    "success": None,
+                    "definitive_failure": False,
+                }
+            )
+    return sorted(events, key=lambda e: e["at"])
+
+
+def native_document(event, document_id, layout=True):
+    """Observed read_doc returns inline JSON with the full raw Docs API tab shape."""
+    require(
+        event["name"] == NATIVE_READ and event["success"] is True,
+        "A successful native read_doc is required",
+    )
+    require(event["args"].get("documentId") == document_id, "Native read requested the wrong Doc")
+    require(
+        set(event["args"]) <= {"documentId", "commentsIncluded"},
+        "Unsupported partial native Doc request",
+    )
+    doc = event["data"]
+    require(
+        isinstance(doc, dict) and doc.get("documentId") == document_id,
+        "Native Doc identity mismatch",
+    )
+    require(
+        not doc.get("truncated") and doc.get("nextOffset") is None,
+        "Native Doc response is incomplete",
+    )
+    require(
+        isinstance(doc.get("revisionId"), str) and doc["revisionId"],
+        "Native Doc revision is missing",
+    )
+    require(isinstance(doc.get("title"), str) and doc["title"], "Native Doc title is missing")
+    require(isinstance(doc.get("tabs"), list) and doc["tabs"], "Full native Doc tabs are missing")
+    # read_doc has no fields or tab selector. Missing boundaries are never a full read.
+    if layout:
+        supported_layout(doc)
+    for tab in doc["tabs"]:
+        items = tab["documentTab"]["body"]["content"]
+        require(isinstance(items, list) and items, "Native Doc body is missing")
+        boundary = 0
+        for item in items:
+            require(
+                item.get("startIndex", 0) == boundary, "Native Doc has a missing content boundary"
+            )
+            end = item.get("endIndex")
+            require(isinstance(end, int) and end > boundary, "Native Doc boundary is invalid")
+            if "paragraph" in item:
+                require(
+                    utf16(text_of(item)) == end - boundary,
+                    "Native Doc paragraph content is incomplete",
+                )
+            boundary = end
+    if layout:
+        require(bool(paragraphs(doc)), "Native Doc has no paragraph content")
+    return doc
+
+
+def native_authority_text(doc):
+    """Read authority text without imposing the target document's layout procedure."""
+
+    def text(value):
+        if isinstance(value, list):
+            return "".join(text(v) for v in value)
+        if not isinstance(value, dict):
+            return ""
+        if "textRun" in value:
+            return value["textRun"].get("content", "")
+        return "".join(text(v) for v in value.values())
+
+    return text(doc["tabs"])
+
+
+def native_metadata(event, document_id):
+    """Fail closed until the actual Cowork metadata result binding is observed."""
+    raise ValueError("UNSUPPORTED native metadata response binding; save remains unverified")
+
+
+def native_pdf(event, document_id):
+    """Fail closed until the actual Cowork PDF byte envelope is observed."""
+    raise ValueError("UNSUPPORTED native PDF response binding; save remains unverified")
+
+
+def native_identity(meta, document_id, name, parent):
+    require(
+        meta.get("id") == document_id
+        and meta.get("name") == name
+        and parent in meta.get("parents", [])
+        and meta.get("trashed") is False
+        and meta.get("mimeType") == "application/vnd.google-apps.document",
+        "Exact native Doc name, home or active identity mismatch",
+    )
+
+
+def native_core_plan(doc, authority, name):
+    """Pure supported Docs planning. It never writes, exports or imports Mac credentials."""
+    supported_layout(doc)
+    spec = policy(native_authority_text(authority))
+    projection = source_projection_integrity("".join(text_of(p) for p in paragraphs(doc)))
+    style_requests(doc, spec, name)  # Refuse unsupported styles before preparation.
+    prepare = preparation(doc, name)
+    return {
+        "stage": "prepare" if prepare else "style",
+        "requests": prepare or style_requests(doc, spec, name),
+        "source_projections": projection,
+    }
+
+
+def native_preserved(before, after, name, allow_title_insert=False):
+    before_text = [text_of(p) for p in paragraphs(before) if text_of(p).strip()]
+    after_text = [text_of(p) for p in paragraphs(after) if text_of(p).strip()]
+    insert_request = {"insertText": {"location": {"index": 1}, "text": title_subject(name) + "\n"}}
+    inserted = (
+        allow_title_insert
+        and insert_request in preparation(before, name)
+        and after_text == [title_subject(name) + "\n"] + before_text
+    )
+    require(after_text == before_text or inserted, "Native formatting changed existing wording")
+    require(
+        links_of(after, drop_first=inserted) == links_of(before),
+        "Native formatting changed existing links",
+    )
+    require(
+        source_projection_integrity("".join(text_of(p) for p in paragraphs(before)))
+        == source_projection_integrity("".join(text_of(p) for p in paragraphs(after))),
+        "Native formatting changed source projections",
+    )
+
+
+def native_latest(events, name, key, value, after=-1, before=None):
+    candidates = [
+        e
+        for e in events
+        if e["name"] == name
+        and e["args"].get(key) == value
+        and e["success"] is True
+        and e["at"] > after
+        and (before is None or e["end"] < before)
+    ]
+    require(candidates, "Required fresh native tool evidence is missing")
+    return max(candidates, key=lambda e: e["at"])
+
+
+def native_mutations(events, transcript, document_id, after=-1):
+    hook = native_hook()
+    result = []
+    for event in events:
+        if event["at"] <= after or event["definitive_failure"]:
+            continue
+        if event["name"] in ("Bash", "Execute") and native_command(
+            event["args"].get("command", ""), transcript
+        ):
+            continue  # The native planner/verifier has no external write route.
+        if not hook.is_write(event["name"], event["args"]):
+            continue
+        targets = hook.request_ids(event["name"], event["args"])
+        if not targets or document_id in targets:
+            result.append(event)
+    return result
+
+
+def native_plan_records(events, transcript, document_id, rulebook_id, name, parent):
+    result = []
+    for event in events:
+        if event["name"] not in ("Bash", "Execute") or event["success"] is not True:
+            continue
+        args = native_command(event["args"].get("command", ""), transcript, "plan")
+        if not args or any(
+            args[k] != v
+            for k, v in {
+                "--document-id": document_id,
+                "--rulebook-id": rulebook_id,
+                "--name": name,
+                "--parent-id": parent,
+            }.items()
+        ):
+            continue
+        lines = [
+            line[len(PLAN_MARKER) :]
+            for line in event["text"].splitlines()
+            if line.startswith(PLAN_MARKER)
+        ]
+        if len(lines) == 1:
+            plan = json.loads(lines[0])
+            require(isinstance(plan, dict), "Native plan is malformed")
+            result.append((event, plan))
+    return result
+
+
+def native_completed_cycle(events, transcript, document_id, rulebook_id, name, parent):
+    """A paired canonical verification closes one formatting cycle, not the whole chat."""
+    boundary = -1
+    for event in events:
+        if event["name"] not in ("Bash", "Execute") or event["success"] is not True:
+            continue
+        args = native_command(event["args"].get("command", ""), transcript, "verify")
+        if not args or any(
+            args[key] != value
+            for key, value in {
+                "--document-id": document_id,
+                "--rulebook-id": rulebook_id,
+                "--name": name,
+                "--parent-id": parent,
+            }.items()
+        ):
+            continue
+        lines = [
+            line[len(CANDIDATE_MARKER) :]
+            for line in event["text"].splitlines()
+            if line.startswith(CANDIDATE_MARKER)
+        ]
+        if len(lines) != 1:
+            continue
+        receipt = json.loads(lines[0])
+        require(isinstance(receipt, dict), "Native candidate is malformed")
+        if (
+            receipt.get("verified") is True
+            and receipt.get("transport") == "native_journal"
+            and receipt.get("document_id") == document_id
+            and receipt.get("name") == name
+            and receipt.get("url") == f"https://docs.google.com/document/d/{document_id}/edit"
+            and parent in receipt.get("parents", [])
+            and receipt.get("native_transcript") == str(Path(transcript).resolve())
+            and all(
+                isinstance(receipt.get(key), str) and receipt[key]
+                for key in ("revision", "native_sha256", "content_sha256", "pdf_sha256")
+            )
+        ):
+            boundary = event["end"]
+    return boundary
+
+
+def native_title_insertion(events, plans, baseline_id, name):
+    expected = {"insertText": {"location": {"index": 1}, "text": title_subject(name) + "\n"}}
+    inserted = 0
+    for plan_event, plan in plans:
+        mutation = plan.get("mutation", {})
+        if (
+            plan.get("baseline_read_id") == baseline_id
+            and plan.get("stage") == "prepare"
+            and expected in mutation.get("requests", [])
+        ):
+            matches = [
+                e
+                for e in events
+                if e["name"] == NATIVE_WRITE
+                and e["success"] is True
+                and e["at"] > plan_event["end"]
+                and e["args"] == mutation
+            ]
+            require(len(matches) == 1, "Planned native title insertion lacks one actual mutation")
+            inserted += 1
+    require(inserted <= 1, "Native formatting planned duplicate title insertion")
+    return inserted == 1
+
+
+def native_baseline(events, transcript, source, authority, document_id, rulebook_id, name, parent):
+    boundary = native_completed_cycle(events, transcript, document_id, rulebook_id, name, parent)
+    prior_plans = [
+        (event, plan)
+        for event, plan in native_plan_records(
+            events, transcript, document_id, rulebook_id, name, parent
+        )
+        if event["at"] > boundary
+    ]
+    if not prior_plans:
+        require(source["at"] > boundary, "The new native save cycle needs a fresh source read")
+        return source["id"]
+    prior_event, prior = prior_plans[-1]
+    writes = native_mutations(events, transcript, document_id, prior_event["at"])
+    require(
+        len(writes) == 1
+        and writes[0]["name"] == NATIVE_WRITE
+        and writes[0]["success"] is True
+        and writes[0]["at"] > prior_event["end"]
+        and writes[0]["args"] == prior.get("mutation"),
+        "An unfinished native formatting cycle has an unexpected, missing or pending write",
+    )
+    require(
+        digest(authority) == prior.get("rulebook_native_sha256")
+        and not native_mutations(events, transcript, rulebook_id, prior_event["at"]),
+        "Native Rulebook changed during the unfinished formatting cycle",
+    )
+    baseline_id = prior.get("baseline_read_id")
+    original = next((e for e in events if e["id"] == baseline_id), None)
+    require(original is not None, "Native plan baseline is missing")
+    native_preserved(
+        native_document(original, document_id),
+        native_document(source, document_id),
+        name,
+        allow_title_insert=native_title_insertion(events, prior_plans, baseline_id, name),
+    )
+    return baseline_id
+
+
+def native_plan(transcript, document_id, rulebook_id, name, parent):
+    require(document_id != rulebook_id, "The formatter never modifies its authority")
+    events = native_events(transcript)
+    source = native_latest(events, NATIVE_READ, "documentId", document_id)
+    authority_event = native_latest(events, NATIVE_READ, "documentId", rulebook_id)
+    doc = native_document(source, document_id)
+    authority = native_document(authority_event, rulebook_id, layout=False)
+    baseline = native_baseline(
+        events, transcript, source, authority, document_id, rulebook_id, name, parent
+    )
+    meta = native_metadata(native_latest(events, NATIVE_META, "fileId", document_id), document_id)
+    native_identity(meta, document_id, name, parent)
+    require(
+        not any(
+            e["end"] is None or e["end"] >= source["at"]
+            for e in native_mutations(events, transcript, document_id)
+        ),
+        "A later or overlapping native write invalidated the source read",
+    )
+    core = native_core_plan(doc, authority, name)
+    return {
+        "verified": False,
+        "transport": "native_journal",
+        "stage": core["stage"],
+        "document_id": document_id,
+        "name": name,
+        "parents": meta["parents"],
+        "source_read_id": source["id"],
+        "baseline_read_id": baseline,
+        "authority_read_id": authority_event["id"],
+        "rulebook_id": rulebook_id,
+        "source_native_sha256": digest(doc),
+        "rulebook_native_sha256": digest(authority),
+        "source_projections": core["source_projections"],
+        "mutation": {
+            "documentId": document_id,
+            "requests": core["requests"],
+            "writeControl": {"requiredRevisionId": doc["revisionId"]},
+        },
+    }
+
+
+def native_verify(transcript, document_id, rulebook_id, name, parent, expected_transcript=None):
+    if expected_transcript is not None:
+        require(
+            Path(transcript).resolve() == Path(expected_transcript).resolve(),
+            "Native journal differs from the actual host event",
+        )
+    events = native_events(transcript)
+    plans = native_plan_records(events, transcript, document_id, rulebook_id, name, parent)
+    require(plans and plans[-1][1].get("stage") == "style", "No canonical native style plan exists")
+    plan_event, plan = plans[-1]
+    writes = native_mutations(events, transcript, document_id, plan_event["at"])
+    require(
+        len(writes) == 1
+        and writes[0]["name"] == NATIVE_WRITE
+        and writes[0]["success"] is True
+        and writes[0]["at"] > plan_event["end"]
+        and writes[0]["args"] == plan.get("mutation"),
+        "Native style write is missing, changed or superseded",
+    )
+    write = writes[0]
+    before = next((e for e in events if e["id"] == plan.get("baseline_read_id")), None)
+    require(before is not None, "Native source baseline is missing")
+    baseline = native_document(before, document_id)
+    exported = native_latest(events, NATIVE_PDF, "fileId", document_id, write["end"])
+    source = native_latest(
+        events, NATIVE_READ, "documentId", document_id, write["end"], before=exported["at"]
+    )
+    saved = native_document(source, document_id)
+    authority_event = native_latest(events, NATIVE_READ, "documentId", rulebook_id, write["end"])
+    authority = native_document(authority_event, rulebook_id, layout=False)
+    require(
+        digest(authority) == plan.get("rulebook_native_sha256"),
+        "Native Rulebook changed during formatting",
+    )
+    native_preserved(
+        baseline,
+        saved,
+        name,
+        allow_title_insert=native_title_insertion(
+            events, plans, plan.get("baseline_read_id"), name
+        ),
+    )
+    spec = policy(native_authority_text(authority))
+    verify_native(saved, spec, name)
+    meta = native_metadata(
+        native_latest(events, NATIVE_META, "fileId", document_id, exported["end"]), document_id
+    )
+    native_identity(meta, document_id, name, parent)
+    require(
+        meta["parents"] == plan.get("parents"), "Native owning parents changed during formatting"
+    )
+    pdf = native_pdf(exported, document_id)
+    terminal_event = native_latest(events, NATIVE_READ, "documentId", document_id, exported["end"])
+    terminal = native_document(terminal_event, document_id)
+    require(
+        terminal["revisionId"] == saved["revisionId"] and digest(terminal) == digest(saved),
+        "Native Doc changed across PDF export",
+    )
+    verify_pdf(pdf, saved, spec)
+    return {
+        "verified": True,
+        "transport": "native_journal",
+        "host_bound": expected_transcript is not None,
+        "native_transcript": str(Path(transcript).resolve()),
+        "document_id": document_id,
+        "name": name,
+        "url": f"https://docs.google.com/document/d/{document_id}/edit",
+        "parents": meta["parents"],
+        "revision": saved["revisionId"],
+        "native_sha256": digest(saved),
+        "content_sha256": digest([text_of(p) for p in paragraphs(saved)]),
+        "rulebook_revision": authority["revisionId"],
+        "rendered_font_sizes": True,
+        "pdf_sha256": hashlib.sha256(pdf).hexdigest(),
+        "source_projections": plan["source_projections"],
+        "plan_tool_use_id": plan_event["id"],
+        "write_tool_use_id": write["id"],
+        "terminal_read_tool_use_id": terminal_event["id"],
+    }
+
+
 def format_doc(api, document_id, rulebook_id, name, parent):
     require(
         re.fullmatch(r"[A-Za-z0-9_-]+", document_id)
@@ -560,13 +1091,47 @@ def format_doc(api, document_id, rulebook_id, name, parent):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ["adapter", "document-id", "rulebook-id", "name", "parent-id", "subject"]:
+    for flag in ["document-id", "rulebook-id", "name", "parent-id"]:
         parser.add_argument("--" + flag, required=True)
+    transport = parser.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--adapter")
+    transport.add_argument("--native-transcript")
+    parser.add_argument("--subject")
+    parser.add_argument("--phase", choices=["plan", "verify"])
     args = parser.parse_args()
+    if args.adapter and (not args.subject or args.phase):
+        parser.error("Mac adapter transport requires subject and does not use phase")
+    if args.native_transcript and (not args.phase or args.subject):
+        parser.error("Native journal transport requires phase and does not use subject")
     # Check verification dependency before any write.
     import pypdf  # noqa: F401
 
     try:
+        if args.native_transcript:
+            if args.phase == "plan":
+                print(
+                    PLAN_MARKER
+                    + json.dumps(
+                        native_plan(
+                            args.native_transcript,
+                            args.document_id,
+                            args.rulebook_id,
+                            args.name,
+                            args.parent_id,
+                        )
+                    )
+                )
+            else:
+                receipt = native_verify(
+                    args.native_transcript,
+                    args.document_id,
+                    args.rulebook_id,
+                    args.name,
+                    args.parent_id,
+                )
+                print(CANDIDATE_MARKER + json.dumps(receipt))
+                print(f"[{receipt['name']}]({receipt['url']})")
+            return 0
         receipt = format_doc(
             Google(args.adapter, args.subject),
             args.document_id,
@@ -576,7 +1141,10 @@ def main():
         )
         print(MARKER + json.dumps(receipt))
         print(f"[{receipt['name']}]({receipt['url']})")
-    except Exception:
+    except Exception as error:
+        if args.native_transcript and str(error).startswith("UNSUPPORTED native "):
+            print(str(error), file=sys.stderr)
+            return 1
         print(
             "Native formatting/readback failed; no verified save receipt. Inspect the exact document before retrying.",
             file=sys.stderr,
