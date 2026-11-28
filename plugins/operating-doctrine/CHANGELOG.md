@@ -1,3 +1,6 @@
+## 3.17.15 - 2026-11-28
+
+Add canonical native journal planning and verification for supported cloud document connectors while preserving the Mac adapter and explicit unsupported-runtime limits.
 ## 3.17.14 - 2026-11-28
 
 Reconcile simultaneous same-origin reannouncements of closed SDK handles only through exact attached native targets and previously checkpointed owned tab identities. Cross-origin replacement retains explicit policy checks; unknown arrivals and foreign targets remain refused.
