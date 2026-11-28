@@ -1,3 +1,8 @@
+## 3.17.1 - 2026-11-28
+
+Recognize payment popups whose opener is preserved only in native browser target metadata. Require an exact attached target, an already owned parent and the existing owned window and group. Unproven or foreign pages remain refused.
+
+Report missing native-save transcript evidence as an explicit unverified Stop warning instead of an unresolvable retry loop. Known document writes still deny without evidence, and readable-transcript formatting and delivery checks remain enforced.
 ## 3.17.0 - 2026-11-28
 
 Add open-department-or-workspace for complete Claude department and workspace setup, from duplicate-work preflight and restricted Drive homes through scoped gateway delivery, Project instruction readback, tool and sharing checks, source intake and the existing map's real-task completion test.
