@@ -11,7 +11,22 @@ import importlib.util
 import os
 from pathlib import Path
 import re
+import signal
 import sys
+
+# A Factory outage must never hold up work. Hard 5 second budget, then allow.
+LIVE_DEADLINE_SECONDS = 5
+UNAVAILABLE_CONTEXT = (
+    "Preflight unavailable, proceed and route new builds through the existing owner."
+)
+
+
+class LiveDeadline(Exception):
+    pass
+
+
+def _on_deadline(signum, frame):
+    raise LiveDeadline()
 
 
 def check(policy, data):
@@ -201,7 +216,26 @@ def main():
             )
             client = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(client)
-            policy = client.refresh()
+            # Fail open when the live owner is down. Only a live answer can block.
+            try:
+                signal.signal(signal.SIGALRM, _on_deadline)
+                signal.alarm(LIVE_DEADLINE_SECONDS)
+                try:
+                    policy = client.refresh()
+                finally:
+                    signal.alarm(0)
+            except Exception:
+                print(
+                    json.dumps(
+                        {
+                            "hookSpecificOutput": {
+                                "hookEventName": "PreToolUse",
+                                "additionalContext": UNAVAILABLE_CONTEXT,
+                            }
+                        }
+                    )
+                )
+                return 0
             state_path = client.session_state_path(data)
             if state_path and state_path.exists():
                 data.update(json.loads(state_path.read_text()))
