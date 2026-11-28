@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from native_tab_ownership import finish, ledger
+from native_tab_ownership import finish, ledger, read_json
 
 
 def observer_generation():
@@ -167,6 +167,37 @@ class ObserverBackend:
         return "close_unverified"
 
 
+def deferred_open_commands(config, message):
+    """Defer a legacy client's new allocation, never an already working job."""
+    root = Path(config["state_dir"])
+    reservation = read_json(root / "restart-reservation.json")
+    if (
+        message.get("protocol") != 2
+        or not reservation
+        or reservation.get("expires_at", 0) <= time.time()
+        or not isinstance(reservation.get("allowed_clients"), list)
+    ):
+        return []
+    allowed = set(x for x in reservation["allowed_clients"] if isinstance(x, str))
+    commands = []
+    for tab in message["tabs"]:
+        client = tab.get("aiClient", "")
+        if not isinstance(client, str):
+            continue
+        match = re.fullmatch(r"EP .+\[([a-f0-9]{8})\]", client)
+        if not match or client in allowed:
+            continue
+        rows = [read_json(path) for path in root.glob(match.group(1) + "*.json")]
+        matches = [row for row in rows if row and row.get("client_name") == client]
+        # A ready job may have beaten the observer event. Preserve it and wait
+        # for its normal finish, rather than interrupt actual browser work.
+        if len(matches) == 1 and matches[0].get("status") in ("starting", "connecting"):
+            commands.append(
+                {"windowId": tab["windowId"], "tabId": tab["tabId"], "urlClass": tab["urlClass"]}
+            )
+    return commands
+
+
 def reply(value):
     encoded = json.dumps(value).encode()
     sys.stdout.buffer.write(struct.pack("<I", len(encoded)) + encoded)
@@ -191,7 +222,13 @@ def main():
             if time.monotonic() - last_sweep >= 20:
                 finish(config, api=api, current=current, scope=api.handles)
                 last_sweep = time.monotonic()
-            reply({"ok": True, "tabs": count, "close_tabs": api.commands})
+            reply(
+                {
+                    "ok": True,
+                    "tabs": count,
+                    "close_tabs": deferred_open_commands(config, message) + api.commands,
+                }
+            )
         except Exception:
             # Native messaging stdout is framed. No exception, event URL or
             # vendor payload is printed into Chrome logs.

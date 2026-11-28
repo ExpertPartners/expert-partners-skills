@@ -159,6 +159,36 @@ class NativeTabTests(unittest.TestCase):
         self.assertEqual(set(browser.closed), {100, 300})
         self.assertEqual([row["tabId"] for row in browser.rows], [200])
 
+    def test_restart_defers_only_new_unready_connector_and_never_active_work(self):
+        root = Path(self.temporary.name)
+        old = "EP old [aaaaaaaa]"
+        new = "EP new [bbbbbbbb]"
+        reservation = root / "restart-reservation.json"
+        reservation.write_text(
+            json.dumps({"expires_at": time.time() + 60, "allowed_clients": [old]})
+        )
+        receipt = root / ("b" * 32 + ".json")
+        original = {"status": "starting", "client_name": new}
+        receipt.write_text(json.dumps(original))
+        message = {
+            "protocol": 2,
+            "tabs": [
+                {**tab(100, 10), "aiClient": old},
+                {**tab(200, 20), "aiClient": new},
+                tab(300, 30),
+            ],
+        }
+        self.assertEqual(
+            host.deferred_open_commands(self.config, message),
+            [{"tabId": 200, "windowId": 20, "urlClass": "https"}],
+        )
+        self.assertEqual(json.loads(receipt.read_text()), original)
+        receipt.write_text(json.dumps({**original, "status": "ready"}))
+        self.assertEqual(host.deferred_open_commands(self.config, message), [])
+        reservation.write_text(json.dumps({"expires_at": time.time() - 1, "allowed_clients": []}))
+        receipt.write_text(json.dumps(original))
+        self.assertEqual(host.deferred_open_commands(self.config, message), [])
+
     def test_popup_moved_to_new_window_inherits_owner_across_profiles(self):
         for profile in ("Default", "Profile 2", "Profile 3"):
             with self.subTest(profile=profile):
