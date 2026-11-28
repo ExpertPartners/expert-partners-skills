@@ -3275,6 +3275,28 @@ process.__epBrowserJob={task:page};
             for client in clients:
                 client.close()
 
+    def test_restart_reservation_refuses_new_allocation_before_opening_control(self):
+        with tempfile.TemporaryDirectory() as root:
+            route = self.route(root)
+            (Path(root) / "restart-reservation.json").write_text(
+                json.dumps({"session_id": "restart-test", "expires_at": time.time() + 60})
+            )
+            with patch.object(route, "open_control") as control:
+                with self.assertRaisesRegex(Refusal, "browser_restart_maintenance"):
+                    route.start("new task", "another-session")
+                control.assert_not_called()
+            self.assertEqual(route.jobs, {})
+
+    def test_restart_reservation_does_not_block_cleanup_bootstrap(self):
+        with tempfile.TemporaryDirectory() as root:
+            route = self.route(root)
+            route.config = {"bootstrap_lock": str(Path(root) / "bootstrap.lock")}
+            (Path(root) / "restart-reservation.json").write_text(
+                json.dumps({"session_id": "restart-test", "expires_at": time.time() + 60})
+            )
+            with b.Route.bootstrap(route):
+                self.assertEqual(route.jobs, {})
+
 
 if __name__ == "__main__":
     unittest.main()

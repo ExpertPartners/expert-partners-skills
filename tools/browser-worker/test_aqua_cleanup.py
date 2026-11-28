@@ -51,6 +51,29 @@ class AquaCleanupTests(unittest.TestCase):
             with self.assertRaisesRegex(AquaRefusal, "inventory_invalid"):
                 client.inventory()
 
+    def test_only_read_only_census_retries_transient_browser_handoff(self):
+        client = AquaCleanup("/test/helper", "0" * 64, "/test/private")
+        with (
+            patch.object(
+                client,
+                "_invoke",
+                side_effect=[AquaRefusal("aqua_chrome_script_failed"), {"tabs": []}],
+            ) as run,
+            patch.object(helper.time, "sleep"),
+        ):
+            self.assertEqual(client.inventory(), [])
+            self.assertEqual(run.call_count, 2)
+        with patch.object(client, "_invoke", side_effect=AquaRefusal("aqua_helper_refused")) as run:
+            with self.assertRaises(AquaRefusal):
+                client.inventory()
+            self.assertEqual(run.call_count, 1)
+        with patch.object(
+            client, "_invoke", side_effect=AquaRefusal("aqua_chrome_script_failed")
+        ) as run:
+            with self.assertRaises(AquaRefusal):
+                client.close(14, 17, "blank")
+            self.assertEqual(run.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

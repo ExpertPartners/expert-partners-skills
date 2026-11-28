@@ -29,5 +29,7 @@ paths = [
 regexTarget = "line"
 regexes = [
   '''PW_TOKEN_ITEM=[a-z0-9]{26}\b''',
+  # Public RSA SPKI for Chrome extension identity, not a signing key or API credential.
+  '''^\s*"key":\s*"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2SChhqb33JzynqHEDiNlUVwI6SgttTQhqJCc5gGeC2YQ\+UUmPeTwd\+xhTM\+YAxvEaHLezlWZhWNQpTBzILZKrumiGqnc6kh7a\+n71Bw9cksVjQVrONeEOsrUCVNnbbgbp7ya18DgUBx1Ab4Hqh3HZPeLtJcdnDj9256jpRk/oteyWmiToavhy3yL4hxQYJOQrxAumIaWOPmyY697BGG3i4dGzMnwdza7xSgqiGr4j2qUcFLh1C\+J2qiOcESBnrRlyKv/kdKZfM3sPc5ADjpQSS43EuFzSmLxXTx2RScnC9wKpeK0FcDTsw/RMtV\+hFXtpObknqSkoGq8GPWiLuS6WQIDAQAB",?\s*$''',
 ]
 

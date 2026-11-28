@@ -11,6 +11,58 @@ import sys
 import time
 
 
+def browser_operation(name, args):
+    text = json.dumps(args)
+    return bool(
+        re.search(r"browser_|playwright|remote_desktop|computer_use", name, re.I)
+        or re.search(
+            r"browser_[a-z]+|playwright|chrome_profile_state\.py|Google Chrome\.app|tell application.{0,8}Google Chrome|osascript|open.{0,50}Chrome|chromium\.launch",
+            text,
+            re.I,
+        )
+    )
+
+
+def opening_guard(name, args, owner):
+    text = json.dumps(args)
+    if name == "functions.exec" and "tools.exec_command" not in text:
+        return None
+    if re.search(r"remote_desktop|computer_use", name, re.I) and re.search(
+        r"new.?window|(?:command|cmd|ctrl|control).{0,5}(?:\+|down).{0,5}n|open_application|launch_app",
+        text,
+        re.I,
+    ):
+        return (
+            "Open the requested existing M2 Chrome profile with chrome_profile_state.py --session "
+            + owner
+            + " --purpose first. GUI creation of unowned root windows is disabled; work in the returned exact window."
+        )
+    if not re.search(r"Bash|exec_command|shell|Execute|functions.exec", name):
+        return None
+    if "chrome_profile_state.py" in text and "--open" in text:
+        if "--session" not in text or "--purpose" not in text:
+            return (
+                "AI browser opens must include --session "
+                + owner
+                + " and --purpose with the actual task. The opener enrolls its tabs automatically; no browser job registration is needed."
+            )
+        return None
+    if (
+        re.search(
+            r"chromium\.launch\s*\(|--user-data-dir|make new (?:window|tab)|tabs\.push\(|(?:/usr/bin/open|\bopen)\s+(?:-n\s+)?-a\s+.{0,50}Chrome",
+            text,
+            re.I,
+        )
+        or "Chrome.app/Contents/MacOS/Google Chrome" in text
+    ):
+        return (
+            "Use the existing M2 chrome_profile_state.py opener with --session "
+            + owner
+            + " --purpose and the assigned --open profile. Direct unowned browser creation is disabled so cleanup can close every AI tab while preserving human tabs."
+        )
+    return None
+
+
 def job_ids(value):
     if isinstance(value, str):
         try:
@@ -24,7 +76,17 @@ def job_ids(value):
         job_id = value.get("job_id")
         if isinstance(job_id, str) and re.fullmatch(r"[0-9a-f]{32}", job_id):
             yield job_id
-        for key in ("content", "text", "result", "tool_response"):
+        for key in (
+            "content",
+            "text",
+            "result",
+            "tool_response",
+            "output",
+            "stdout",
+            "structuredContent",
+            "data",
+            "results",
+        ):
             if key in value:
                 yield from job_ids(value[key])
 
@@ -37,6 +99,41 @@ def handle(payload, dispatch):
     name = payload.get("tool_name", "")
     args = payload.get("tool_input") or {}
     marker = marker_dir() / session_id
+    is_browser = browser_operation(name, args)
+    native_enabled = os.environ.get("EP_NATIVE_TAB_TRACKING") == "1"
+    if native_enabled and event == "PreToolUse" and is_browser:
+        reason = opening_guard(name, args, session_id)
+        if reason:
+            return {"decision": "block", "reason": reason}
+        if (
+            name.endswith("browser_job_start")
+            or "browser_job_start" in json.dumps(args)
+            or ("chrome_profile_state.py" in json.dumps(args) and "--open" in json.dumps(args))
+        ):
+            status = dispatch({"action": "browser_open_preflight", "session_id": session_id})
+            if status and status.get("maintenance"):
+                return {
+                    "decision": "block",
+                    "reason": "Chrome's full shutdown test has a brief maintenance reservation. Existing browser steps may finish; new browser opens resume when the test releases it.",
+                }
+        marker.touch(mode=0o600)
+    if native_enabled and event == "PostToolUse" and is_browser:
+        if "browser_job_start" in json.dumps(args) and not name.endswith("browser_job_start"):
+            for job_id in set(job_ids(payload.get("tool_response"))):
+                dispatch({"action": "bind", "session_id": session_id, "job_id": job_id})
+        response = payload.get("tool_response") or {}
+        failed = bool(payload.get("tool_error")) or (
+            isinstance(response, dict)
+            and (
+                response.get("isError") or response.get("is_error") or response.get("exit_code", 0)
+            )
+        )
+        dispatch(
+            {
+                "action": "finish_native_session" if failed else "observe_tabs",
+                "session_id": session_id,
+            }
+        )
     if event == "PreToolUse" and name.endswith("browser_job_start"):
         marker.touch(mode=0o600)
         rewrite = {
@@ -118,8 +215,14 @@ def write_receipt(session_id, event, report):
         "event": event,
         "at": time.time(),
         "queued": isinstance(report, dict) and bool(report.get("queued")),
-        "closed": sorted(x["job_id"] for x in rows if x.get("status") == "finished"),
-        "other": sorted((x["job_id"], x["status"]) for x in rows if x.get("status") != "finished"),
+        "closed": sorted(
+            x["job_id"] for x in rows if x.get("status") in ("finished", "native_ui_closed")
+        ),
+        "other": sorted(
+            (x["job_id"], x["status"])
+            for x in rows
+            if x.get("status") not in ("finished", "native_ui_closed")
+        ),
     }
     path = receipt_dir() / (session_id + ".json")
     temporary = path.with_suffix(".tmp")
@@ -200,7 +303,11 @@ def main():
     payload = {}
     try:
         payload = json.loads(sys.stdin.read(1048576))
-        print(json.dumps(handle(payload, dispatch)))
+        result = handle(payload, dispatch)
+        if result.get("decision") == "block" and payload.get("hook_event_name") == "PreToolUse":
+            print(result["reason"], file=sys.stderr)
+            return 2
+        print(json.dumps(result))
         return 0
     except Exception:
         # Do not echo tool input, command argv or remote output.

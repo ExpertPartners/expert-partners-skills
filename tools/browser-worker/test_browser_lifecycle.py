@@ -281,6 +281,36 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(report[0]["status"], "preserved_uncertain")
             self.assertEqual(json.loads((Path(root) / (row["job_id"] + ".json")).read_text()), row)
 
+    def test_proved_preallocation_lock_failure_opens_nothing_and_keeps_failed_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            row = self.receipt(
+                root,
+                status="failed",
+                generation=None,
+                metadata=None,
+                ownership_pending=False,
+                allocation_failure={
+                    "stage": "bootstrap_lock",
+                    "class": "bootstrap_busy_retry_not_replay",
+                },
+            )
+            lifecycle.bind(root, row["job_id"], "done")
+            lifecycle.terminal(root, "done", "Stop")
+            with patch.object(lifecycle, "control") as control:
+                report = lifecycle.sweep({"state_dir": root})
+            control.assert_not_called()
+            self.assertEqual(
+                report,
+                [
+                    {
+                        "job_id": row["job_id"],
+                        "status": "allocation_not_started",
+                        "original_status": "failed",
+                    }
+                ],
+            )
+            self.assertEqual(json.loads((Path(root) / (row["job_id"] + ".json")).read_text()), row)
+
     def null_id_failure(self, root, job_id="f" * 32, **fields):
         return self.receipt(
             root,
@@ -673,20 +703,50 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
             row = json.loads((Path(root) / lifecycle.SWEEP_LOG).read_text())
             self.assertEqual(row["reason"], "nothing_to_close")
 
-    def test_browser_host_sweep_runs_every_fifteen_minutes(self):
+    def test_browser_host_sweep_and_observer_install_without_opening_a_window(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)
             runtime = home / "runtime"
             (runtime / "scripts").mkdir(parents=True)
+            (runtime / "observer").mkdir()
+            (runtime / "observer/manifest.json").write_bytes(
+                (SCRIPTS.parent / "observer/manifest.json").read_bytes()
+            )
+            import hashlib
+
+            assets = [
+                "scripts/native_tab_ownership.py",
+                "scripts/native_tab_host.py",
+                "scripts/chrome_profile_state.py",
+                "observer/manifest.json",
+                "observer/background.js",
+                "observer/proof.html",
+                "observer/proof.js",
+                "observer/refresh.html",
+                "observer/refresh.js",
+            ]
+            manifest = []
+            for name in assets:
+                source = SCRIPTS.parent / name
+                (runtime / name).write_bytes(source.read_bytes())
+                manifest.append(hashlib.sha256(source.read_bytes()).hexdigest() + "  ./" + name)
+            (runtime / "checksums.sha256").write_text("\n".join(manifest))
             route = home / "route.json"
             route.write_text(json.dumps({"state_dir": str(home / "state")}))
             with patch.object(installer, "verified_runtime", side_effect=lambda r: Path(r)):
                 installer.install(runtime, sys.executable, home, route_config=route)
             plist = home / "Library/LaunchAgents/com.expertpartners.browser-window-sweep.plist"
             agent = installer.plistlib.loads(plist.read_bytes())
-            self.assertEqual(agent["StartInterval"], 900)
+            self.assertEqual(agent["StartInterval"], 60)
             self.assertNotIn("StartCalendarInterval", agent)
             self.assertEqual(agent["ProgramArguments"][-1], "--sweep-unowned")
+            manifest = (
+                home
+                / "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.expertpartners.browser_tab_observer.json"
+            )
+            self.assertEqual(
+                json.loads(manifest.read_text())["name"], "com.expertpartners.browser_tab_observer"
+            )
 
     def test_user_hooks_survive_pins_preserve_existing_hooks_and_are_idempotent(self):
         with tempfile.TemporaryDirectory() as root:
@@ -705,6 +765,84 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
             installer.merge_hooks(codex, command, "codex")
             self.assertEqual(
                 json.loads(codex.read_text())["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 3
+            )
+
+
+class StaleFacadeTests(unittest.TestCase):
+    ROUTE = "/cfg/route.json"
+
+    def fixture(self, directory, entry_runtime, receipts):
+        root = Path(directory)
+        entry = root / "entry.sh"
+        entry.write_text(
+            "#!/bin/sh\nexec python3 /m/browser-jobs-runtime-"
+            + entry_runtime
+            + "/browser-automation/scripts/browser_jobs.py --config "
+            + self.ROUTE
+            + "\n"
+        )
+        for name, row in receipts.items():
+            (root / (name + ".json")).write_text(json.dumps(row))
+        return {"state_dir": directory, "current_entry_scripts": [str(entry)]}
+
+    def runner(self, processes, sockets):
+        def run(arguments, **kwargs):
+            if arguments[0].endswith("ps"):
+                text = "".join(
+                    " %d 1 python3 /m/browser-jobs-runtime-%s/browser-automation/scripts/"
+                    "browser_jobs.py --config %s\n" % (pid, runtime, self.ROUTE)
+                    for pid, runtime in processes
+                )
+            else:
+                text = "".join(
+                    "python 1 u unix 0 0 0 /c/%s\n" % name for name in sockets[int(arguments[-1])]
+                )
+            return subprocess.CompletedProcess(arguments, 0, text, "")
+
+        return run
+
+    def test_idle_old_runtime_is_retired_and_current_and_active_survive(self):
+        now = 1_000_000.0
+        with tempfile.TemporaryDirectory() as directory:
+            busy = "a" * 32
+            config = self.fixture(
+                directory,
+                "new",
+                {
+                    busy: {
+                        "status": "ready",
+                        "control_socket": "control-" + "1" * 16 + ".sock",
+                        "updated": now - 60,
+                    },
+                    "b" * 32: {
+                        "status": "failed",
+                        "control_socket": "control-" + "2" * 16 + ".sock",
+                        "updated": now - 99999,
+                    },
+                },
+            )
+            sockets = {
+                11: {"control-" + "1" * 16 + ".sock"},
+                12: {"control-" + "2" * 16 + ".sock"},
+                13: set(),
+            }
+            runner = self.runner([(11, "old"), (12, "old"), (13, "new")], sockets)
+            with patch.object(lifecycle.os, "kill") as kill:
+                report = lifecycle.reap_stale_facades(config, self.ROUTE, runner, now)
+            kill.assert_called_once_with(12, lifecycle.signal.SIGTERM)
+            self.assertEqual(
+                sorted((r["action"], r["pid"]) for r in report), [("closed", 12), ("held", 11)]
+            )
+
+    def test_unprovable_current_runtime_reaps_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {"state_dir": directory, "current_entry_scripts": [directory + "/missing.sh"]}
+            runner = self.runner([(5, "old")], {5: set()})
+            with patch.object(lifecycle.os, "kill") as kill:
+                self.assertEqual(lifecycle.reap_stale_facades(config, self.ROUTE, runner), [])
+            kill.assert_not_called()
+            self.assertEqual(
+                lifecycle.reap_stale_facades({"state_dir": directory}, self.ROUTE, runner), []
             )
 
 

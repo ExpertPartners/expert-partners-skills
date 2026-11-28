@@ -35,7 +35,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "browser_job_start$",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",

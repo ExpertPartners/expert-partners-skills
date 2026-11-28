@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Expert Partners AI Tab Cleanup",
+  "version": "1.0.0",
+  "description": "Tracks AI-owned tabs and their popups for exact cleanup without clearing profile data.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2SChhqb33JzynqHEDiNlUVwI6SgttTQhqJCc5gGeC2YQ+UUmPeTwd+xhTM+YAxvEaHLezlWZhWNQpTBzILZKrumiGqnc6kh7a+n71Bw9cksVjQVrONeEOsrUCVNnbbgbp7ya18DgUBx1Ab4Hqh3HZPeLtJcdnDj9256jpRk/oteyWmiToavhy3yL4hxQYJOQrxAumIaWOPmyY697BGG3i4dGzMnwdza7xSgqiGr4j2qUcFLh1C+J2qiOcESBnrRlyKv/kdKZfM3sPc5ADjpQSS43EuFzSmLxXTx2RScnC9wKpeK0FcDTsw/RMtV+hFXtpObknqSkoGq8GPWiLuS6WQIDAQAB",
+  "permissions": [
+    "tabs",
+    "storage",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

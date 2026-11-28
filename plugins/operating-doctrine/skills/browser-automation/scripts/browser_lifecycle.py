@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -214,7 +215,19 @@ def record_census(root, job_id, census_at, windows, tabs, reference):
 def sweep(config, session_id=None):
     """Terminal owner evidence is mandatory. Unknown/active receipts are untouched."""
     with ledger_lock(config["state_dir"], "sweep.lock"):
-        return _sweep(config, session_id)
+        from native_tab_ownership import finish
+
+        native = finish(config, session_id)
+        report = _sweep(config, session_id)
+        report.extend(
+            {
+                "job_id": "native-window-" + str(row["window_id"]),
+                "status": "preserved_uncertain" if row["remaining_tabs"] else "native_ui_closed",
+            }
+            for row in native
+            if not row["job_id"]
+        )
+        return report
 
 
 def valid_generation(value):
@@ -301,6 +314,9 @@ def generation_attests(root, job_id, receipt):
 
 def _sweep(config, session_id=None):
     root = Path(config["state_dir"]).expanduser()
+    from native_tab_ownership import closed_jobs
+
+    native_closed = closed_jobs(config) if (root / "native-tabs.json").exists() else set()
     outcomes = []
     for path in sorted((root / "owners").glob("*.json")):
         try:
@@ -310,6 +326,39 @@ def _sweep(config, session_id=None):
                 continue
             receipt_path = root / (job_id + ".json")
             receipt = json.loads(receipt_path.read_text())
+            if (
+                receipt.get("status") == "failed"
+                and receipt.get("allocation_failure")
+                == {"stage": "bootstrap_lock", "class": "bootstrap_busy_retry_not_replay"}
+                and receipt.get("ownership_pending") is False
+                and all(
+                    receipt.get(key) is None
+                    for key in (
+                        "generation",
+                        "metadata",
+                        "initial_connector",
+                        "allocation_birth",
+                        "relay_pid",
+                    )
+                )
+            ):
+                outcomes.append(
+                    {
+                        "job_id": job_id,
+                        "status": "allocation_not_started",
+                        "original_status": "failed",
+                    }
+                )
+                continue
+            if job_id in native_closed:
+                outcomes.append(
+                    {
+                        "job_id": job_id,
+                        "status": "native_ui_closed",
+                        "original_status": receipt["status"],
+                    }
+                )
+                continue
             if receipt["status"] == "finished":
                 # The receipt is the lasting record, so a long-finished owner
                 # row is dropped to keep the ledger and the sweep bounded.
@@ -358,6 +407,108 @@ def _sweep(config, session_id=None):
         except Exception:
             outcomes.append({"job_id": path.stem, "status": "preserved_uncertain"})
     return outcomes
+
+
+STALE_FACADE_IDLE_SECONDS = 7200
+_FACADE_RUNTIME = re.compile(r"(/\S*browser-jobs-runtime-[^/\s]+)/")
+_CONTROL_SOCKET = re.compile(r"control-[0-9a-f]{16}\.sock")
+
+
+def facade_processes(config_path, runner=subprocess.run):
+    """Running job facades for this route: pid, parent, runtime directory."""
+    result = runner(
+        ["/bin/ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=20
+    )
+    found = []
+    for line in result.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3 or "browser_jobs.py" not in parts[2] or str(config_path) not in parts[2]:
+            continue
+        runtime = _FACADE_RUNTIME.search(parts[2])
+        if parts[0].isdigit() and runtime:
+            found.append({"pid": int(parts[0]), "runtime": runtime.group(1)})
+    return found
+
+
+def facade_sockets(pid, runner=subprocess.run):
+    result = runner(
+        ["/usr/sbin/lsof", "-nP", "-p", str(pid)], capture_output=True, text=True, timeout=20
+    )
+    return set(_CONTROL_SOCKET.findall(result.stdout))
+
+
+def reap_stale_facades(config, route, runner=subprocess.run, now=None):
+    """Retire idle job facades that run a runtime the route no longer launches.
+
+    A facade keeps the code it loaded. After an upgrade, an old facade keeps
+    allocating browser jobs without the newer guards (restart reservation,
+    connector handoff). Entry scripts named in `current_entry_scripts` define
+    which runtimes are current. A facade is retired only when it is on another
+    runtime and none of its jobs (matched through its control socket) was
+    active inside the idle window. The entry points are never touched.
+    """
+    entries = config.get("current_entry_scripts") or []
+    if not entries:
+        return []
+    root = Path(config["state_dir"]).expanduser()
+    now = time.time() if now is None else now
+    current = set()
+    for entry in entries:
+        try:
+            match = _FACADE_RUNTIME.search(Path(entry).read_text())
+        except OSError:
+            return []  # cannot prove which runtime is current; reap nothing
+        if not match:
+            return []
+        current.add(match.group(1))
+    receipts = []
+    for path in root.glob("*.json"):
+        if not re.fullmatch(r"[0-9a-f]{32}", path.stem):
+            continue
+        try:
+            receipt = json.loads(path.read_text())
+            receipts.append((receipt, path.stat().st_mtime))
+        except (OSError, ValueError):
+            continue
+    report = []
+    for facade in facade_processes(route, runner):
+        if facade["runtime"] in current:
+            continue
+        try:
+            sockets = facade_sockets(facade["pid"], runner)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        busy = any(
+            r.get("control_socket") in sockets
+            and r.get("status") in ("starting", "ready")
+            and now - max(mtime, r.get("updated") or 0) < STALE_FACADE_IDLE_SECONDS
+            for r, mtime in receipts
+        )
+        if busy:
+            report.append(
+                sweep_log(
+                    root,
+                    {"action": "held", "reason": "stale_runtime_job_active", "pid": facade["pid"]},
+                )
+            )
+            continue
+        try:
+            os.kill(facade["pid"], signal.SIGTERM)
+            outcome = "retired_stale_runtime_facade"
+        except ProcessLookupError:
+            continue
+        report.append(
+            sweep_log(
+                root,
+                {
+                    "action": "closed",
+                    "reason": outcome,
+                    "pid": facade["pid"],
+                    "runtime": facade["runtime"],
+                },
+            )
+        )
+    return report
 
 
 def sweep_log(root, row):
@@ -459,6 +610,9 @@ def sweep_unowned(config):
     session or a foreign group is held and logged, never closed. One held job
     holds its whole session, because the exact finish runs per session.
     """
+    from native_tab_ownership import finish as finish_native
+
+    finish_native(config)
     root = Path(config["state_dir"]).expanduser()
     hosts = protected_hosts(config)
     live = live_sessions()
@@ -599,7 +753,7 @@ def main():
             args.reference,
         )
     elif args.sweep_unowned:
-        report = sweep_unowned(config)
+        report = sweep_unowned(config) + reap_stale_facades(config, args.config.resolve())
     elif args.sweep:
         report = sweep(config, args.session)
     else:
@@ -608,6 +762,9 @@ def main():
         if request["action"] == "bind":
             report = bind(config["state_dir"], request["job_id"], session_id)
         elif request["action"] == "finish_session":
+            from native_tab_ownership import mark_terminal
+
+            mark_terminal(config, session_id)
             terminal(config["state_dir"], session_id, request["event"])
             if request["event"] in ("SessionEnd", "Interrupt"):
                 # Codex permits only three seconds for SessionEnd. Persist
@@ -635,6 +792,37 @@ def main():
                 report = {"queued": True}
             else:
                 report = sweep(config, session_id)
+        elif request["action"] == "observe_tabs":
+            from native_tab_ownership import observe
+
+            report = {"observed_tabs": len(observe(config, owner=session_id))}
+        elif request["action"] == "finish_native_session":
+            from native_tab_ownership import finish
+
+            report = finish(config, session_id, native_only=True)
+        elif request["action"] == "browser_open_preflight":
+            from native_tab_ownership import maintenance
+
+            report = {"maintenance": maintenance(config, session_id)}
+            if not report["maintenance"]:
+                from browser_jobs import chrome_is_running
+
+                if not chrome_is_running():
+                    from chrome_profile_state import ensure_keychain, owner_only, profile_arguments
+
+                    profile_path = (
+                        Path.home() / ".config/expert-partners/chrome-profile-state/config.json"
+                    )
+                    profile = json.loads(owner_only(profile_path).read_text())
+                    ensure_keychain(profile)
+                    arguments = profile_arguments(profile, "Default") + ["--no-startup-window"]
+                    subprocess.run(arguments, check=True, capture_output=True, timeout=20)
+                    for _ in range(30):
+                        if chrome_is_running():
+                            break
+                        time.sleep(0.1)
+                    else:
+                        raise RuntimeError("browser_background_start_unverified")
         else:
             raise ValueError("unknown_lifecycle_request")
     print(json.dumps(report))

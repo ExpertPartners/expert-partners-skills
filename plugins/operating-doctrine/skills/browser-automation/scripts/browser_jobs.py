@@ -1349,6 +1349,10 @@ class Route:
             raise Refusal("job_name_required")
         if owner_session_id is not None:
             identifier(owner_session_id)
+        from native_tab_ownership import maintenance
+
+        if maintenance({"state_dir": str(self.root)}, owner_session_id):
+            raise Refusal("browser_restart_maintenance")
         job_id = uuid.uuid4().hex
         job = {
             "job_id": job_id,
