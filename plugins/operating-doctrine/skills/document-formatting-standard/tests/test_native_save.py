@@ -748,8 +748,17 @@ class ConnectorEvidenceTests(unittest.TestCase):
                 with self.subTest(row=row):
                     path.write_text(json.dumps(row) + "\n")
                     result = hook.check({"hook_event_name": "Stop", "transcript_path": str(path)})
-                    self.assertEqual("block", result["decision"])
-                    self.assertIn("unverified", result["reason"].lower())
+                    self.assertEqual({"systemMessage"}, set(result))
+                    self.assertIn("unverified", result["systemMessage"].lower())
+                    denied = hook.check(
+                        {
+                            "hook_event_name": "PreToolUse",
+                            "transcript_path": str(path),
+                            "tool_name": "mcp__Google_Docs__update_doc",
+                            "tool_input": {"documentId": "synthetic", "requests": []},
+                        }
+                    )
+                    self.assertEqual("deny", denied["hookSpecificOutput"]["permissionDecision"])
 
     def test_real_messages_preserve_harmless_metadata_and_normalize_string_content(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -824,7 +833,7 @@ class ConnectorEvidenceTests(unittest.TestCase):
                     ),
                 )
 
-    def test_missing_or_unreadable_transcript_has_explicit_unverified_denial(self):
+    def test_missing_transcript_warns_at_stop_but_still_denies_writes(self):
         with tempfile.TemporaryDirectory() as folder:
             broken = Path(folder) / "broken.jsonl"
             broken.write_text("not valid JSON\n")
@@ -844,9 +853,9 @@ class ConnectorEvidenceTests(unittest.TestCase):
                         if value is not None:
                             event["transcript_path"] = value
                         result = hook.check(event)
-                        self.assertEqual("block", result["decision"])
-                        self.assertIn("unverified", result["reason"].lower())
-                        self.assertIn("runtime", result["reason"].lower())
+                        self.assertEqual({"systemMessage"}, set(result))
+                        self.assertIn("unverified", result["systemMessage"].lower())
+                        self.assertIn("runtime", result["systemMessage"].lower())
             result = hook.check(
                 {
                     "hook_event_name": "PreToolUse",
