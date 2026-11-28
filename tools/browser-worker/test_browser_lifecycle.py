@@ -648,6 +648,23 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
             (runtime / "observer/manifest.json").write_bytes(
                 (SCRIPTS.parent / "observer/manifest.json").read_bytes()
             )
+            import hashlib
+
+            assets = [
+                "scripts/native_tab_ownership.py",
+                "scripts/native_tab_host.py",
+                "scripts/chrome_profile_state.py",
+                "observer/manifest.json",
+                "observer/background.js",
+                "observer/proof.html",
+                "observer/proof.js",
+            ]
+            manifest = []
+            for name in assets:
+                source = SCRIPTS.parent / name
+                (runtime / name).write_bytes(source.read_bytes())
+                manifest.append(hashlib.sha256(source.read_bytes()).hexdigest() + "  ./" + name)
+            (runtime / "checksums.sha256").write_text("\n".join(manifest))
             route = home / "route.json"
             route.write_text(json.dumps({"state_dir": str(home / "state")}))
             with patch.object(installer, "verified_runtime", side_effect=lambda r: Path(r)):

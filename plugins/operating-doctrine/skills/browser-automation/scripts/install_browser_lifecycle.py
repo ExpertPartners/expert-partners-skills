@@ -109,6 +109,39 @@ def install(
     }
     if not ssh_target:
         config = json.loads(route_config.read_text())
+        packaged = {}
+        for line in (runtime / "checksums.sha256").read_text().splitlines():
+            digest, name = line.split(None, 1)
+            packaged[name.removeprefix("./")] = digest
+        assets = [
+            "scripts/native_tab_ownership.py",
+            "scripts/native_tab_host.py",
+            "scripts/chrome_profile_state.py",
+            "observer/manifest.json",
+            "observer/background.js",
+            "observer/proof.html",
+            "observer/proof.js",
+        ]
+        for name in assets:
+            path = runtime / name
+            if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != packaged.get(
+                name
+            ):
+                raise ValueError("native_browser_asset_mismatch")
+        observer_home = home / ".local/share/expert-partners/browser-tab-observer"
+        observer_home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for name in assets:
+            if name.startswith("observer/"):
+                atomic(observer_home / Path(name).name, (runtime / name).read_bytes(), 0o600)
+        atomic_json(
+            observer_home / ".installed-source.json",
+            {
+                "runtime": str(runtime),
+                "checksums": {
+                    name: packaged[name] for name in assets if name.startswith("observer/")
+                },
+            },
+        )
         observer = json.loads((runtime / "observer/manifest.json").read_text())
         public = base64.b64decode(observer["key"])
         observer_id = "".join(chr(97 + int(c, 16)) for c in hashlib.sha256(public).hexdigest()[:32])
@@ -145,7 +178,7 @@ def install(
             profile = json.loads(profile_config.read_text())
             profile.update(tab_route_config=str(route_config), observer_extension_id=observer_id)
             atomic_json(profile_config, profile)
-        report.update(observer_id=observer_id, observer_path=str(runtime / "observer"))
+        report.update(observer_id=observer_id, observer_path=str(observer_home))
         log = Path(config["state_dir"]) / "sweep-cleanup.log"
         plist = home / "Library/LaunchAgents/com.expertpartners.browser-window-sweep.plist"
         plist.parent.mkdir(parents=True, exist_ok=True)

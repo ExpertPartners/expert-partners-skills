@@ -166,6 +166,35 @@ class NativeTabTests(unittest.TestCase):
             )
         self.assertEqual(result["decision"], "block")
 
+    def test_wrapped_mcp_start_is_gated_and_bound_from_its_result(self):
+        calls = []
+        args = {"code": "text(await tools.mcp__playwright__browser_job_start({name:'task'}))"}
+        with patch.dict(
+            os.environ,
+            {"EP_NATIVE_TAB_TRACKING": "1", "EP_BROWSER_LIFECYCLE_SESSIONS": self.temporary.name},
+        ):
+            denied = hook.handle(
+                {
+                    "session_id": "session",
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "functions.exec",
+                    "tool_input": args,
+                },
+                lambda request: {"maintenance": True},
+            )
+            self.assertEqual(denied["decision"], "block")
+            hook.handle(
+                {
+                    "session_id": "session",
+                    "hook_event_name": "PostToolUse",
+                    "tool_name": "functions.exec",
+                    "tool_input": args,
+                    "tool_response": {"output": json.dumps({"job_id": "b" * 32})},
+                },
+                calls.append,
+            )
+        self.assertIn({"action": "bind", "session_id": "session", "job_id": "b" * 32}, calls)
+
     def test_jobless_open_requires_session_and_purpose(self):
         self.assertIsNotNone(
             hook.opening_guard("Bash", {"cmd": "chrome_profile_state.py --open Default"}, "session")

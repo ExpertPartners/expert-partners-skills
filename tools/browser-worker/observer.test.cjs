@@ -23,7 +23,7 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
   };
   vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,
     '../../plugins/operating-doctrine/skills/browser-automation/observer/background.js'), 'utf8'), {
-    chrome, Map, Set, crypto: { randomUUID: () => 'a'.repeat(32) },
+    chrome, Map, Set, URL, crypto: { randomUUID: () => 'a'.repeat(32) },
     setTimeout: () => 1, clearTimeout: () => {}, setInterval: callback => intervals.push(callback),
   });
   await new Promise(resolve => setImmediate(resolve));

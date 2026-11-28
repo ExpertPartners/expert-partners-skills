@@ -16,7 +16,7 @@ def browser_operation(name, args):
     return bool(
         re.search(r"browser_|playwright|remote_desktop|computer_use", name, re.I)
         or re.search(
-            r"chrome_profile_state\.py|Google Chrome\.app|tell application.{0,8}Google Chrome|osascript|open.{0,50}Chrome|chromium\.launch",
+            r"browser_[a-z]+|playwright|chrome_profile_state\.py|Google Chrome\.app|tell application.{0,8}Google Chrome|osascript|open.{0,50}Chrome|chromium\.launch",
             text,
             re.I,
         )
@@ -76,7 +76,17 @@ def job_ids(value):
         job_id = value.get("job_id")
         if isinstance(job_id, str) and re.fullmatch(r"[0-9a-f]{32}", job_id):
             yield job_id
-        for key in ("content", "text", "result", "tool_response"):
+        for key in (
+            "content",
+            "text",
+            "result",
+            "tool_response",
+            "output",
+            "stdout",
+            "structuredContent",
+            "data",
+            "results",
+        ):
             if key in value:
                 yield from job_ids(value[key])
 
@@ -95,8 +105,10 @@ def handle(payload, dispatch):
         reason = opening_guard(name, args, session_id)
         if reason:
             return {"decision": "block", "reason": reason}
-        if name.endswith("browser_job_start") or (
-            "chrome_profile_state.py" in json.dumps(args) and "--open" in json.dumps(args)
+        if (
+            name.endswith("browser_job_start")
+            or "browser_job_start" in json.dumps(args)
+            or ("chrome_profile_state.py" in json.dumps(args) and "--open" in json.dumps(args))
         ):
             status = dispatch({"action": "browser_open_preflight", "session_id": session_id})
             if status and status.get("maintenance"):
@@ -106,6 +118,9 @@ def handle(payload, dispatch):
                 }
         marker.touch(mode=0o600)
     if native_enabled and event == "PostToolUse" and is_browser:
+        if "browser_job_start" in json.dumps(args) and not name.endswith("browser_job_start"):
+            for job_id in set(job_ids(payload.get("tool_response"))):
+                dispatch({"action": "bind", "session_id": session_id, "job_id": job_id})
         response = payload.get("tool_response") or {}
         failed = bool(payload.get("tool_error")) or (
             isinstance(response, dict)
