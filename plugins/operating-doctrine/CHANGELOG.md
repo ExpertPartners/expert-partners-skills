@@ -1,3 +1,6 @@
+## 3.17.16 - 2026-11-28
+
+Wait for the documented protocol-v2 blank handoff of a fresh private connection before adopting its connector. A delayed extension handoff no longer races the following identity probe. Multiple pages and unrelated destinations remain refused, with no business action replay.
 ## 3.17.15 - 2026-11-28
 
 Add canonical native journal planning and verification for supported cloud document connectors while preserving the Mac adapter and explicit unsupported-runtime limits.
