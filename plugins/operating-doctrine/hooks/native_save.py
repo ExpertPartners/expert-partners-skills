@@ -389,8 +389,13 @@ def tool_payload(raw):
             return {}
     if isinstance(raw, list) and len(raw) == 1 and isinstance(raw[0], dict):
         return tool_payload(raw[0].get("text"))
-    if not isinstance(raw, dict) or raw.get("isError") or raw.get("error"):
+    if not isinstance(raw, dict) or raw.get("isError") or raw.get("is_error") or raw.get("error"):
         return {}
+    if isinstance(raw.get("status"), int):
+        if not 200 <= raw["status"] < 300 or raw.get("truncated"):
+            return {}
+        if "response" in raw:
+            return tool_payload(raw["response"])
     for key in ("structuredContent", "result"):
         if key in raw:
             return tool_payload(raw[key])
@@ -469,8 +474,8 @@ def cloud_check(event):
                 if session and saves and all(parent and content for parent, content in saves):
                     return {}
                 if db.execute("INSERT OR IGNORE INTO warnings VALUES (?,1)", (key,)).rowcount:
-                    return {"systemMessage": WARNING}
-                return {}
+                    return {"continue": False, "stopReason": WARNING}
+                return {"continue": False}
             if not session:
                 return {}
             write = is_write(name, args)
@@ -512,7 +517,7 @@ def cloud_check(event):
                 "additionalContext": "After saving, read the same file back through Drive, Docs or the brain gateway. Include its file ID, owning parent and nonempty content.",
             }
         }
-    return {}
+    return {"continue": False} if kind == "Stop" else {}
 
 
 def check(event, recheck=None):
@@ -579,7 +584,11 @@ def check(event, recheck=None):
                     "permissionDecisionReason": reason,
                 }
             }
-        return {} if event.get("stop_hook_active") else {"decision": "block", "reason": reason}
+        return (
+            {"continue": False}
+            if event.get("stop_hook_active")
+            else {"continue": False, "stopReason": reason}
+        )
     skills, writes, receipts, prose = evidence(messages)
     if kind == "PreToolUse" and is_write(event["tool_name"], event["tool_input"]):
         missing = SKILLS - skills

@@ -749,8 +749,19 @@ class ConnectorEvidenceTests(unittest.TestCase):
                 with self.subTest(row=row):
                     path.write_text(json.dumps(row) + "\n")
                     result = hook.check({"hook_event_name": "Stop", "transcript_path": str(path)})
-                    self.assertEqual("block", result["decision"])
-                    self.assertIn("unverified", result["reason"].lower())
+                    self.assertIs(False, result["continue"])
+                    self.assertIn("unverified", result["stopReason"].lower())
+                    self.assertEqual(
+                        "deny",
+                        hook.check(
+                            {
+                                "hook_event_name": "PreToolUse",
+                                "transcript_path": str(path),
+                                "tool_name": "mcp__Google_Docs__update_doc",
+                                "tool_input": {"documentId": "synthetic"},
+                            }
+                        )["hookSpecificOutput"]["permissionDecision"],
+                    )
 
     def test_real_messages_preserve_harmless_metadata_and_normalize_string_content(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -831,8 +842,10 @@ class ConnectorEvidenceTests(unittest.TestCase):
             for body in ["", "invalid json"]:
                 path.write_text(body)
                 base = {"transcript_path": str(path), "hook_event_name": "Stop"}
-                self.assertEqual("block", hook.check(base)["decision"])
-                self.assertEqual({}, hook.check({**base, "stop_hook_active": True}))
+                self.assertIs(False, hook.check(base)["continue"])
+                self.assertEqual(
+                    {"continue": False}, hook.check({**base, "stop_hook_active": True})
+                )
                 result = hook.check(
                     {
                         **base,
@@ -871,10 +884,10 @@ class CloudHookTests(unittest.TestCase):
 
     def test_once_across_missing_paths_and_stops(self):
         self.write()
-        self.assertIn("systemMessage", self.event("Stop", transcript_path="/no-such-session"))
-        self.assertEqual({}, self.event("Stop", stop_hook_active=True))
-        self.assertEqual({}, self.event("Stop"))
-        self.assertIn("systemMessage", self.event("Stop", session_id="another"))
+        self.assertIn("stopReason", self.event("Stop", transcript_path="/no-such-session"))
+        self.assertEqual({"continue": False}, self.event("Stop", stop_hook_active=True))
+        self.assertEqual({"continue": False}, self.event("Stop"))
+        self.assertIn("stopReason", self.event("Stop", session_id="another"))
 
     def test_native_docs_and_drive_evidence_must_follow_last_write(self):
         self.write()
@@ -892,7 +905,7 @@ class CloudHookTests(unittest.TestCase):
         )
         self.assertEqual({}, self.event("Stop"))
         self.write()
-        self.assertIn("unverified", self.event("Stop")["systemMessage"])
+        self.assertIn("unverified", self.event("Stop")["stopReason"])
 
     def test_gateway_actual_envelope_and_nested_folder(self):
         self.write()
@@ -931,7 +944,7 @@ class CloudHookTests(unittest.TestCase):
                 {"id": "saved"},
                 {**response, "contentSha256": "digest"},
             )
-        self.assertIn("systemMessage", self.event("Stop"))
+        self.assertIn("stopReason", self.event("Stop"))
 
 
 class SourceProjectionTests(unittest.TestCase):
