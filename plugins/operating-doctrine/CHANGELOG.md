@@ -1,3 +1,6 @@
+## 3.17.2 - 2026-11-28
+
+Use the native hook stop-with-reason response for unavailable transcript evidence. A warning alone can re-enter Stop on some hosts; stop processing explicitly while keeping the save unverified and preserving known-write denials.
 ## 3.17.1 - 2026-11-28
 
 Recognize payment popups whose opener is preserved only in native browser target metadata. Require an exact attached target, an already owned parent and the existing owned window and group. Unproven or foreign pages remain refused.
