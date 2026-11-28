@@ -87,6 +87,8 @@ Secrets live only in 1Password and in the Worker's Cloudflare secrets. Nothing i
 | `WITHHELD_ARCHIVE_ROOTS` | JSON array of Drive archive folder ids withheld with all their descendants (not a credential, kept out of this public repository) |
 | `ROW_CURSOR_KEY` | HMAC key for spreadsheet row-page cursors, base64url of 32 random bytes, used for nothing else |
 
+The `ep-epic` workspace scope routes the EPIC home under EP Company Core. Its dedicated workspace profile and EP CEO can read it; Allison and Don retain EP leader access. Unrelated departments gain no EPIC access and Don gains no AG access.
+
 ## Develop and deploy
 
 ```bash
