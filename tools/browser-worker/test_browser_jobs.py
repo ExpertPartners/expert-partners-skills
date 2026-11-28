@@ -35,6 +35,15 @@ def decode(reply):
 
 
 class JobTests(unittest.TestCase):
+    def test_multiple_same_origin_reannouncements_require_exact_native_ownership(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_same_origin.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_tool_index_uses_the_exact_owned_page_in_vendor_order(self):
         checked = subprocess.run(
             ["node", str(Path(__file__).with_name("owned_tool_index.test.cjs"))],
