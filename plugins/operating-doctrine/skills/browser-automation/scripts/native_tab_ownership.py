@@ -143,6 +143,7 @@ def import_receipts(config, value, rows, current):
             "job_id": receipt["job_id"],
             "purpose": receipt.get("label", "browser task")[:160],
             "profile": old.get("profile") if old else None,
+            "observer_profile": old.get("observer_profile") if old else None,
             "owns_window": anchored and not shared,
             "lease_until": max(
                 old.get("lease_until", 0) if old else 0, receipt.get("updated", 0) + 300
@@ -187,6 +188,7 @@ def import_receipts(config, value, rows, current):
                 "job_id": receipt["job_id"],
                 "purpose": receipt.get("label", "browser task")[:160],
                 "profile": observer.get("profile"),
+                "observer_profile": old.get("observer_profile") if old else None,
                 "owns_window": owns_window,
                 "lease_until": max(
                     (old or {}).get("lease_until", 0), receipt.get("updated", 0) + 300
@@ -270,6 +272,17 @@ def observe(config, api=None, current=None, owner=None):
                 changed = True
             if not changed:
                 break
+        for item in value["windows"].values():
+            if item["generation"] != current:
+                continue
+            profiles = [
+                profile
+                for profile, observer in value.get("observers", {}).items()
+                if observer["generation"] == current
+                and set(item["tab_ids"]).intersection(int(tab) for tab in observer["tabs"])
+            ]
+            if len(profiles) == 1:
+                item["observer_profile"] = profiles[0]
     return rows
 
 
@@ -311,10 +324,11 @@ def mark_terminal(config, owner):
                 item["state"] = "terminal"
 
 
-def finish(config, owner=None, api=None, current=None):
+def finish(config, owner=None, api=None, current=None, scope=None):
     """Close terminal AI tabs, even after they move; never infer human ownership."""
     if owner is not None:
         owner = session(owner)
+        mark_terminal(config, owner)
     if not config.get("relay_v2"):
         return []
     api = api or backend(config)
@@ -329,7 +343,10 @@ def finish(config, owner=None, api=None, current=None):
             for item in value.get("pending_opens", {}).values():
                 if item["session_id"] == owner:
                     item["state"] = "terminal"
+        live = {row["tabId"]: row for row in api.inventory()}
         for key, item in value["windows"].items():
+            if scope is not None and not scope(item):
+                continue
             if item["state"] == "active" and item.get("lease_until", float("inf")) < time.time():
                 item.update(state="terminal", close_reason="activity_lease_expired")
             if item["state"] != "terminal":
@@ -340,7 +357,6 @@ def finish(config, owner=None, api=None, current=None):
                 item["state"] = "closed"
                 item["disposition"] = "old_generation_gone"
                 continue
-            live = {row["tabId"]: row for row in api.inventory()}
             peer = {
                 tab
                 for name, other in value["windows"].items()
@@ -352,9 +368,12 @@ def finish(config, owner=None, api=None, current=None):
                 if tab not in live or tab in peer:
                     continue
                 row = live[tab]
-                api.close(row["windowId"], tab, row["urlClass"])
-                closed.append(tab)
-            remaining = {row["tabId"] for row in api.inventory()} & set(item["tab_ids"])
+                disposition = api.close(row["windowId"], tab, row["urlClass"])
+                if disposition in ("closed", "tab_missing", "window_missing"):
+                    closed.append(tab)
+            if closed:
+                live = {row["tabId"]: row for row in api.inventory()}
+            remaining = set(live) & set(item["tab_ids"])
             if not remaining:
                 item.update(state="closed", disposition="tabs_absent", closed_at=time.time())
             results.append(

@@ -133,6 +133,34 @@ def read_message(stream):
     return json.loads(data)
 
 
+class ObserverBackend:
+    """Request exact closes in this profile; absence is proved by the next census."""
+
+    def __init__(self, config, profile, current):
+        self.profile = profile
+        self.commands = []
+        with ledger(config) as value:
+            observers = value.get("observers", {})
+            self.own_ids = set(observers.get(profile, {}).get("tabs", {}))
+            self.rows = [
+                dict(tab)
+                for observer in observers.values()
+                if observer["generation"] == current and time.time() - observer["seen_at"] < 90
+                for tab in observer["tabs"].values()
+            ]
+
+    def inventory(self):
+        return list(self.rows)
+
+    def handles(self, item):
+        return item.get("observer_profile") == self.profile
+
+    def close(self, window, tab, kind):
+        if str(tab) in self.own_ids:
+            self.commands.append({"windowId": window, "tabId": tab, "urlClass": kind})
+        return "close_unverified"
+
+
 def reply(value):
     encoded = json.dumps(value).encode()
     sys.stdout.buffer.write(struct.pack("<I", len(encoded)) + encoded)
@@ -153,10 +181,11 @@ def main():
             if message is None:
                 return 0
             count = ingest(config, message, current)
+            api = ObserverBackend(config, message["profile"], current)
             if time.monotonic() - last_sweep >= 20:
-                finish(config, current=current)
+                finish(config, api=api, current=current, scope=api.handles)
                 last_sweep = time.monotonic()
-            reply({"ok": True, "tabs": count})
+            reply({"ok": True, "tabs": count, "close_tabs": api.commands})
         except Exception:
             # Native messaging stdout is framed. No exception, event URL or
             # vendor payload is printed into Chrome logs.

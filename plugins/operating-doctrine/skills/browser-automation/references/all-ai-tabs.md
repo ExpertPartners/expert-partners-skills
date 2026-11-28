@@ -29,8 +29,8 @@ tabs, local storage and native messaging permissions. It does not attach a
 debugger, inject scripts into websites, read cookies, or change website access.
 It opens no control tab or browser window.
 
-Chrome supplies parent-tab and movement events. The observer retains the parent
-relationship when a popup moves into another window. The native host correlates
+Chrome supplies parent-tab, creation-window and movement events. The observer retains
+provenance when a popup immediately moves into another window. The native host correlates
 those ids with proven AI roots and extends their ownership transitively. Unknown
 roots remain protected. The observer exports only ids, URL classes, its generated
 profile instance id and recognized AI allocation metadata. Other URLs and query
@@ -52,6 +52,12 @@ Every active scope has a five-minute browser activity lease. Actual browser call
 renew it. Observer heartbeats alone do not. If a worker disappears without its
 end hook, expiry is recorded as an expired activity lease and its proven AI tabs
 close. It is never reported as a successful business task.
+
+The native host requests exact closes through the connected profile's Chrome tab
+API. Chrome checks the tab id, window id and URL class again before closing. The
+next complete profile census proves absence before the ledger records closure.
+This path requires no desktop focus or Apple Events. The existing signed desktop
+helper remains a fallback for reconciliation outside the observer connection.
 
 Closing uses current exact ids, including moved tabs, and verifies their absence.
 Human tabs, active peer claims and reused ids from another Chrome process are

@@ -8,12 +8,15 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
   const listeners = {};
   const messages = [];
   const intervals = [];
+  const closed = [];
   let tabs = [{ id: 100, windowId: 10, url: 'https://example.test/?private=value' }];
   const event = name => ({ addListener: callback => { listeners[name] = callback; } });
   const port = { postMessage: message => messages.push(message),
     onMessage: event('message'), onDisconnect: event('disconnect') };
   const chrome = {
-    tabs: { query: async () => tabs, onCreated: event('created'), onUpdated: event('updated'),
+    tabs: { query: async () => tabs, get: async id => tabs.find(t => t.id === id),
+      remove: async id => { closed.push(id); tabs = tabs.filter(t => t.id !== id); },
+      onCreated: event('created'), onUpdated: event('updated'),
       onAttached: event('attached'), onRemoved: event('removed') },
     windows: { onCreated: event('window') },
     storage: { local: { get: async () => ({ profileInstance: 'a'.repeat(32) }), set: async () => {} } },
@@ -37,4 +40,14 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
   assert.equal(child.urlClass, 'https');
   assert.equal(JSON.stringify(messages).includes('private'), false);
   assert.equal(JSON.stringify(messages).includes('example.test'), false);
+  listeners.message({ ok: true, close_tabs: [
+    { tabId: 100, windowId: 99, urlClass: 'https' },
+    { tabId: 200, windowId: 20, urlClass: 'blank' },
+  ] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(closed, []);
+  listeners.message({ ok: true, close_tabs: [{ tabId: 200, windowId: 20, urlClass: 'https' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(closed, [200]);
+  assert.equal(tabs[0].id, 100);
 });

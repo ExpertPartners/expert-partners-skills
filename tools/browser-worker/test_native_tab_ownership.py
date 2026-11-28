@@ -112,6 +112,33 @@ class NativeTabTests(unittest.TestCase):
         self.assertEqual(set(browser.closed), {100, 200})
         self.assertEqual([row["tabId"] for row in browser.rows], [300])
 
+    def test_profile_native_close_waits_for_actual_absence_and_preserves_other_profiles(self):
+        native.enroll(self.config, "session", "task", "Default", 10, [100], GEN)
+        native.enroll(self.config, "peer", "peer task", "Profile 2", 20, [200], GEN)
+        host.ingest(self.config, {"profile": "a" * 32, "tabs": [tab(100, 10), tab(300, 30)]}, GEN)
+        host.ingest(self.config, {"profile": "b" * 32, "tabs": [tab(200, 20)]}, GEN)
+        api = host.ObserverBackend(self.config, "a" * 32, GEN)
+        result = native.finish(self.config, "session", api, GEN, api.handles)
+        self.assertEqual(api.commands, [{"windowId": 10, "tabId": 100, "urlClass": "https"}])
+        self.assertEqual(result[0]["closed_tabs"], [])
+        self.assertEqual(result[0]["remaining_tabs"], [100])
+        host.ingest(self.config, {"profile": "a" * 32, "tabs": [tab(300, 30)]}, GEN)
+        api = host.ObserverBackend(self.config, "a" * 32, GEN)
+        result = native.finish(self.config, api=api, current=GEN, scope=api.handles)
+        self.assertEqual(result[0]["remaining_tabs"], [])
+        self.assertEqual(api.commands, [])
+        with native.ledger(self.config) as value:
+            self.assertEqual([v["state"] for v in value["windows"].values()], ["closed", "active"])
+
+    def test_end_is_durable_even_if_native_desktop_census_fails(self):
+        native.enroll(self.config, "session", "task", "Default", 10, [100], GEN)
+        browser = Browser([])
+        with patch.object(browser, "inventory", side_effect=RuntimeError("desktop unavailable")):
+            with self.assertRaises(RuntimeError):
+                native.finish(self.config, "session", browser, GEN)
+        with native.ledger(self.config) as value:
+            self.assertEqual(next(iter(value["windows"].values()))["state"], "terminal")
+
     def test_popup_moved_to_new_window_inherits_owner_across_profiles(self):
         for profile in ("Default", "Profile 2", "Profile 3"):
             with self.subTest(profile=profile):

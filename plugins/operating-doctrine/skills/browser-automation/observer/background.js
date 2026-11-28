@@ -54,6 +54,20 @@ function schedule() {
   timer = setTimeout(snapshot, 80);
 }
 
+async function closeOwned(message) {
+  if (!message?.ok || !Array.isArray(message.close_tabs)) return;
+  for (const command of message.close_tabs.slice(0, 256)) {
+    if (!Number.isInteger(command.tabId) || !Number.isInteger(command.windowId)) continue;
+    try {
+      const tab = await chrome.tabs.get(command.tabId);
+      if (tab.windowId === command.windowId && shape(tab).urlClass === command.urlClass) {
+        await chrome.tabs.remove(tab.id);
+      }
+    } catch { /* Already absent or changed tabs are reconciled in a fresh census. */ }
+  }
+  if (message.close_tabs.length) await snapshot();
+}
+
 async function connect() {
   if (port) return;
   clearTimeout(reconnect);
@@ -61,7 +75,7 @@ async function connect() {
   profile = stored.profileInstance || crypto.randomUUID().replaceAll('-', '');
   if (!stored.profileInstance) await chrome.storage.local.set({ profileInstance: profile });
   port = chrome.runtime.connectNative(host);
-  port.onMessage.addListener(() => {});
+  port.onMessage.addListener(message => { void closeOwned(message); });
   port.onDisconnect.addListener(() => {
     void chrome.runtime.lastError;
     port = undefined;
