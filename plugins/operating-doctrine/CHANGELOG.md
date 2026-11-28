@@ -1,3 +1,6 @@
+## 3.18.1 - 2026-11-28
+
+Retire idle stale-runtime browser facades for every route named by the entry scripts (Ember, Allison and Don), each judged against its own route's job receipts instead of only the sweep's route.
 ## 3.18.0 - 2026-11-28
 
 Track AI-owned Chrome tabs independently of registered browser jobs, across existing profiles. A background observer follows real opener relationships into popups and moved windows, while native hooks close owned tabs on completion or failure and preserve human tabs, active peer work and saved profile state. Gate unowned browser launches, recover Chrome on demand through Keychain readiness, and support a temporary full-restart maintenance reservation.
