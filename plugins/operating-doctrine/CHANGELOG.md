@@ -1,3 +1,6 @@
+## 3.18.5 - 2026-11-28
+
+Limit the sweep's cleanup connector. One tab census now serves every job a sweep judges instead of opening a connector window per job, and a failed census blocks further attempts for ten minutes so a broken connector cannot open a window every minute.
 ## 3.18.4 - 2026-11-28
 
 Close blank pages left in a failed maintenance connector's own journaled window, which survive after the isolation marker is navigated away.
