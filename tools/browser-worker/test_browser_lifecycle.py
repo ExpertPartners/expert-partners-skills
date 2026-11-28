@@ -901,5 +901,31 @@ class OrphanIsolationTabTests(unittest.TestCase):
             )
 
 
+class CensusLimitTests(unittest.TestCase):
+    def test_one_census_serves_every_job_in_a_sweep(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {"state_dir": directory}
+            tabs = [{"windowId": 1, "groupId": 9, "url": "https://example.com"}]
+            cache = {}
+            with patch.object(lifecycle, "window_tabs", return_value=tabs) as census:
+                for window in (1, 2, 3):
+                    lifecycle.window_hold(config, {"windowId": window, "groupId": 9}, (), cache)
+            census.assert_called_once_with(config, None)
+
+    def test_failed_census_backs_off_for_later_sweeps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {"state_dir": directory}
+            with patch.object(lifecycle, "window_tabs", side_effect=RuntimeError("down")) as census:
+                with self.assertRaises(RuntimeError):
+                    lifecycle.window_hold(config, {"windowId": 1}, (), {})
+                with self.assertRaises(RuntimeError):
+                    lifecycle.window_hold(config, {"windowId": 2}, (), {})
+            census.assert_called_once()
+            self.assertGreater(
+                json.loads((Path(directory) / "census-backoff.json").read_text())["until"],
+                __import__("time").time(),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
