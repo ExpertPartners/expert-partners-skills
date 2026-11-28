@@ -90,12 +90,52 @@ def operation(value):
     return value.get("input") if isinstance(value.get("input"), dict) else value
 
 
-def formatter_inspection(command):
-    # Exempt only standalone known read operations, never compound shell work.
-    if re.search(r"[;&|<>$`\n]", command):
+def read_only_source_command(parts):
+    if not parts:
         return False
+    command = parts[0]
+    executable = Path(command).name
+    if "/" in command and command not in ("/bin/" + executable, "/usr/bin/" + executable):
+        return False
+    if executable in ("cat", "ls", "head", "tail", "wc", "stat"):
+        return len(parts) > 1
+    if executable == "rg":
+        # A ripgrep preprocessor executes arbitrary code, unlike a search.
+        return len(parts) > 1 and not any(x.startswith("--pre") for x in parts[1:])
+    if executable == "sed":
+        arguments = parts[1:]
+        if arguments[:1] == ["-n"]:
+            arguments = arguments[1:]
+        return len(arguments) == 2 and bool(re.fullmatch(r"\d+(?:,\d+)?p", arguments[0]))
+    if executable == "test":
+        return len(parts) == 3 and parts[1] == "-f"
+    return False
+
+
+def formatter_inspection(command):
+    # Recognize literal read utilities, not code merely mentioning the helper.
+    # Keep substitutions/redirections and every executable formatter guarded.
+    if re.search(r"[$`\n]", command):
+        return False
+    # zsh's =(...) and executable glob qualifiers need no dollar sign or
+    # redirection. Parentheses outside quotes are shell syntax, not filenames.
+    quote, escaped = None, False
+    for character in command:
+        if escaped:
+            escaped = False
+        elif character == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if character == quote:
+                quote = None
+        elif character in ("'", '"'):
+            quote = character
+        elif character in "()":
+            return False
     try:
-        parts = shlex.split(command)
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>")
+        lexer.whitespace_split = True
+        parts = list(lexer)
     except ValueError:
         return False
     if (
@@ -105,13 +145,19 @@ def formatter_inspection(command):
         and parts[2] == "--help"
     ):
         return True
-    if len(parts) < 2 or Path(parts[-1]).name != "format_native_doc.py":
+    segments, segment = [], []
+    for part in parts:
+        if re.fullmatch(r"[;&|<>]+", part):
+            if part not in (";", "|", "&&", "||") or not segment:
+                return False
+            segments.append(segment)
+            segment = []
+        else:
+            segment.append(part)
+    if not segment:
         return False
-    if parts[0] in ("test", "/bin/test", "/usr/bin/test"):
-        return len(parts) == 3 and parts[1] == "-f"
-    return parts[0] in ("ls", "/bin/ls", "/usr/bin/ls", "cat", "/bin/cat", "/usr/bin/cat") and all(
-        re.fullmatch(r"-[A-Za-z]+|--", option) for option in parts[1:-1]
-    )
+    segments.append(segment)
+    return all(read_only_source_command(part) for part in segments)
 
 
 def is_write(name, value):
@@ -298,6 +344,31 @@ def fresh(receipt, args):
     module.recheck_receipt(module.Google(args["--adapter"], args["--subject"]), receipt)
 
 
+def loaded_skill(name, value, body):
+    """Recognize successful native Skill results, not prose claiming a load."""
+    if name != "Skill":
+        return None
+    requested = value.get("skill")
+    if not isinstance(requested, str):
+        return None
+    skill = requested.split(":")[-1]
+    if skill not in SKILLS:
+        return None
+    canonical = "operating-doctrine:" + skill
+    if requested not in (skill, canonical):
+        return None
+    path = str(Path(__file__).resolve().parents[1] / "skills" / skill / "SKILL.md")
+    if "is now active" in body and path in body:
+        return skill
+    # Cloud hosts return a launch receipt instead of a Mac-local source path.
+    # The successful paired Skill call must identify the canonical plugin.
+    if requested in (skill, canonical) and body.strip() == "Launching skill: " + canonical:
+        return skill
+    if requested == canonical and body.strip() == "Launching skill: " + skill:
+        return skill
+    return None
+
+
 def evidence(messages):
     calls, skills, writes, receipts, prose = {}, set(), [], [], []
     for index, message in enumerate(messages):
@@ -323,18 +394,9 @@ def evidence(messages):
                 continue
             at, name, value = call
             body = text_content(item.get("content"))
-            if (
-                name == "Skill"
-                and 'is now active' in body
-                and str(
-                    Path(__file__).resolve().parents[1]
-                    / "skills"
-                    / str(value.get("skill", "")).split(":")[-1]
-                    / "SKILL.md"
-                )
-                in body
-            ):
-                skills.add(str(value.get("skill", "")).split(":")[-1])
+            skill = loaded_skill(name, value, body)
+            if skill:
+                skills.add(skill)
             args = formatter_args(value.get("command", "")) if name in ("Execute", "Bash") else None
             if is_write(name, value):
                 if definitive_failure(name, body):
@@ -559,13 +621,21 @@ def check(event, recheck=None):
                 "hookSpecificOutput": {
                     "hookEventName": kind,
                     "additionalContext": (
-                        "For a company document save, invoke Skill document-formatting-standard "
-                        "and Skill deliverable-link. Read live authority, resolve the existing subject "
+                        "For a company document save, invoke Skill operating-doctrine:document-formatting-standard "
+                        "and Skill operating-doctrine:deliverable-link. Read live authority, resolve the existing subject "
                         "and home, and announce the destination before writing. Keep the existing save "
                         "route. After its last content write, run the canonical native formatter at "
                         + FORMATTER
                         + " as described in the formatting skill. Deliver its verified exact-name link. "
-                        "Legacy intake instructions do not replace these current procedures."
+                        "Legacy intake instructions do not replace these current procedures. "
+                        + (
+                            "The host supplied the current native transcript path "
+                            + event["transcript_path"]
+                            + ". Use actual host evidence, never a fabricated Stop event or guessed transcript."
+                            if isinstance(event.get("transcript_path"), str)
+                            and event["transcript_path"].strip()
+                            else "This host supplied no native transcript path; do not invent one or claim hook acceptance."
+                        )
                     ),
                 }
             }

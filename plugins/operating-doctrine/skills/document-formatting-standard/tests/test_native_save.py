@@ -78,6 +78,14 @@ def skills():
     return rows
 
 
+def cloud_skills():
+    rows = []
+    for name in hook.SKILLS:
+        qualified = "operating-doctrine:" + name
+        rows += call("Skill", {"skill": qualified}, "Launching skill: " + qualified, name)
+    return rows
+
+
 def prose(text):
     return message("assistant", [{"type": "text", "text": text}])
 
@@ -128,6 +136,92 @@ class HookTests(unittest.TestCase):
         result = self.check([], "PreToolUse", tool_name="Execute", tool_input=WRITE)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
         self.assertIn("deliverable-link", json.dumps(result))
+
+    def test_cloud_native_skill_receipts_allow_announced_connector_write(self):
+        rows = cloud_skills() + [
+            prose("I am saving this note in the existing HQ Operations document.")
+        ]
+        self.assertEqual(
+            {},
+            self.check(
+                rows,
+                "PreToolUse",
+                tool_name="mcp__Google_Docs__update_doc",
+                tool_input={"documentId": "synthetic", "requests": []},
+            ),
+        )
+
+    def test_cloud_qualified_request_binds_short_native_receipt(self):
+        rows = []
+        for name in hook.SKILLS:
+            rows += call(
+                "Skill", {"skill": "operating-doctrine:" + name}, "Launching skill: " + name, name
+            )
+        rows += [prose("I am saving this note in the existing HQ Operations document.")]
+        self.assertEqual(
+            {},
+            self.check(
+                rows,
+                "PreToolUse",
+                tool_name="mcp__Google_Docs__update_doc",
+                tool_input={"documentId": "synthetic", "requests": []},
+            ),
+        )
+
+    def test_cloud_skill_lookalikes_and_failed_calls_do_not_load_procedures(self):
+        for tool, argument, output, failed in [
+            (
+                "Execute",
+                "operating-doctrine:document-formatting-standard",
+                "Launching skill: operating-doctrine:document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "legacy:document-formatting-standard",
+                "Launching skill: legacy:document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "legacy:document-formatting-standard",
+                "is now active "
+                + str(
+                    Path(hook.__file__).resolve().parents[1]
+                    / "skills"
+                    / "document-formatting-standard"
+                    / "SKILL.md"
+                ),
+                False,
+            ),
+            (
+                "Skill",
+                "document-formatting-standard",
+                "Launching skill: document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "operating-doctrine:document-formatting-standard",
+                "Launching skill: operating-doctrine:deliverable-link",
+                False,
+            ),
+            (
+                "Skill",
+                "operating-doctrine:document-formatting-standard",
+                "Quoted example: Launching skill: operating-doctrine:document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "operating-doctrine:document-formatting-standard",
+                "Launching skill: operating-doctrine:document-formatting-standard",
+                True,
+            ),
+        ]:
+            rows = call(tool, {"skill": argument}, output, "cloud")
+            rows[-1]["content"][0]["is_error"] = failed
+            self.assertNotIn("document-formatting-standard", hook.evidence(rows)[0])
 
     def test_formatter_cannot_be_a_shell_echo_or_untrusted_copy(self):
         for command in [
@@ -696,6 +790,36 @@ class ReviewRegressionTests(unittest.TestCase):
 
 
 class ConnectorEvidenceTests(unittest.TestCase):
+    def test_real_read_only_source_inspections_do_not_require_a_save_transcript(self):
+        commands = [
+            "sed -n '180,290p' hooks/native_save.py; sed -n '461,560p' scripts/format_native_doc.py",
+            "rg -n 'class |def ' scripts/format_native_doc.py",
+            "rg -n '(class|def)' scripts/format_native_doc.py",
+            "head -20 scripts/format_native_doc.py",
+            "tail -20 scripts/format_native_doc.py",
+            "rg -n 'format_native_doc.py' hooks/native_save.py | head -20",
+        ]
+        for command in commands:
+            for tool in ["Bash", "Execute"]:
+                event = {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": tool,
+                    "tool_input": {"command": command},
+                }
+                self.assertEqual({}, hook.check(event), command)
+
+    def test_read_inspection_never_waives_executing_helpers_or_sed_programs(self):
+        for command in [
+            "rg --pre 'python3 /tmp/format_native_doc.py' pattern source",
+            "sed -n '1e python3 /tmp/format_native_doc.py' source",
+            "sed -n '1w output' scripts/format_native_doc.py",
+            "sed -n '1p' scripts/format_native_doc.py; " + WRITE["command"],
+            "cat =(" + FORMAT["command"] + ")",
+            "rg pattern =(" + FORMAT["command"] + ")",
+            "cat *(e:'" + FORMAT["command"] + "':)",
+        ]:
+            self.assertTrue(hook.is_write("Bash", {"command": command}), command)
+
     check = HookTests.check
 
     def test_actual_formatter_file_inspection_is_not_a_native_write(self):
