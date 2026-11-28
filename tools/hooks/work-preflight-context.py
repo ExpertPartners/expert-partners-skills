@@ -4,7 +4,22 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import signal
 import sys
+
+# UserPromptSubmit must never hold a prompt hostage to Factory. Hard 5 second budget.
+PROMPT_DEADLINE_SECONDS = 5
+UNAVAILABLE_CONTEXT = (
+    "Preflight unavailable, proceed and route new builds through the existing owner."
+)
+
+
+class PreflightDeadline(Exception):
+    pass
+
+
+def _on_deadline(signum, frame):
+    raise PreflightDeadline()
 
 
 def load_client():
@@ -107,7 +122,15 @@ def main():
             if path:
                 path.unlink(missing_ok=True)
             return 0
-        policy = client.refresh()
+        prompt_event = event.get("hook_event_name", "UserPromptSubmit") == "UserPromptSubmit"
+        if prompt_event:
+            signal.signal(signal.SIGALRM, _on_deadline)
+            signal.alarm(PROMPT_DEADLINE_SECONDS)
+        try:
+            policy = client.refresh()
+        finally:
+            if prompt_event:
+                signal.alarm(0)
         path = client.session_state_path(event)
         if path:
             path.write_text(
@@ -136,6 +159,27 @@ def main():
                     {
                         "continue": False,
                         "stopReason": "Live ordered work preflight unavailable. Restore the existing connector route before work; do not use stale policy.",
+                    }
+                )
+            )
+            return 0
+        if event.get("hook_event_name", "UserPromptSubmit") == "UserPromptSubmit":
+            # Fail open. Factory errors, timeouts and 5xx never block a prompt. Only a
+            # live closed or duplicate disposition from Factory blocks, and that happens
+            # in the PreToolUse backstop, not here. No stale closedSearches state is kept.
+            try:
+                path = load_client().session_state_path(event)
+                if path:
+                    path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            print(
+                json.dumps(
+                    {
+                        "hookSpecificOutput": {
+                            "hookEventName": "UserPromptSubmit",
+                            "additionalContext": UNAVAILABLE_CONTEXT,
+                        }
                     }
                 )
             )

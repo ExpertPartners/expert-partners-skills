@@ -145,6 +145,46 @@ class WorkPreflightTests(unittest.TestCase):
         self.assertFalse(result["continue"])
         self.assertNotIn("private provider detail", output.getvalue())
 
+    def _run_prompt_hook(self, refresh_effect):
+        output = io.StringIO()
+        with (
+            patch.object(
+                context_module.sys,
+                "stdin",
+                io.StringIO('{"hook_event_name":"UserPromptSubmit","prompt":"What is 2+2?"}'),
+            ),
+            patch.object(context_module.sys, "stdout", output),
+            patch.object(context_module, "load_client") as load,
+        ):
+            load.return_value.refresh.side_effect = refresh_effect
+            load.return_value.session_state_path.return_value = None
+            code = context_module.main()
+        return code, output.getvalue()
+
+    def test_prompt_hook_fails_open_on_error_timeout_and_5xx(self):
+        import urllib.error
+
+        for effect in (
+            RuntimeError("private provider detail"),
+            TimeoutError("timed out"),
+            urllib.error.HTTPError("https://x", 503, "unavailable", {}, None),
+        ):
+            code, out = self._run_prompt_hook(effect)
+            self.assertEqual(code, 0)
+            context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+            self.assertEqual(context, context_module.UNAVAILABLE_CONTEXT)
+            self.assertNotIn("private provider detail", out)
+
+    def test_prompt_hook_enforces_five_second_deadline(self):
+        import time
+
+        started = time.time()
+        with patch.object(context_module, "PROMPT_DEADLINE_SECONDS", 1):
+            code, out = self._run_prompt_hook(lambda: time.sleep(10))
+        self.assertEqual(code, 0)
+        self.assertLess(time.time() - started, 4)
+        self.assertIn("Preflight unavailable", out)
+
     def setUp(self):
         self.policy = {
             "items": [
