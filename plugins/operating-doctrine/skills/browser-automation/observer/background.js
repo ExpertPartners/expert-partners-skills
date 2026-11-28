@@ -14,7 +14,7 @@ function shape(tab) {
   let anchor;
   let aiClient;
   const url = tab.url || tab.pendingUrl || '';
-  if (/^about:blank#ep-native-[a-f0-9]{32}$/.test(url)) anchor = url;
+  if (/^(?:about:blank#|https:\/\/example\.com\/#)ep-native-[a-f0-9]{32}$/.test(url)) anchor = url;
   try {
     const parsed = new URL(url);
     if (parsed.protocol === 'chrome-extension:' && parsed.hostname === 'mmlmfjhmonkocbjadbfplnigmagldckm'

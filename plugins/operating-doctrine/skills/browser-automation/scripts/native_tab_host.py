@@ -42,7 +42,9 @@ def ingest(config, message, current):
             key: tab.get(key) for key in ("tabId", "windowId", "openerTabId", "urlClass")
         }
         if tab.get("anchor") is not None:
-            if not re.fullmatch(r"about:blank#ep-native-[a-f0-9]{32}", tab["anchor"]):
+            if not re.fullmatch(
+                r"(?:about:blank#|https://example\.com/#)ep-native-[a-f0-9]{32}", tab["anchor"]
+            ):
                 raise ValueError("invalid_ownership_anchor")
             clean[str(tab["tabId"])]["anchor"] = tab["anchor"]
         if tab.get("aiClient") is not None:

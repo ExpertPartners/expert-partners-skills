@@ -383,7 +383,7 @@ def open_owned(config, arguments, owner, purpose, profile, runner=subprocess.run
     session(owner)
     if not purpose:
         raise ValueError("native_tab_purpose_required")
-    anchor = "about:blank#ep-native-" + uuid.uuid4().hex
+    anchor = "https://example.com/#ep-native-" + uuid.uuid4().hex
     with ledger(config) as value:
         value.setdefault("pending_opens", {})[anchor] = {
             "session_id": owner,
