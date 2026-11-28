@@ -1,3 +1,6 @@
+## 3.17.3 - 2026-11-28
+
+Allow native Google Docs writes when a cloud session has no readable local transcript. Check file identity, parent and content from native readbacks and issue at most one advisory per session. End repeated Stop calls quietly while retaining Mac save checks.
 ## 3.17.2 - 2026-11-28
 
 Use the native hook stop-with-reason response for unavailable transcript evidence. A warning alone can re-enter Stop on some hosts; stop processing explicitly while keeping the save unverified and preserving known-write denials.
