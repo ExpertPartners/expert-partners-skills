@@ -748,8 +748,9 @@ class ConnectorEvidenceTests(unittest.TestCase):
                 with self.subTest(row=row):
                     path.write_text(json.dumps(row) + "\n")
                     result = hook.check({"hook_event_name": "Stop", "transcript_path": str(path)})
-                    self.assertEqual({"systemMessage"}, set(result))
-                    self.assertIn("unverified", result["systemMessage"].lower())
+                    self.assertEqual({"continue", "stopReason"}, set(result))
+                    self.assertIs(False, result["continue"])
+                    self.assertIn("unverified", result["stopReason"].lower())
                     denied = hook.check(
                         {
                             "hook_event_name": "PreToolUse",
@@ -833,7 +834,7 @@ class ConnectorEvidenceTests(unittest.TestCase):
                     ),
                 )
 
-    def test_missing_transcript_warns_at_stop_but_still_denies_writes(self):
+    def test_missing_transcript_stops_unverified_but_still_denies_writes(self):
         with tempfile.TemporaryDirectory() as folder:
             broken = Path(folder) / "broken.jsonl"
             broken.write_text("not valid JSON\n")
@@ -853,9 +854,10 @@ class ConnectorEvidenceTests(unittest.TestCase):
                         if value is not None:
                             event["transcript_path"] = value
                         result = hook.check(event)
-                        self.assertEqual({"systemMessage"}, set(result))
-                        self.assertIn("unverified", result["systemMessage"].lower())
-                        self.assertIn("runtime", result["systemMessage"].lower())
+                        self.assertEqual({"continue", "stopReason"}, set(result))
+                        self.assertIs(False, result["continue"])
+                        self.assertIn("unverified", result["stopReason"].lower())
+                        self.assertIn("runtime", result["stopReason"].lower())
             result = hook.check(
                 {
                     "hook_event_name": "PreToolUse",
