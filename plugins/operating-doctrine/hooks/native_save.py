@@ -417,7 +417,7 @@ def check(event, recheck=None):
         # This runtime cannot supply the evidence needed to resolve a Stop block.
         # Report the limitation without trapping every turn in the same retry.
         # Known writes still fail closed above; no verification receipt is created.
-        return {"systemMessage": reason}
+        return {"continue": False, "stopReason": reason}
     skills, writes, receipts, prose = evidence(messages)
     if kind == "PreToolUse" and is_write(event["tool_name"], event["tool_input"]):
         missing = SKILLS - skills
