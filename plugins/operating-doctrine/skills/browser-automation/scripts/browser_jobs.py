@@ -174,6 +174,9 @@ WORKING_PAGE_LOST_NOTE = (
     "job is now failed. Do not replay the action. Use browser_job_finish, or browser_job_recover "
     "for a fresh working page."
 )
+# Job creation is serialized and takes several seconds each, so ten or twenty
+# simultaneous starts need minutes, not the old 90 seconds. Config may override.
+BOOTSTRAP_WAIT_SECONDS = 240
 TIMING_RECORDS = 20
 GENERATION_ATTEMPTS = 30
 # Fixed reasons the Playwright extension (0.5.0) passes when it closes a relay.
@@ -801,7 +804,9 @@ class Route:
         path = Path(self.config["bootstrap_lock"])
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + float(
+            self.config.get("bootstrap_wait_seconds", BOOTSTRAP_WAIT_SECONDS)
+        )
         try:
             while True:
                 try:
