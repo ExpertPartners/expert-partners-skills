@@ -769,16 +769,16 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
 
 
 class StaleFacadeTests(unittest.TestCase):
-    ROUTE = "/cfg/route.json"
-
     def fixture(self, directory, entry_runtime, receipts):
         root = Path(directory)
+        self.route = root / "route.json"
+        self.route.write_text(json.dumps({"state_dir": directory}))
         entry = root / "entry.sh"
         entry.write_text(
             "#!/bin/sh\nexec python3 /m/browser-jobs-runtime-"
             + entry_runtime
             + "/browser-automation/scripts/browser_jobs.py --config "
-            + self.ROUTE
+            + str(self.route)
             + "\n"
         )
         for name, row in receipts.items():
@@ -790,8 +790,8 @@ class StaleFacadeTests(unittest.TestCase):
             if arguments[0].endswith("ps"):
                 text = "".join(
                     " %d 1 python3 /m/browser-jobs-runtime-%s/browser-automation/scripts/"
-                    "browser_jobs.py --config %s\n" % (pid, runtime, self.ROUTE)
-                    for pid, runtime in processes
+                    "browser_jobs.py --config %s\n" % (pid, runtime, route or self.route)
+                    for pid, runtime, route in processes
                 )
             else:
                 text = "".join(
@@ -801,15 +801,14 @@ class StaleFacadeTests(unittest.TestCase):
 
         return run
 
-    def test_idle_old_runtime_is_retired_and_current_and_active_survive(self):
+    def test_idle_old_runtime_is_retired_and_current_active_and_foreign_survive(self):
         now = 1_000_000.0
         with tempfile.TemporaryDirectory() as directory:
-            busy = "a" * 32
             config = self.fixture(
                 directory,
                 "new",
                 {
-                    busy: {
+                    "a" * 32: {
                         "status": "ready",
                         "control_socket": "control-" + "1" * 16 + ".sock",
                         "updated": now - 60,
@@ -825,10 +824,19 @@ class StaleFacadeTests(unittest.TestCase):
                 11: {"control-" + "1" * 16 + ".sock"},
                 12: {"control-" + "2" * 16 + ".sock"},
                 13: set(),
+                14: set(),
             }
-            runner = self.runner([(11, "old"), (12, "old"), (13, "new")], sockets)
+            runner = self.runner(
+                [
+                    (11, "old", None),
+                    (12, "old", None),
+                    (13, "new", None),
+                    (14, "old", "/other/route.json"),
+                ],
+                sockets,
+            )
             with patch.object(lifecycle.os, "kill") as kill:
-                report = lifecycle.reap_stale_facades(config, self.ROUTE, runner, now)
+                report = lifecycle.reap_stale_facades(config, runner, now)
             kill.assert_called_once_with(12, lifecycle.signal.SIGTERM)
             self.assertEqual(
                 sorted((r["action"], r["pid"]) for r in report), [("closed", 12), ("held", 11)]
@@ -837,13 +845,11 @@ class StaleFacadeTests(unittest.TestCase):
     def test_unprovable_current_runtime_reaps_nothing(self):
         with tempfile.TemporaryDirectory() as directory:
             config = {"state_dir": directory, "current_entry_scripts": [directory + "/missing.sh"]}
-            runner = self.runner([(5, "old")], {5: set()})
+            runner = self.runner([(5, "old", "/x/route.json")], {5: set()})
             with patch.object(lifecycle.os, "kill") as kill:
-                self.assertEqual(lifecycle.reap_stale_facades(config, self.ROUTE, runner), [])
+                self.assertEqual(lifecycle.reap_stale_facades(config, runner), [])
+                self.assertEqual(lifecycle.reap_stale_facades({"state_dir": directory}, runner), [])
             kill.assert_not_called()
-            self.assertEqual(
-                lifecycle.reap_stale_facades({"state_dir": directory}, self.ROUTE, runner), []
-            )
 
 
 if __name__ == "__main__":

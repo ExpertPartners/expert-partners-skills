@@ -411,22 +411,26 @@ def _sweep(config, session_id=None):
 
 STALE_FACADE_IDLE_SECONDS = 7200
 _FACADE_RUNTIME = re.compile(r"(/\S*browser-jobs-runtime-[^/\s]+)/")
+_FACADE_ROUTE = re.compile(r"browser_jobs\.py\s+--config\s+(\S+)")
 _CONTROL_SOCKET = re.compile(r"control-[0-9a-f]{16}\.sock")
 
 
-def facade_processes(config_path, runner=subprocess.run):
-    """Running job facades for this route: pid, parent, runtime directory."""
+def facade_processes(runner=subprocess.run):
+    """Running job facades: pid, runtime directory and the route they serve."""
     result = runner(
         ["/bin/ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=20
     )
     found = []
     for line in result.stdout.splitlines():
         parts = line.split(None, 2)
-        if len(parts) < 3 or "browser_jobs.py" not in parts[2] or str(config_path) not in parts[2]:
+        if len(parts) < 3 or not parts[0].isdigit():
             continue
         runtime = _FACADE_RUNTIME.search(parts[2])
-        if parts[0].isdigit() and runtime:
-            found.append({"pid": int(parts[0]), "runtime": runtime.group(1)})
+        route = _FACADE_ROUTE.search(parts[2])
+        if runtime and route:
+            found.append(
+                {"pid": int(parts[0]), "runtime": runtime.group(1), "route": route.group(1)}
+            )
     return found
 
 
@@ -437,42 +441,62 @@ def facade_sockets(pid, runner=subprocess.run):
     return set(_CONTROL_SOCKET.findall(result.stdout))
 
 
-def reap_stale_facades(config, route, runner=subprocess.run, now=None):
-    """Retire idle job facades that run a runtime the route no longer launches.
-
-    A facade keeps the code it loaded. After an upgrade, an old facade keeps
-    allocating browser jobs without the newer guards (restart reservation,
-    connector handoff). Entry scripts named in `current_entry_scripts` define
-    which runtimes are current. A facade is retired only when it is on another
-    runtime and none of its jobs (matched through its control socket) was
-    active inside the idle window. The entry points are never touched.
-    """
-    entries = config.get("current_entry_scripts") or []
-    if not entries:
-        return []
-    root = Path(config["state_dir"]).expanduser()
-    now = time.time() if now is None else now
-    current = set()
+def current_routes(entries):
+    """Map each route to the runtime its entry script launches, or None if unprovable."""
+    current = {}
     for entry in entries:
         try:
-            match = _FACADE_RUNTIME.search(Path(entry).read_text())
+            text = Path(entry).read_text()
         except OSError:
-            return []  # cannot prove which runtime is current; reap nothing
-        if not match:
-            return []
-        current.add(match.group(1))
+            return None
+        runtime = _FACADE_RUNTIME.search(text)
+        route = _FACADE_ROUTE.search(text)
+        if not runtime or not route:
+            return None
+        current[route.group(1)] = runtime.group(1)
+    return current
+
+
+def route_receipts(route):
+    try:
+        root = Path(json.loads(Path(route).read_text())["state_dir"]).expanduser()
+    except (OSError, ValueError, KeyError):
+        return None, []
     receipts = []
     for path in root.glob("*.json"):
         if not re.fullmatch(r"[0-9a-f]{32}", path.stem):
             continue
         try:
-            receipt = json.loads(path.read_text())
-            receipts.append((receipt, path.stat().st_mtime))
+            receipts.append((json.loads(path.read_text()), path.stat().st_mtime))
         except (OSError, ValueError):
             continue
+    return root, receipts
+
+
+def reap_stale_facades(config, runner=subprocess.run, now=None):
+    """Retire idle job facades that run a runtime their route no longer launches.
+
+    A facade keeps the code it loaded. After an upgrade, an old facade keeps
+    allocating browser jobs without the newer guards (restart reservation,
+    connector handoff). `current_entry_scripts` lists the MCP entry scripts,
+    which name each route and the runtime it launches now. A facade is retired
+    only when it serves one of those routes on another runtime and none of its
+    jobs (matched through its control socket) was active inside the idle
+    window. Nothing is reaped when the current runtimes cannot be proven.
+    """
+    current = current_routes(config.get("current_entry_scripts") or [])
+    if not current:
+        return []
+    now = time.time() if now is None else now
+    cache = {}
     report = []
-    for facade in facade_processes(route, runner):
-        if facade["runtime"] in current:
+    for facade in facade_processes(runner):
+        if facade["route"] not in current or facade["runtime"] == current[facade["route"]]:
+            continue
+        if facade["route"] not in cache:
+            cache[facade["route"]] = route_receipts(facade["route"])
+        root, receipts = cache[facade["route"]]
+        if root is None:
             continue
         try:
             sockets = facade_sockets(facade["pid"], runner)
@@ -494,7 +518,6 @@ def reap_stale_facades(config, route, runner=subprocess.run, now=None):
             continue
         try:
             os.kill(facade["pid"], signal.SIGTERM)
-            outcome = "retired_stale_runtime_facade"
         except ProcessLookupError:
             continue
         report.append(
@@ -502,7 +525,7 @@ def reap_stale_facades(config, route, runner=subprocess.run, now=None):
                 root,
                 {
                     "action": "closed",
-                    "reason": outcome,
+                    "reason": "retired_stale_runtime_facade",
                     "pid": facade["pid"],
                     "runtime": facade["runtime"],
                 },
@@ -753,7 +776,7 @@ def main():
             args.reference,
         )
     elif args.sweep_unowned:
-        report = sweep_unowned(config) + reap_stale_facades(config, args.config.resolve())
+        report = sweep_unowned(config) + reap_stale_facades(config)
     elif args.sweep:
         report = sweep(config, args.session)
     else:
