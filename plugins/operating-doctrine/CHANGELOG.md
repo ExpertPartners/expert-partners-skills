@@ -1,3 +1,6 @@
+## 3.17.7 - 2026-11-28
+
+Apply the November 27 Chrome session cleanup rule across browser routing, automation and session wrap. Close the whole AI-opened Chrome session when its work ends. In a person's existing Chrome session, close only the tabs the AI opened.
 ## 3.17.6 - 2026-11-28
 
 Document selecting and focusing a proven payment popup before interacting with its wallet, then reconciling the original payment and closing the whole owned window. This carries the verified native checkout recovery into the browser procedure.
