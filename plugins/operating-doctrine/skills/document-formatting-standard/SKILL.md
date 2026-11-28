@@ -76,6 +76,20 @@ These notes translate the Rulebook's values. They never replace them.
 
 This file in expert-partners-skills, plugins/operating-doctrine/skills/document-formatting-standard/, is the canonical copy. Surfaces receive it through the plugin marketplace.
 
+## Native cloud journal transport
+
+Use this route only with the current journal path supplied by the actual host. The canonical helper accepts six argument pairs for this transport. Replace `--adapter` and `--subject` with `--native-transcript` and `--phase`, and retain the exact `--document-id`, `--rulebook-id`, `--name` and `--parent-id` arguments. The existing Mac adapter route remains available on its supported hosts.
+
+The native phases read and validate local journal evidence. They do not write a Google document, load Mac credentials or create another service. The journal must contain successful paired native calls and results. A caller-authored JSON snapshot, an unpaired result or a replayed result is not evidence.
+
+Read the complete live Rulebook and the exact existing document through native `Google_Docs.read_doc`, and read its actual Drive metadata. Run the canonical helper with `--phase plan`. Its `NATIVE_DOC_PLAN` output contains revision-guarded native `update_doc` requests. Apply those exact requests through the existing connector. If the plan first prepares a title or removes spacer paragraphs, read the same document again and plan again before applying styles. Keep the original wording, links and machine-readable source blocks intact.
+
+After the style write, read the complete same document and the Rulebook again. Export the current same file through the native Drive PDF download route, read its actual metadata again, then read the complete document after export. Require unchanged document revision and content across export. Do not substitute a Docs revision token for a Drive revision identifier.
+
+Run `--phase verify` against that same actual journal. A successful `NATIVE_DOC_CANDIDATE` records observed native and physical PDF checks. It becomes hook evidence only when the installed host hook independently binds the invocation to its own current journal and validates it again. A later write invalidates earlier evidence. A candidate alone does not prove platform hook acceptance.
+
+Unsupported metadata or PDF envelopes, incomplete content, wrong identity, changed revision or absent native evidence leave the save explicitly unverified. Do not invent provider fields, a journal path or a successful formatter receipt to complete the procedure.
+
 ## Native save procedure
 
 Invoke this skill and `deliverable-link` before a company document write. Resolve the live Rulebook and current decisions, the same-subject native Doc, its canonical name and owning parent. Say the resolved destination in assistant prose before the first write. Use the existing connector or delegated Google route for the content save, updating the same Doc when its purpose has not changed. Legacy intake instructions do not override the current save rule.
