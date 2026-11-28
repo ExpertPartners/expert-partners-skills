@@ -35,6 +35,15 @@ def decode(reply):
 
 
 class JobTests(unittest.TestCase):
+    def test_multiple_same_origin_reannouncements_require_exact_native_ownership(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_same_origin.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_tool_index_uses_the_exact_owned_page_in_vendor_order(self):
         checked = subprocess.run(
             ["node", str(Path(__file__).with_name("owned_tool_index.test.cjs"))],
@@ -1668,6 +1677,35 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 else:
                     self.assertEqual(out["navigations"], [])
                     self.assertEqual(out["labels"], [])
+
+    def test_connector_adoption_waits_for_the_private_blank_handoff(self):
+        for outcome in ("blank", "other", "multiple", "never"):
+            with self.subTest(outcome=outcome):
+                source = (
+                    "const assert=require('node:assert/strict');const outcome="
+                    + json.dumps(outcome)
+                    + ";let url="
+                    + json.dumps(b.EXTENSION + "?protocolVersion=2")
+                    + ";let waits=0;const navigations=[];let pages;"
+                    "const page={context:()=>({pages:()=>pages}),url:()=>url,"
+                    "goto:async u=>{navigations.push(u);url=u;},evaluate:async()=>{}};pages=[page];"
+                    "global.setTimeout=fn=>{waits++;if(waits===3){"
+                    "if(outcome==='blank')url='about:blank';"
+                    "if(outcome==='other')url='https://unrelated.invalid/';"
+                    "if(outcome==='multiple')pages=[page,page];}fn();};"
+                    "async function run(){"
+                    + b.adopt_connector_js("EP delayed fixture")
+                    + "}run().then(result=>console.log(JSON.stringify({result,navigations:navigations.length,waits})))"
+                    ".catch(e=>{console.error(e);process.exitCode=1;});"
+                )
+                checked = subprocess.run(
+                    ["node", "-e", source], capture_output=True, text=True, timeout=10
+                )
+                self.assertEqual(checked.returncode, 0, checked.stderr)
+                out = json.loads(checked.stdout)
+                self.assertEqual(out["result"]["adopted"], outcome == "blank")
+                self.assertEqual(out["navigations"], 1 if outcome == "blank" else 0)
+                self.assertEqual(out["waits"], 30 if outcome == "never" else 3)
 
     def test_close_reason_comes_only_from_the_relay_wording(self):
         def failing(text):
