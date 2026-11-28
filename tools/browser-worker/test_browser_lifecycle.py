@@ -865,7 +865,7 @@ class OrphanIsolationTabTests(unittest.TestCase):
             os.utime(root / "births" / (token + ".json"), (now - 900, now - 900))
             (root / (job + ".json")).write_text(json.dumps({"status": "failed"}))
             listing = (
-                "7|70|about:blank\n7|71|about:blank#ep-isolation-" + token + "\n"
+                "7|70|about:blank\n7|71|about:blank#ep-isolation-" + token + "\n7|73|about:blank\n"
                 "7|72|https://claude.ai/project/x\n8|80|about:blank\n"
             )
             calls = []
@@ -876,8 +876,8 @@ class OrphanIsolationTabTests(unittest.TestCase):
 
             report = lifecycle.reap_orphan_isolation_tabs({"state_dir": directory}, run, now)
             closes = [c for c in calls if "close" in c]
-            self.assertEqual(sorted(r["tab"] for r in report), [70, 71])
-            self.assertEqual(len(closes), 2)
+            self.assertEqual(sorted(r["tab"] for r in report), [70, 71, 73])
+            self.assertEqual(len(closes), 3)
             self.assertFalse(any("tab id 72" in c or "tab id 80" in c for c in closes))
 
     def test_young_or_active_births_are_kept(self):

@@ -573,8 +573,7 @@ def reap_orphan_isolation_tabs(config, runner=subprocess.run, now=None):
     A maintenance connector journals its isolation marker and seed tab before it
     creates anything. When its job fails or finishes without closing them, the
     tabs outlive it and no job owns them. Only a tab whose id is the journaled
-    seed, or whose URL carries a journaled isolation marker, in the journaled
-    window, is closed, and only after its birth is older than the grace period
+    isolation marker, or a blank page, in the journaled window, is closed, and only after its birth is older than the grace period
     and its job is no longer starting or ready. Human tabs never match.
     """
     root = Path(config["state_dir"]).expanduser()
@@ -601,10 +600,8 @@ def reap_orphan_isolation_tabs(config, runner=subprocess.run, now=None):
         birth = births.get(match.group(1)) if match else None
         if birth is None:
             for candidate in births.values():
-                if (
-                    candidate.get("seedId") == tab["tabId"]
-                    and candidate.get("windowId") == tab["windowId"]
-                    and tab["url"].startswith("about:blank")
+                if candidate.get("windowId") == tab["windowId"] and tab["url"].startswith(
+                    "about:blank"
                 ):
                     birth = candidate
         if birth is None or (birth.get("windowId") not in (None, tab["windowId"])):
