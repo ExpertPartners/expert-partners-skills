@@ -1,3 +1,6 @@
+## 3.17.14 - 2026-11-28
+
+Reconcile simultaneous same-origin reannouncements of closed SDK handles only through exact attached native targets and previously checkpointed owned tab identities. Cross-origin replacement retains explicit policy checks; unknown arrivals and foreign targets remain refused.
 ## 3.17.13 - 2026-11-28
 
 Select the proven retained Page in the tool runtime's own tab order after target reannouncement, rather than assuming SDK page order matches tool indices. Apply the same exact identity mapping to public tab selection and file chooser restoration.
