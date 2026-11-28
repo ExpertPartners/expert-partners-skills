@@ -120,6 +120,15 @@ tools. Browser work, only when no headless route works, runs on Ember's M2 in
 the signed-in Chrome, one working tab per task, and every tab you open is
 closed before you report.
 
+Reddit and YouTube. Firecrawl refuses to scrape Reddit pages directly, so do not
+stop there. Read Reddit through the ScrapeCreators capabilities in Firecrawl
+Alexandria, reddit/search-posts, reddit/subreddit-posts and
+reddit/post-comments, and read YouTube comments through the matching youtube
+capabilities in the same provider folder. Read each capability's contract with
+alexandria_library_search before calling it. The post date, author and exact body
+text those readers return are what you cite. Confirm a quote's exact words in the
+full retained result before it goes into the file.
+
 Scope. Research complaints, needs, emotions and language nationally, not only
 in the owner's market. Search all of these, with negative and positive queries,
 across several threads, sites and angles:
