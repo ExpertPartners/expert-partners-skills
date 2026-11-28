@@ -93,7 +93,24 @@ async function newOwnedState(connector, birth = null) {
   });
   const s = {connector, task: null, initial, created: new Set([connector]),
     ids: new Map([[connector, initial.connectorId]]), tabIds: new Set([initial.connectorId]),
-    closedIds: new Set(), pendingIds: new Set()};
+    closedIds: new Set(), pendingIds: new Set(), origins: new Map()};
+
+  // MCP's tool tabs and the SDK's context.pages() can have different ordering
+  // after a target is reannounced. Select by the exact retained Page identity,
+  // using the same pinned Tab wrapper already used for sealed capture.
+  s.toolIndex = page => {
+    if (!s.created.has(page) || !s.ids.has(page) || page.isClosed())
+      throw Error('owned_page_selection_failed');
+    const symbols = Object.getOwnPropertySymbols(connector).filter(k =>
+      connector[k] && typeof connector[k].captureSnapshot === 'function');
+    if (symbols.length !== 1) throw Error('owned_page_selection_failed');
+    const tab = connector[symbols[0]];
+    if (!tab.context || typeof tab.context.tabs !== 'function')
+      throw Error('owned_page_selection_failed');
+    const matches = tab.context.tabs().map((t, index) => ({t, index})).filter(x => x.t.page === page);
+    if (matches.length !== 1) throw Error('owned_page_selection_failed');
+    return matches[0].index;
+  };
 
   s.create = async () => {
     const proc = Buffer.constructor('return process')();
@@ -129,6 +146,38 @@ async function newOwnedState(connector, birth = null) {
   context.newPage = s.create; // Private client instance only, never vendor source.
 
   s.discoverPopups = async () => {
+    // Several owned tabs can be reannounced together during wallet startup.
+    // Recover only closed SDK handles for existing proven native IDs at their
+    // last checkpointed HTTPS origin. Cross-origin replacements still require
+    // the facade's explicit origin policy and two-phase replacement check.
+    for (const p of context.pages()) {
+      if (p.isClosed() || s.created.has(p)) continue;
+      const targetId = p._connection?.toImpl?.(p)?.delegate?._targetId;
+      if (typeof targetId !== 'string' || !targetId) continue;
+      const candidates = [...s.ids].filter(([old, id]) => old !== connector && old.isClosed() &&
+        !s.closedIds.has(id) && s.origins.get(old)?.startsWith('https://'));
+      if (!candidates.length) continue;
+      const observed = await connector.evaluate(async ({initial, targetId, ids}) => {
+        const self = await chrome.tabs.getCurrent();
+        const group = await chrome.tabGroups.get(self.groupId);
+        if (self.id !== initial.connectorId || self.windowId !== initial.windowId ||
+            self.groupId !== initial.groupId || group.title !== initial.groupTitle) return null;
+        const matches = (await chrome.debugger.getTargets()).filter(t =>
+          t.id === targetId && t.type === 'page' && t.attached && ids.includes(t.tabId));
+        if (matches.length !== 1) return null;
+        const tab = await chrome.tabs.get(matches[0].tabId);
+        if (tab.windowId !== initial.windowId || tab.groupId !== initial.groupId ||
+            !tab.url?.startsWith('https://')) return null;
+        return {id: tab.id, origin: new URL(tab.url).origin};
+      }, {initial, targetId, ids: candidates.map(([, id]) => id)});
+      if (!observed || new URL(p.url()).origin !== observed.origin) continue;
+      const old = candidates.filter(([q, id]) => id === observed.id && s.origins.get(q) === observed.origin);
+      if (old.length !== 1) continue;
+      const previous = old[0][0];
+      s.created.delete(previous); s.ids.delete(previous); s.origins.delete(previous);
+      s.created.add(p); s.ids.set(p, observed.id); s.origins.set(p, observed.origin);
+      if (s.task === previous) s.task = p;
+    }
     let changed;
     do {
       changed = false;
@@ -198,7 +247,11 @@ async function newOwnedState(connector, birth = null) {
     if (!s.created.has(old) || !s.tabIds.has(id) || s.closedIds.has(id) ||
         id === initial.connectorId || s.pendingIds.size) throw Error('owned_replacement_unproven');
     const knownIds = [...s.tabIds].filter(tabId => !s.closedIds.has(tabId));
-    for (let attempt = 0; attempt < (expected ? 1 : 10); attempt++) {
+    // Wallet redirects can leave the native tab loading while the extension
+    // reannounces its target. The old one-second probe expired before that
+    // happened. Poll the same proven tab for at most ten seconds; never replay
+    // the triggering action or attach a debugger ourselves.
+    for (let attempt = 0; attempt < (expected ? 1 : 50); attempt++) {
       const observed = await connector.evaluate(async ({initial, knownIds, id}) => {
         const self = await chrome.tabs.getCurrent();
         const group = await chrome.tabGroups.get(self.groupId);
@@ -233,11 +286,13 @@ async function newOwnedState(connector, birth = null) {
           s.ids.delete(old);
           s.created.add(page);
           s.ids.set(page, id);
+          s.origins.delete(old);
+          s.origins.set(page, observed.origin);
           s.task = page;
         }
         return observed;
       }
-      if (!expected) await new Promise(resolve => setTimeout(resolve, 100));
+      if (!expected) await new Promise(resolve => setTimeout(resolve, 200));
     }
     return null;
   };
@@ -268,6 +323,9 @@ async function newOwnedState(connector, birth = null) {
     const unknownPages = context.pages().filter(p => !s.created.has(p));
     const unbound = [...s.created].filter(p => !s.ids.has(p)).length + s.pendingIds.size;
     if (strict && (unknownPages.length || observed.unknownIds.length || unbound)) throw Error('unproven_page_arrival');
+    for (const p of s.created) if (!p.isClosed() && s.ids.has(p)) {
+      try { s.origins.set(p, new URL(p.url()).origin); } catch {}
+    }
     const workingPage = s.task ? (s.task.isClosed() ? 'closed' : 'live') : 'none';
     return {...initial, tabIds: knownIds, unboundOwnedPages: unbound, newestTabId: observed.newestTabId, workingPage};
   };

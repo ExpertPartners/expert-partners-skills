@@ -30,18 +30,138 @@ def text_content(content):
     return ""
 
 
+def native_operation(name, value):
+    """Normalize direct Codex shell tools, never an orchestrator's JavaScript."""
+    if isinstance(value, dict):
+        if name in ("exec_command", "functions.exec_command") and isinstance(value.get("cmd"), str):
+            return "Bash", {"command": value["cmd"]}
+        if name in ("shell_command", "functions.shell_command") and isinstance(
+            value.get("command"), str
+        ):
+            return "Bash", value
+    return name, value
+
+
+def codex_message(payload):
+    """Read native journal facts without executing or interpreting tool code."""
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid Codex response item")
+    kind = payload.get("type")
+    if kind in ("reasoning", "additional_tools"):
+        return None
+    if kind == "message":
+        role = payload.get("role")
+        if role in ("system", "developer"):
+            return None
+        if payload.get("channel") in ("analysis", "commentary_hidden"):
+            return None
+        if role not in ("user", "assistant") or not isinstance(payload.get("content"), list):
+            raise ValueError("Invalid Codex message")
+        content = []
+        for block in payload["content"]:
+            if not isinstance(block, dict):
+                raise ValueError("Invalid Codex content block")
+            if block.get("type") in ("input_text", "output_text", "text") and isinstance(
+                block.get("text"), str
+            ):
+                content.append({"type": "text", "text": block["text"]})
+            elif block.get("type") in ("input_image", "output_image"):
+                content.append({"type": "image"})
+            else:
+                raise ValueError("Unsupported Codex content block")
+        if not content:
+            return None
+        # These are host notifications, not a new user request that clears writes.
+        if role == "user" and all(
+            block["type"] == "text"
+            and re.fullmatch(
+                r"\s*<(hook_prompt|environment_context)\b[^>]*>[\s\S]*</\1>\s*",
+                block["text"],
+            )
+            for block in content
+        ):
+            return None
+        return {"role": role, "content": content}
+    if kind in ("function_call", "custom_tool_call"):
+        name, call_id = payload.get("name"), payload.get("call_id")
+        if not all(isinstance(value, str) and value for value in (name, call_id)):
+            raise ValueError("Invalid Codex tool call")
+        if kind == "function_call":
+            arguments = payload.get("arguments")
+            value = json.loads(arguments) if isinstance(arguments, str) else arguments
+            if not isinstance(value, dict):
+                raise ValueError("Invalid Codex function arguments")
+            name, value = native_operation(name, value)
+        else:
+            raw = payload.get("input")
+            if not isinstance(raw, str):
+                raise ValueError("Invalid Codex custom tool input")
+            # In particular, exec is an opaque JS orchestrator, not Bash or Skill.
+            value = {"script": raw}
+        return {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": call_id, "name": name, "input": value}],
+        }
+    if kind in ("function_call_output", "custom_tool_call_output"):
+        call_id, output = payload.get("call_id"), payload.get("output")
+        # Cross-chat notifications can have a name/namespace but no paired call.
+        # They cannot establish an executed tool or a native save receipt.
+        if not isinstance(call_id, str) or not call_id:
+            return None
+        if not isinstance(output, (str, list, dict)):
+            raise ValueError("Invalid Codex tool output")
+        return {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": call_id, "content": output}],
+        }
+    raise ValueError("Unsupported Codex response item")
+
+
 def records(path):
     result = []
+    codex = False
+    codex_calls = set()
+    codex_completed = set()
     with Path(path).open() as source:
         for line in source:
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError("Invalid transcript record")
-            if "message" not in row:
+            if row.get("type") == "session_meta":
+                meta = row.get("payload")
+                if (
+                    not isinstance(meta, dict)
+                    or not all(
+                        isinstance(meta.get(key), str) and meta[key]
+                        for key in ("id", "originator", "cli_version")
+                    )
+                    or not meta["originator"].lower().startswith("codex")
+                ):
+                    raise ValueError("Invalid Codex session metadata")
+                codex = True
+                continue
+            if row.get("type") == "response_item":
+                if not codex:
+                    raise ValueError("Codex response item has no session metadata")
+                message = codex_message(row.get("payload"))
+                if message is None:
+                    continue
+                block = message["content"][0]
+                if block["type"] == "tool_use":
+                    if block["id"] in codex_calls:
+                        raise ValueError("Duplicate Codex tool call")
+                    codex_calls.add(block["id"])
+                elif block["type"] == "tool_result":
+                    call_id = block["tool_use_id"]
+                    if call_id not in codex_calls or call_id in codex_completed:
+                        continue
+                    codex_completed.add(call_id)
+            elif "message" in row:
+                message = row["message"]
+            else:
                 if row.get("type") == "message":
                     raise ValueError("Missing transcript message")
                 continue
-            message = row["message"]
             if not isinstance(message, dict):
                 raise ValueError("Invalid transcript message")
             # Hook context is not a user request or assistant announcement.
@@ -161,6 +281,7 @@ def formatter_inspection(command):
 
 
 def is_write(name, value):
+    name, value = native_operation(name, value)
     value = operation(value)
     if name in ("Execute", "Bash"):
         command = value.get("command", "")
@@ -599,6 +720,9 @@ def pending_mac_transcript(event, transcript):
 
 def check(event, recheck=None):
     kind = event["hook_event_name"]
+    if kind == "PreToolUse":
+        name, value = native_operation(event["tool_name"], event["tool_input"])
+        event = {**event, "tool_name": name, "tool_input": value}
     transcript = event.get("transcript_path")
     has_transcript = (
         isinstance(transcript, str)

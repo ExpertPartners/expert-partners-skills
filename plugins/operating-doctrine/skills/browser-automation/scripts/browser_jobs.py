@@ -55,7 +55,7 @@ CHOOSER_SNAPSHOT_JS = (
     "const states=task[sym].modalStates();"
     "const chooser=states.length===1&&states[0].type==='fileChooser'&&states[0].fileChooser;"
     "if(states.length&&(!chooser||chooser.page()!==task))throw Error('chooser_page_not_owned');"
-    "return {snapshot,taskId:s.ids.get(task),taskIndex:page.context().pages().indexOf(task),pending:!!chooser};"
+    "return {snapshot,taskId:s.ids.get(task),taskIndex:s.toolIndex(task),pending:!!chooser};"
 )
 OWNED_SOURCE = Path(__file__).with_name("owned_pages.js").read_text()
 SAFE_ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR")
@@ -1501,15 +1501,32 @@ class Route:
         self.mark(job, "prime_preflight")
         self.verify_connection(job)
         self.mark(job, "prime_verify")
+        # Chrome may replace the target between calls, after the previous
+        # post-call check. Reconcile that exact owned tab before selecting it;
+        # no business operation has been forwarded at this point.
+        if job.get("working_page") == "closed":
+            if not self.recover_navigation_page(job):
+                raise Refusal("owned_page_closed")
+            self.verify_connection(job)
         own = code(
             job["client"],
             STATE_JS + "if(!s.task||s.task.isClosed())throw Error('owned_page_closed');"
-            "const pages=s.connector.context().pages();"
-            "return {index:pages.indexOf(s.task),connectorIndex:pages.indexOf(s.connector)};",
+            "return {index:s.toolIndex(s.task),connectorIndex:s.toolIndex(s.connector)};",
         )
         self.mark(job, "prime_own_index")
         job["chooser_connector_index"] = own.get("connectorIndex")
-        self.select_private_tab(job, own["index"])
+        try:
+            self.select_private_tab(job, own["index"])
+        except Refusal as error:
+            if str(error) != "owned_page_selection_failed" or not self.recover_navigation_page(job):
+                raise
+            self.verify_connection(job)
+            own = code(
+                job["client"],
+                STATE_JS + "if(!s.task||s.task.isClosed())throw Error('owned_page_closed');"
+                "return {index:s.toolIndex(s.task)};",
+            )
+            self.select_private_tab(job, own["index"])
         self.mark(job, "prime_select")
 
     @staticmethod
@@ -1610,7 +1627,7 @@ class Route:
                 + (
                     "s.task"
                     if index is None and action == "close"
-                    else "all[" + json.dumps(index) + "]"
+                    else "tabs.find(p=>s.toolIndex(p)===" + json.dumps(index) + ")"
                 )
                 + ";if(!target||target===s.connector||!s.created.has(target)||target.isClosed())return {error:'Owned tab index not found or protected connector'};"
             )
@@ -1620,7 +1637,7 @@ class Route:
                 body += "s.task=target;"
         elif action != "list":
             raise Refusal("owned_tab_action_invalid")
-        body += "all=s.connector.context().pages();return {tabs:await Promise.all(tabs.map(async(p)=>({index:all.indexOf(p),current:p===s.task,url:p.url(),title:await p.title()})))};"
+        body += "return {tabs:await Promise.all(tabs.map(async(p)=>({index:s.toolIndex(p),current:p===s.task,url:p.url(),title:await p.title()})))};"
         value = code(job["client"], body)
         return result(value, "error" in value)
 

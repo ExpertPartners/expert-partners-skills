@@ -46,7 +46,7 @@ CT = ZoneInfo("America/Chicago")
 MAX_RECIPIENTS = 4
 
 HEAD = re.compile(
-    r"^﻿?((January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, (20\d\d))\. (.+)$",
+    r"^﻿?((January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, (20\d\d))(?:\. |[ \t]*\|[ \t]*)(.+)$",
     re.M,
 )
 

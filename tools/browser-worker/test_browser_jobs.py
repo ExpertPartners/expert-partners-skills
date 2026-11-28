@@ -35,6 +35,33 @@ def decode(reply):
 
 
 class JobTests(unittest.TestCase):
+    def test_multiple_same_origin_reannouncements_require_exact_native_ownership(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_same_origin.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_tool_index_uses_the_exact_owned_page_in_vendor_order(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_tool_index.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_delayed_owned_redirect_target_and_bounded_timeout(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_redirect_wait.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def route(self, root):
         route = b.Route.__new__(b.Route)
         route.root = Path(root)
@@ -609,8 +636,9 @@ global.chrome = {tabs:{create:async(args)=>{page(10);const t=tabs.get(10);t.url=
     def test_tab_indices_agree_with_vendor_responses(self):
         route = b.Route.__new__(b.Route)
         # The same literal body sent to the vendor executes against its actual
-        # context order: connector=0, A=1, B=2. Closing advertised A index1 must
-        # never close B through a filtered reindex.
+        # tool order: connector=0, A=1, B=2, while SDK page order differs.
+        # Closing advertised A index1 must never close B through a filtered
+        # reindex or by assuming the SDK uses tool order.
         captured = []
         with patch.object(b, "code", side_effect=lambda _, body: captured.append(body) or {}):
             route.tabs({"client": None}, {"action": "close", "index": 1})
@@ -618,8 +646,8 @@ global.chrome = {tabs:{create:async(args)=>{page(10);const t=tabs.get(10);t.url=
 const assert = require('node:assert/strict');
 const a={closed:false,isClosed:()=>false,close:async()=>{a.closed=true;},url:()=>'',title:async()=>''};
 const b={closed:false,isClosed:()=>false,close:async()=>{b.closed=true;},url:()=>'',title:async()=>''};
-const connector={context:()=>({pages:()=>[connector,...(a.closed?[]:[a]),b]})};
-process.__epBrowserJob={connector,task:a,created:new Set([connector,a,b]),closePage:async(p)=>await p.close()};
+const connector={context:()=>({pages:()=>[connector,b,...(a.closed?[]:[a])]})};
+process.__epBrowserJob={connector,task:a,created:new Set([connector,a,b]),toolIndex:p=>[connector,a,b].indexOf(p),closePage:async(p)=>await p.close()};
 '''
         script = (
             fixture
@@ -1921,6 +1949,60 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
     def working_page_after(self, route, state):
         base = route.metadata(None)
         route.metadata = lambda _, strict=True: {**base, "workingPage": state}
+
+    def test_prime_recovers_a_target_lost_between_calls_before_forwarding(self):
+        for selection_race in (False, True):
+            with self.subTest(selection_race=selection_race), tempfile.TemporaryDirectory() as root:
+                route = self.route(root)
+                route.inventory.append(
+                    {"name": "browser_run_code_unsafe", "inputSchema": {"type": "object"}}
+                )
+                job = self.ready_job(route, b.result({"action": "once"}))
+                route.prime = b.Route.prime.__get__(route)
+                job["chooser_connector_index"] = 0
+                routed = []
+                job["client"].call = lambda _, req: routed.append(req["name"]) or b.result(
+                    {"action": "once"}
+                )
+                states = iter(["live" if selection_race else "closed", "live", "live"])
+                base = route.metadata(None)
+                route.metadata = lambda _, strict=True: {**base, "workingPage": next(states)}
+                with (
+                    patch.object(route, "recover_navigation_page", return_value=True) as recover,
+                    patch.object(
+                        route,
+                        "select_private_tab",
+                        side_effect=[Refusal("owned_page_selection_failed"), None]
+                        if selection_race
+                        else [None],
+                    ) as select,
+                    patch.object(b, "code", return_value={"index": 1, "connectorIndex": 0}),
+                ):
+                    reply = route.call(
+                        "browser_run_code_unsafe",
+                        {"job_id": job["job_id"], "code": "async(page)=>({readOnly:true})"},
+                    )
+                self.assertFalse(reply.get("isError"))
+                self.assertEqual(routed, ["browser_run_code_unsafe"])
+                recover.assert_called_once_with(job)
+                self.assertEqual(select.call_count, 2 if selection_race else 1)
+                self.assertEqual(job["status"], "ready")
+
+    def test_prime_refuses_a_lost_target_without_forwarding(self):
+        with tempfile.TemporaryDirectory() as root:
+            route = self.route(root)
+            job = self.ready_job(route, b.result({}))
+            route.prime = b.Route.prime.__get__(route)
+            job["chooser_connector_index"] = 0
+            self.working_page_after(route, "closed")
+            routed = []
+            job["client"].call = lambda _, req: routed.append(req["name"]) or b.result({})
+            with patch.object(route, "recover_navigation_page", return_value=False):
+                reply = route.call(
+                    "browser_navigate", {"job_id": job["job_id"], "url": "https://example.com/"}
+                )
+            self.assertEqual(decode(reply)["status"], "failed")
+            self.assertEqual(routed, [])
 
     def test_vendor_error_that_loses_the_working_page_fails_the_job(self):
         # Job cd3aebeb: the Instagram navigate returned a vendor TargetClosedError

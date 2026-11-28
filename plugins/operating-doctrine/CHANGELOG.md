@@ -1,3 +1,27 @@
+## 3.17.14 - 2026-11-28
+
+Reconcile simultaneous same-origin reannouncements of closed SDK handles only through exact attached native targets and previously checkpointed owned tab identities. Cross-origin replacement retains explicit policy checks; unknown arrivals and foreign targets remain refused.
+## 3.17.13 - 2026-11-28
+
+Select the proven retained Page in the tool runtime's own tab order after target reannouncement, rather than assuming SDK page order matches tool indices. Apply the same exact identity mapping to public tab selection and file chooser restoration.
+## 3.17.12 - 2026-11-28
+
+Reconcile an exact owned tab that loses its target between calls or during selection before forwarding the next browser operation. Preserve origin checks and refuse an unproven replacement without replaying a business action.
+## 3.17.11 - 2026-11-28
+
+Return the Codex input rewrite decision with the session owner so browser job creation receives the owner at dispatch.
+## 3.17.10 - 2026-11-28
+
+Run the browser cleanup pre-tool hook for Codex tool calls so browser job creation receives the owning session ID before the job starts.
+## 3.17.9 - 2026-11-28
+
+Wait for a delayed extension target after a payment redirect without replaying the action, and clarify exact-handle allocation recovery and sequential payment checks.
+## 3.17.8 - 2026-11-28
+
+Read actual Codex session metadata and response-item journals so no-save turns can stop without an empty-transcript loop. Preserve visible-message and paired-tool provenance, ignore host replay notifications as new requests, normalize direct shell tools, and leave opaque orchestrator code unsupported as save evidence.
+## 3.17.7 - 2026-11-28
+
+Apply the November 27 Chrome session cleanup rule across browser routing, automation and session wrap. Close the whole AI-opened Chrome session when its work ends. In a person's existing Chrome session, close only the tabs the AI opened.
 ## 3.17.6 - 2026-11-28
 
 Document selecting and focusing a proven payment popup before interacting with its wallet, then reconciling the original payment and closing the whole owned window. This carries the verified native checkout recovery into the browser procedure.
