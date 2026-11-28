@@ -1,3 +1,6 @@
+## 3.17.5 - 2026-11-28
+
+Recognize canonical native cloud Skill launch receipts without assuming Mac-local source paths, preserve write announcements and verified-save requirements, and allow literal source inspection without misclassifying it as a document write.
 ## 3.17.4 - 2026-11-28
 
 Keep the original Mac prewrite guard active on the first tool call, before Claude Code or Factory flushes its local session transcript. Cloud writes continue through the native readback path.
