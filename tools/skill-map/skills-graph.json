@@ -1,7 +1,7 @@
 {
   "schema": "skill-map/v1",
   "generatedFrom": {
-    "eps": "6449823841c353d736b57ad578ae51a76d9394d4"
+    "eps": "d05216651995e7bd4460f05b43da22e1b03640cd"
   },
   "zones": [
     "surfaces",
@@ -57,7 +57,7 @@
       "renderNote": null,
       "layout": {
         "x": 1817,
-        "y": 2730.4,
+        "y": 2657.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -85,7 +85,7 @@
       "renderNote": null,
       "layout": {
         "x": 1802,
-        "y": 4795.4,
+        "y": 4896.4,
         "width": 236,
         "height": 63,
         "rectHeight": 48,
@@ -247,7 +247,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5261.4,
+        "y": 5362.4,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -365,7 +365,7 @@
       "renderNote": null,
       "layout": {
         "x": 1783,
-        "y": 5059.4,
+        "y": 5160.4,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -568,7 +568,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 3671.5,
+        "y": 2872.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -596,7 +596,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 3886.4,
+        "y": 3987.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -624,7 +624,7 @@
       "renderNote": null,
       "layout": {
         "x": 1773.5,
-        "y": 5348.4,
+        "y": 5449.4,
         "width": 237,
         "height": 77,
         "rectHeight": 62,
@@ -650,7 +650,7 @@
       "renderNote": null,
       "layout": {
         "x": 1817,
-        "y": 2918.4,
+        "y": 2946.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -678,7 +678,7 @@
       "renderNote": null,
       "layout": {
         "x": 1811,
-        "y": 4593.4,
+        "y": 4694.4,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -762,7 +762,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 3698.4,
+        "y": 3712.4,
         "width": 212,
         "height": 63,
         "rectHeight": 48,
@@ -789,7 +789,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 4694.4,
+        "y": 4795.4,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -817,7 +817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 4290.4,
+        "y": 4391.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -947,7 +947,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5550.4,
+        "y": 5651.4,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -1001,7 +1001,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5839.4,
+        "y": 5940.4,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -1190,7 +1190,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 4492.4,
+        "y": 4593.4,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1499,7 +1499,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 5449.4,
+        "y": 5550.4,
         "width": 244,
         "height": 77,
         "rectHeight": 62,
@@ -1586,7 +1586,7 @@
       "renderNote": null,
       "layout": {
         "x": 1779.5,
-        "y": 3381.4,
+        "y": 3409.4,
         "width": 281,
         "height": 91,
         "rectHeight": 76,
@@ -1644,7 +1644,7 @@
       "renderNote": null,
       "layout": {
         "x": 1858,
-        "y": 3785.4,
+        "y": 3886.4,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1672,7 +1672,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 3772.5,
+        "y": 2771.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -1702,7 +1702,7 @@
       "renderNote": null,
       "layout": {
         "x": 1870,
-        "y": 2542.4,
+        "y": 2758.4,
         "width": 200,
         "height": 77,
         "rectHeight": 62,
@@ -1728,7 +1728,7 @@
       "renderNote": null,
       "layout": {
         "x": 1801.5,
-        "y": 3294.4,
+        "y": 3322.4,
         "width": 237,
         "height": 63,
         "rectHeight": 48,
@@ -1787,7 +1787,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 4391.4,
+        "y": 4492.4,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -1817,7 +1817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1846,
-        "y": 4391.4,
+        "y": 4492.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -1845,7 +1845,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805.5,
-        "y": 3106.4,
+        "y": 3134.4,
         "width": 229,
         "height": 77,
         "rectHeight": 62,
@@ -1871,7 +1871,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 2831.4,
+        "y": 2859.4,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -2487,7 +2487,7 @@
       "renderNote": null,
       "layout": {
         "x": 1789,
-        "y": 5651.4,
+        "y": 5752.4,
         "width": 206,
         "height": 63,
         "rectHeight": 48,
@@ -2623,7 +2623,7 @@
       "renderNote": null,
       "layout": {
         "x": 1809,
-        "y": 3019.4,
+        "y": 3047.4,
         "width": 222,
         "height": 63,
         "rectHeight": 48,
@@ -2681,7 +2681,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 4958.4,
+        "y": 5059.4,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -2763,7 +2763,7 @@
       "renderNote": null,
       "layout": {
         "x": 1794,
-        "y": 3207.4,
+        "y": 3235.4,
         "width": 252,
         "height": 63,
         "rectHeight": 48,
@@ -2825,6 +2825,34 @@
       }
     },
     {
+      "id": "open-department-or-workspace",
+      "source": "eps:plugins/operating-doctrine/skills/open-department-or-workspace/SKILL.md",
+      "repo": "eps",
+      "tier": "plugin",
+      "zone": "hands",
+      "status": "live",
+      "inherits": [
+        "operating-doctrine"
+      ],
+      "calls": [],
+      "defersTo": [],
+      "brandScope": [],
+      "subtitle": "opens a workspace with its brain, tools and first real task",
+      "renderNote": null,
+      "layout": {
+        "x": 1794,
+        "y": 3524.4,
+        "width": 252,
+        "height": 77,
+        "rectHeight": 62,
+        "annotationHeight": 15,
+        "subtitleLines": [
+          "opens a workspace with its",
+          "brain, tools and first real task"
+        ]
+      }
+    },
+    {
       "id": "open-house-kit-writer",
       "source": "eps:plugins/real-estate-agent-toolkit/skills/open-house-kit-writer/SKILL.md",
       "repo": "eps",
@@ -2864,7 +2892,7 @@
       "renderNote": "single faint anchor, inheritance edges collapsed",
       "layout": {
         "x": 1798,
-        "y": 5160.4,
+        "y": 5261.4,
         "width": 188,
         "height": 77,
         "rectHeight": 62,
@@ -3216,7 +3244,7 @@
       "renderNote": null,
       "layout": {
         "x": 1774,
-        "y": 5738.4,
+        "y": 5839.4,
         "width": 236,
         "height": 77,
         "rectHeight": 62,
@@ -3244,7 +3272,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 3987.4,
+        "y": 4088.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -3501,7 +3529,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 3496.4,
+        "y": 4276.4,
         "width": 224,
         "height": 91,
         "rectHeight": 76,
@@ -3646,7 +3674,7 @@
       "renderNote": null,
       "layout": {
         "x": 1852,
-        "y": 4175.4,
+        "y": 2542.4,
         "width": 218,
         "height": 91,
         "rectHeight": 76,
@@ -3818,7 +3846,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 2643.4,
+        "y": 3625.4,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3845,7 +3873,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 3611.4,
+        "y": 4189.4,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3872,7 +3900,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 4088.4,
+        "y": 3799.4,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3899,7 +3927,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 4175.4,
+        "y": 2542.4,
         "width": 218,
         "height": 91,
         "rectHeight": 76,
@@ -4263,11 +4291,11 @@
         },
         {
           "x": 1723,
-          "y": 3924.9
+          "y": 4025.9
         },
         {
           "x": 1770,
-          "y": 3924.9
+          "y": 4025.9
         }
       ]
     },
@@ -4332,11 +4360,11 @@
         },
         {
           "x": 1703,
-          "y": 5487.9
+          "y": 5588.9
         },
         {
           "x": 1770,
-          "y": 5487.9
+          "y": 5588.9
         }
       ]
     },
@@ -4355,11 +4383,11 @@
         },
         {
           "x": 1713,
-          "y": 4038.7
+          "y": 4139.7
         },
         {
           "x": 1770,
-          "y": 4038.7
+          "y": 4139.7
         }
       ]
     },
@@ -4592,11 +4620,11 @@
       "points": [
         {
           "x": 2314,
-          "y": 3697.2
+          "y": 2897.9
         },
         {
           "x": 2351,
-          "y": 3697.2
+          "y": 2897.9
         },
         {
           "x": 2351,
@@ -4623,19 +4651,19 @@
       "points": [
         {
           "x": 2314,
-          "y": 3722.9
+          "y": 2923.5
         },
         {
           "x": 2351,
-          "y": 3722.9
+          "y": 2923.5
         },
         {
           "x": 2351,
-          "y": 5934.4
+          "y": 6035.4
         },
         {
           "x": 790,
-          "y": 5934.4
+          "y": 6035.4
         },
         {
           "x": 790,
@@ -4858,11 +4886,19 @@
       "points": [
         {
           "x": 2070,
-          "y": 3823.9
+          "y": 3924.9
+        },
+        {
+          "x": 2080,
+          "y": 3924.9
+        },
+        {
+          "x": 2080,
+          "y": 2822.5
         },
         {
           "x": 2090,
-          "y": 3823.9
+          "y": 2822.5
         }
       ]
     },
@@ -4885,19 +4921,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 2580.9
-        },
-        {
-          "x": 2080,
-          "y": 2580.9
-        },
-        {
-          "x": 2080,
-          "y": 3798.2
+          "y": 2796.9
         },
         {
           "x": 2090,
-          "y": 3798.2
+          "y": 2796.9
         }
       ]
     },
@@ -5011,11 +5039,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 4429.9
+          "y": 4530.9
         },
         {
           "x": 2090,
-          "y": 4429.9
+          "y": 4530.9
         }
       ]
     },
@@ -5278,16 +5306,22 @@
         },
         {
           "x": 1733,
-          "y": 4013
+          "y": 4114
         },
         {
           "x": 1770,
-          "y": 4013
+          "y": 4114
         }
       ]
     },
     {
       "from": "new-project",
+      "to": "operating-doctrine",
+      "type": "inherits",
+      "points": null
+    },
+    {
+      "from": "open-department-or-workspace",
       "to": "operating-doctrine",
       "type": "inherits",
       "points": null
@@ -5577,11 +5611,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 4220.9
+          "y": 2587.9
         },
         {
           "x": 2090,
-          "y": 4220.9
+          "y": 2587.9
         }
       ]
     },
@@ -5859,7 +5893,7 @@
         "label": "The brain",
         "caption": "the law and the map of the house",
         "x": 1748,
-        "y": 4910.4,
+        "y": 5011.4,
         "width": 288,
         "height": 1014,
         "rooms": []
@@ -5965,7 +5999,7 @@
         "x": 1748,
         "y": 2494.4,
         "width": 588,
-        "height": 2386,
+        "height": 2487,
         "rooms": []
       },
       {
