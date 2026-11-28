@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -222,9 +223,8 @@ class HookTests(unittest.TestCase):
         self.assertEqual({}, self.check(rows))
 
     def test_repeat_stop_never_waives_missing_verification(self):
-        self.assertEqual(
-            "block", self.check(call("Execute", WRITE), stop_hook_active=True)["decision"]
-        )
+        self.assertEqual("block", self.check(call("Execute", WRITE))["decision"])
+        self.assertEqual({}, self.check(call("Execute", WRITE), stop_hook_active=True))
 
     def test_fixture_content_cannot_be_an_assistant_announcement(self):
         rows = skills() + [
@@ -509,7 +509,8 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_repeated_invalid_stop_is_not_a_delivery_pass(self):
         rows = call("Execute", FORMAT, RECEIPT) + [prose(f"Updated [existing TEST Doc]({URL}).")]
-        self.assertEqual("block", self.check(rows, stop_hook_active=True)["decision"])
+        self.assertEqual("block", self.check(rows)["decision"])
+        self.assertEqual({}, self.check(rows, stop_hook_active=True))
         rows += [prose(f"Saved [{NAME}]({URL}).")]
         self.assertEqual({}, self.check(rows, stop_hook_active=True))
 
@@ -824,40 +825,113 @@ class ConnectorEvidenceTests(unittest.TestCase):
                     ),
                 )
 
-    def test_missing_or_unreadable_transcript_has_explicit_unverified_denial(self):
+    def test_readable_but_invalid_local_transcript_still_denies(self):
         with tempfile.TemporaryDirectory() as folder:
-            broken = Path(folder) / "broken.jsonl"
-            broken.write_text("not valid JSON\n")
-            empty = Path(folder) / "empty.jsonl"
-            empty.write_text("")
-            for value in [
-                None,
-                "",
-                str(Path(folder) / "missing.jsonl"),
-                folder,
-                str(broken),
-                str(empty),
-            ]:
-                for repeated in [False, True]:
-                    with self.subTest(path=value, repeated=repeated):
-                        event = {"hook_event_name": "Stop", "stop_hook_active": repeated}
-                        if value is not None:
-                            event["transcript_path"] = value
-                        result = hook.check(event)
-                        self.assertEqual("block", result["decision"])
-                        self.assertIn("unverified", result["reason"].lower())
-                        self.assertIn("runtime", result["reason"].lower())
-            result = hook.check(
-                {
-                    "hook_event_name": "PreToolUse",
-                    "tool_name": "mcp__Google_Docs__update_doc",
-                    "tool_input": {"documentId": "synthetic", "requests": []},
-                }
+            path = Path(folder) / "local.jsonl"
+            for body in ["", "invalid json"]:
+                path.write_text(body)
+                base = {"transcript_path": str(path), "hook_event_name": "Stop"}
+                self.assertEqual("block", hook.check(base)["decision"])
+                self.assertEqual({}, hook.check({**base, "stop_hook_active": True}))
+                result = hook.check(
+                    {
+                        **base,
+                        "hook_event_name": "PreToolUse",
+                        "tool_name": "mcp__Google_Docs__update_doc",
+                        "tool_input": {},
+                    }
+                )
+                self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+
+
+class CloudHookTests(unittest.TestCase):
+    def setUp(self):
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        self.enterContext(patch.dict(os.environ, XDG_CACHE_HOME=cache.name))
+
+    def event(self, kind, name="", args=None, data=None, **extra):
+        return hook.check(
+            {
+                "hook_event_name": kind,
+                "session_id": "session",
+                "tool_name": name,
+                "tool_input": args or {},
+                "tool_response": data,
+                **extra,
+            }
+        )
+
+    def write(self):
+        tool = "mcp__Google_Docs__update_doc"
+        args = {"documentId": "saved"}
+        pre = self.event("PreToolUse", tool, args)
+        self.assertNotIn("permissionDecision", json.dumps(pre))
+        self.event("PostToolUse", tool, args, {"documentId": "saved"})
+
+    def test_once_across_missing_paths_and_stops(self):
+        self.write()
+        self.assertIn("systemMessage", self.event("Stop", transcript_path="/no-such-session"))
+        self.assertEqual({}, self.event("Stop", stop_hook_active=True))
+        self.assertEqual({}, self.event("Stop"))
+        self.assertIn("systemMessage", self.event("Stop", session_id="another"))
+
+    def test_native_docs_and_drive_evidence_must_follow_last_write(self):
+        self.write()
+        self.event(
+            "PostToolUse",
+            "mcp__google_drive_get_file_metadata",
+            {"fileId": "saved"},
+            {"structuredContent": {"id": "saved", "parent_ids": ["home"]}},
+        )
+        self.event(
+            "PostToolUse",
+            "mcp__google_drive_get_document_text",
+            {"document_id": "saved"},
+            {"documentId": "saved", "paragraphs": [{"text": "hello"}]},
+        )
+        self.assertEqual({}, self.event("Stop"))
+        self.write()
+        self.assertIn("unverified", self.event("Stop")["systemMessage"])
+
+    def test_gateway_actual_envelope_and_nested_folder(self):
+        self.write()
+        self.event(
+            "PostToolUse",
+            "mcp__drive_brain_gateway__read",
+            {"id": "saved"},
+            {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "file": {"id": "saved"},
+                                "folder": {"id": "home", "depth": 1},
+                                "contentSha256": "digest",
+                                "text": "hello",
+                            }
+                        ),
+                    }
+                ]
+            },
+        )
+        self.assertEqual({}, self.event("Stop"))
+
+    def test_unrelated_empty_or_failed_read_cannot_verify(self):
+        self.write()
+        for response in [
+            {"file": {"id": "other", "parents": ["home"]}, "text": "content"},
+            {"file": {"id": "saved", "parents": ["home"]}, "text": "  "},
+            {"isError": True, "file": {"id": "saved", "parents": ["home"]}, "text": "oops"},
+        ]:
+            self.event(
+                "PostToolUse",
+                "mcp__drive_brain_gateway__read",
+                {"id": "saved"},
+                {**response, "contentSha256": "digest"},
             )
-            self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
-            self.assertIn(
-                "unverified", result["hookSpecificOutput"]["permissionDecisionReason"].lower()
-            )
+        self.assertIn("systemMessage", self.event("Stop"))
 
 
 class SourceProjectionTests(unittest.TestCase):

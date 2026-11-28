@@ -43,6 +43,16 @@
             "timeout": 160
           }
         ]
+      },
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/native_save.py\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -72,6 +82,15 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/browser_window_cleanup.py\"",
             "timeout": 160
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/native_save.py\"",
+            "timeout": 10
           }
         ]
       }
