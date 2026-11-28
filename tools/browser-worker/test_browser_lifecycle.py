@@ -768,5 +768,83 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
             )
 
 
+class StaleFacadeTests(unittest.TestCase):
+    ROUTE = "/cfg/route.json"
+
+    def fixture(self, directory, entry_runtime, receipts):
+        root = Path(directory)
+        entry = root / "entry.sh"
+        entry.write_text(
+            "#!/bin/sh\nexec python3 /m/browser-jobs-runtime-"
+            + entry_runtime
+            + "/browser-automation/scripts/browser_jobs.py --config "
+            + self.ROUTE
+            + "\n"
+        )
+        for name, row in receipts.items():
+            (root / (name + ".json")).write_text(json.dumps(row))
+        return {"state_dir": directory, "current_entry_scripts": [str(entry)]}
+
+    def runner(self, processes, sockets):
+        def run(arguments, **kwargs):
+            if arguments[0].endswith("ps"):
+                text = "".join(
+                    " %d 1 python3 /m/browser-jobs-runtime-%s/browser-automation/scripts/"
+                    "browser_jobs.py --config %s\n" % (pid, runtime, self.ROUTE)
+                    for pid, runtime in processes
+                )
+            else:
+                text = "".join(
+                    "python 1 u unix 0 0 0 /c/%s\n" % name for name in sockets[int(arguments[-1])]
+                )
+            return subprocess.CompletedProcess(arguments, 0, text, "")
+
+        return run
+
+    def test_idle_old_runtime_is_retired_and_current_and_active_survive(self):
+        now = 1_000_000.0
+        with tempfile.TemporaryDirectory() as directory:
+            busy = "a" * 32
+            config = self.fixture(
+                directory,
+                "new",
+                {
+                    busy: {
+                        "status": "ready",
+                        "control_socket": "control-" + "1" * 16 + ".sock",
+                        "updated": now - 60,
+                    },
+                    "b" * 32: {
+                        "status": "failed",
+                        "control_socket": "control-" + "2" * 16 + ".sock",
+                        "updated": now - 99999,
+                    },
+                },
+            )
+            sockets = {
+                11: {"control-" + "1" * 16 + ".sock"},
+                12: {"control-" + "2" * 16 + ".sock"},
+                13: set(),
+            }
+            runner = self.runner([(11, "old"), (12, "old"), (13, "new")], sockets)
+            with patch.object(lifecycle.os, "kill") as kill:
+                report = lifecycle.reap_stale_facades(config, self.ROUTE, runner, now)
+            kill.assert_called_once_with(12, lifecycle.signal.SIGTERM)
+            self.assertEqual(
+                sorted((r["action"], r["pid"]) for r in report), [("closed", 12), ("held", 11)]
+            )
+
+    def test_unprovable_current_runtime_reaps_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {"state_dir": directory, "current_entry_scripts": [directory + "/missing.sh"]}
+            runner = self.runner([(5, "old")], {5: set()})
+            with patch.object(lifecycle.os, "kill") as kill:
+                self.assertEqual(lifecycle.reap_stale_facades(config, self.ROUTE, runner), [])
+            kill.assert_not_called()
+            self.assertEqual(
+                lifecycle.reap_stale_facades({"state_dir": directory}, self.ROUTE, runner), []
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -408,6 +409,108 @@ def _sweep(config, session_id=None):
     return outcomes
 
 
+STALE_FACADE_IDLE_SECONDS = 7200
+_FACADE_RUNTIME = re.compile(r"(/\S*browser-jobs-runtime-[^/\s]+)/")
+_CONTROL_SOCKET = re.compile(r"control-[0-9a-f]{16}\.sock")
+
+
+def facade_processes(config_path, runner=subprocess.run):
+    """Running job facades for this route: pid, parent, runtime directory."""
+    result = runner(
+        ["/bin/ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=20
+    )
+    found = []
+    for line in result.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3 or "browser_jobs.py" not in parts[2] or str(config_path) not in parts[2]:
+            continue
+        runtime = _FACADE_RUNTIME.search(parts[2])
+        if parts[0].isdigit() and runtime:
+            found.append({"pid": int(parts[0]), "runtime": runtime.group(1)})
+    return found
+
+
+def facade_sockets(pid, runner=subprocess.run):
+    result = runner(
+        ["/usr/sbin/lsof", "-nP", "-p", str(pid)], capture_output=True, text=True, timeout=20
+    )
+    return set(_CONTROL_SOCKET.findall(result.stdout))
+
+
+def reap_stale_facades(config, route, runner=subprocess.run, now=None):
+    """Retire idle job facades that run a runtime the route no longer launches.
+
+    A facade keeps the code it loaded. After an upgrade, an old facade keeps
+    allocating browser jobs without the newer guards (restart reservation,
+    connector handoff). Entry scripts named in `current_entry_scripts` define
+    which runtimes are current. A facade is retired only when it is on another
+    runtime and none of its jobs (matched through its control socket) was
+    active inside the idle window. The entry points are never touched.
+    """
+    entries = config.get("current_entry_scripts") or []
+    if not entries:
+        return []
+    root = Path(config["state_dir"]).expanduser()
+    now = time.time() if now is None else now
+    current = set()
+    for entry in entries:
+        try:
+            match = _FACADE_RUNTIME.search(Path(entry).read_text())
+        except OSError:
+            return []  # cannot prove which runtime is current; reap nothing
+        if not match:
+            return []
+        current.add(match.group(1))
+    receipts = []
+    for path in root.glob("*.json"):
+        if not re.fullmatch(r"[0-9a-f]{32}", path.stem):
+            continue
+        try:
+            receipt = json.loads(path.read_text())
+            receipts.append((receipt, path.stat().st_mtime))
+        except (OSError, ValueError):
+            continue
+    report = []
+    for facade in facade_processes(route, runner):
+        if facade["runtime"] in current:
+            continue
+        try:
+            sockets = facade_sockets(facade["pid"], runner)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        busy = any(
+            r.get("control_socket") in sockets
+            and r.get("status") in ("starting", "ready")
+            and now - max(mtime, r.get("updated") or 0) < STALE_FACADE_IDLE_SECONDS
+            for r, mtime in receipts
+        )
+        if busy:
+            report.append(
+                sweep_log(
+                    root,
+                    {"action": "held", "reason": "stale_runtime_job_active", "pid": facade["pid"]},
+                )
+            )
+            continue
+        try:
+            os.kill(facade["pid"], signal.SIGTERM)
+            outcome = "retired_stale_runtime_facade"
+        except ProcessLookupError:
+            continue
+        report.append(
+            sweep_log(
+                root,
+                {
+                    "action": "closed",
+                    "reason": outcome,
+                    "pid": facade["pid"],
+                    "runtime": facade["runtime"],
+                },
+            )
+        )
+    return report
+
+
 def sweep_log(root, row):
     """One JSON line per decision: when, which job and session, which window or tab."""
     row = {"at": time.time(), **row}
@@ -650,7 +753,7 @@ def main():
             args.reference,
         )
     elif args.sweep_unowned:
-        report = sweep_unowned(config)
+        report = sweep_unowned(config) + reap_stale_facades(config, args.config.resolve())
     elif args.sweep:
         report = sweep(config, args.session)
     else:
