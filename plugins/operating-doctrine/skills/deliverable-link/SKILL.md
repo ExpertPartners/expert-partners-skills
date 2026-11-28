@@ -34,7 +34,7 @@ One markdown hyperlink per deliverable. Multiple deliverables in one response ea
 
 For native simple-prose Docs saves, the canonical document-formatting-standard helper returns
 the exact verified name and Markdown link only after native readback. Use that link verbatim.
-The plugin Stop hook rechecks the actual
+With a readable local transcript, the plugin Stop hook rechecks the actual
 Doc revision and requires that exact-name link in the final response. A generic caption or
 an earlier receipt from before another write does not establish completion.
 
