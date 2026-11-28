@@ -9,7 +9,7 @@ description: >
   the shared Playwright Extension connector, which never raises Chrome's debugging prompt,
   never opens a fresh or signed-out browser, assumes Chrome and 1Password access until a
   real failure, picks the most durable and fastest path, keeps one working tab per task,
-  and closes every tab it opens before it reports.
+  and closes its owned Chrome session before it reports.
   Claude Code and Codex reach it through the playwright-ember tool. Defers to
   ember-browser-routing on which machine runs browser work. It inherits the
   operating-doctrine and never overrides it.
@@ -200,8 +200,9 @@ for the Keychain readiness helper and the distinction between window cleanup and
 retaining browser data. Never clear cookies, delete a profile or sign out to clean up.
 
 The M2 is shared by every project and agent. Leftover tabs slow it down and confuse other
-sessions. This rule follows the HQ Rulebook's Browser tabs stay clean section (Decision Log
-2026-10-22, Browser tabs stay clean), which wins if the two ever differ.
+sessions. Follow the HQ Rulebook's Chrome session cleanup rule and the November 27, 2026 Decision Log.
+
+Close the whole Chrome session you opened as soon as the browser step ends and before reporting. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running.
 
 - One working tab per task. Reuse it by navigating in place instead of opening a new tab
   for each page.
@@ -210,10 +211,10 @@ sessions. This rule follows the HQ Rulebook's Browser tabs stay clean section (D
 - Keep the job's own "Welcome" connector page while its connection is active. Create
   and retain a separate owned working Page. Do not navigate the connector page as the
   working page or reuse another job's connector.
-- Close every tab you opened before you report or end your turn, except a recorded pending human-handoff tab, which stays open only until its return or closure condition is met.
-  End with `browser_tabs` close on each of your other tabs.
+- Finish the owned window with `browser_job_finish` as soon as the browser step ends.
+  In a pre-existing human session, close your exact tabs.
   `browser_close` alone leaves the tab open in extension mode.
-- After a crash or reconnect, close your own leftover tabs before starting again.
+- After a crash or reconnect, reconcile and close the leftover session or tabs you own before starting again.
 - Keep a human verification handoff, such as a sign-in or MFA step, in this job's own
   owned working tab, where the job can recover and close it. Before opening any page
   outside the job, verify an authorized route that can close it. Without one, do not open
@@ -227,8 +228,8 @@ sessions. This rule follows the HQ Rulebook's Browser tabs stay clean section (D
   for every job the session started. A sweep on the M2 every 15 minutes closes windows of
   jobs whose session has ended and holds and logs anything it cannot prove, including
   the signed-in Grok session. A window that also holds a tab the job did not open, Allison's
-  or another job's, stays open and only the job's own tabs close. Never close any other
-  window or the browser.
+  or another job's, stays open and only the job's own tabs close. Preserve other sessions.
+  If you started a separate browser instance or profile session, close that entire owned session.
 
 ## The setup on Ember's M2
 
@@ -323,8 +324,8 @@ owned-page disposition is known.
 ### Health check
 
 Open a new tab at `https://accounts.google.com/SignOutOptions`, read the signed-in emails
-with `browser_evaluate`, and close the tab. Expect `ember@expertpartners.com`, and a tab list
-that ends with only the connector's Welcome tab.
+with `browser_evaluate`, and expect `ember@expertpartners.com`. Finish the job and confirm
+the owned Chrome window closed.
 
 ### Rotating the token
 

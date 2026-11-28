@@ -52,6 +52,15 @@ class JobTests(unittest.TestCase):
                 control.assert_not_called()
             self.assertEqual(route.jobs, {})
 
+    def test_delayed_owned_redirect_target_and_bounded_timeout(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_redirect_wait.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def route(self, root):
         route = b.Route.__new__(b.Route)
         route.root = Path(root)
@@ -558,6 +567,15 @@ async function run(shared, foreignInGroup=false, pendingSeed=false) {
 '''
         checked = subprocess.run(
             ["node", "-e", source + fixture], capture_output=True, text=True, timeout=10
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_native_popup_opener_provenance(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_popup.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(checked.returncode, 0, checked.stderr)
 

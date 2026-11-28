@@ -150,6 +150,42 @@ async function newOwnedState(connector, birth = null) {
         s.ids.set(p, matches[0]); s.tabIds.add(matches[0]);
       }
     }
+    // Subframe payment popups can lose both SDK opener() and Chrome's
+    // openerTabId. The already-attached native target still records its opener.
+    // Bind only the exact SDK target with a proven owned native parent.
+    let nativeChanged;
+    do {
+      nativeChanged = false;
+      for (const p of context.pages()) {
+        if (p.isClosed() || s.ids.has(p) || s.pendingIds.size) continue;
+        const targetId = p._connection?.toImpl?.(p)?.delegate?._targetId;
+        if (typeof targetId !== 'string' || !targetId) continue;
+        const id = await connector.evaluate(async ({initial, knownIds, targetId}) => {
+          try {
+            const self = await chrome.tabs.getCurrent();
+            const group = await chrome.tabGroups.get(self.groupId);
+            if (self.id !== initial.connectorId || self.windowId !== initial.windowId ||
+                self.groupId !== initial.groupId || group.title !== initial.groupTitle) return null;
+            const targets = await chrome.debugger.getTargets();
+            const matches = targets.filter(t => t.id === targetId && t.type === 'page' && t.attached);
+            if (matches.length !== 1 || knownIds.includes(matches[0].tabId)) return null;
+            const tab = await chrome.tabs.get(matches[0].tabId);
+            if (tab.windowId !== initial.windowId || tab.groupId !== initial.groupId) return null;
+            const {targetInfo} = await chrome.debugger.sendCommand({tabId: tab.id}, 'Target.getTargetInfo');
+            if (targetInfo?.targetId !== targetId || targetInfo.type !== 'page' || !targetInfo.openerId)
+              return null;
+            const parents = targets.filter(t => t.id === targetInfo.openerId &&
+              t.type === 'page' && t.attached && knownIds.includes(t.tabId));
+            if (parents.length !== 1 || parents[0].tabId === initial.connectorId) return null;
+            const parent = await chrome.tabs.get(parents[0].tabId);
+            if (parent.windowId !== initial.windowId || parent.groupId !== initial.groupId) return null;
+            return tab.id;
+          } catch { return null; }
+        }, {initial, knownIds: [...s.tabIds].filter(id => !s.closedIds.has(id)), targetId});
+        if (!Number.isInteger(id) || s.tabIds.has(id)) continue;
+        s.created.add(p); s.ids.set(p, id); s.tabIds.add(id); nativeChanged = true;
+      }
+    } while (nativeChanged);
   };
 
   // Extension 0.6.0 can reannounce a still-owned tab after a native debugger
@@ -162,7 +198,11 @@ async function newOwnedState(connector, birth = null) {
     if (!s.created.has(old) || !s.tabIds.has(id) || s.closedIds.has(id) ||
         id === initial.connectorId || s.pendingIds.size) throw Error('owned_replacement_unproven');
     const knownIds = [...s.tabIds].filter(tabId => !s.closedIds.has(tabId));
-    for (let attempt = 0; attempt < (expected ? 1 : 10); attempt++) {
+    // Wallet redirects can leave the native tab loading while the extension
+    // reannounces its target. The old one-second probe expired before that
+    // happened. Poll the same proven tab for at most ten seconds; never replay
+    // the triggering action or attach a debugger ourselves.
+    for (let attempt = 0; attempt < (expected ? 1 : 50); attempt++) {
       const observed = await connector.evaluate(async ({initial, knownIds, id}) => {
         const self = await chrome.tabs.getCurrent();
         const group = await chrome.tabGroups.get(self.groupId);
@@ -201,7 +241,7 @@ async function newOwnedState(connector, birth = null) {
         }
         return observed;
       }
-      if (!expected) await new Promise(resolve => setTimeout(resolve, 100));
+      if (!expected) await new Promise(resolve => setTimeout(resolve, 200));
     }
     return null;
   };

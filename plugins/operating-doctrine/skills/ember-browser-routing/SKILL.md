@@ -87,7 +87,7 @@ available until a real failure proves otherwise.
 Scripted, repeatable, or unattended jobs (GoHighLevel workflows, contact
 merges, bulk UI work) follow [browser-automation](../browser-automation/SKILL.md),
 which uses the same `playwright-ember` route. Every rule in this skill still applies,
-including exact tab ownership, closing only your own tabs, and never using Allison's M4.
+including exact browser ownership, closing the Chrome session you opened, and never using Allison's M4 for browser control.
 
 On first use, obtain the job's own persistent connection through the installed route
 recorded in the SOP. Verify its host, connection, window and owned working page before
@@ -191,12 +191,14 @@ If Allison must complete a sign-in that neither the 1Password fill nor single si
 
 ## Housekeeping
 
-This follows the HQ Rulebook's Browser tabs stay clean section (Decision Log 2026-10-22, Browser tabs stay clean), which wins if the two ever differ.
+Follow the HQ Rulebook's Chrome session cleanup rule and the November 27, 2026 Decision Log.
+
+Close the whole Chrome session you opened as soon as the browser step ends and before reporting. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running.
 
 - Keep one working tab per task and reuse it by navigating in place.
 - Close a second tab right after the side-by-side step that needed it.
-- Close every tab this session opened before you report or end your turn, except a recorded pending human-handoff tab, which stays open only until its return or closure condition is met.
-- After a crash or reconnect, close your own leftover tabs before starting again.
+- Finish the owned window with `browser_job_finish` as soon as the browser step ends.
+- After a crash or reconnect, reconcile and close the leftover session or tabs you own before starting again.
 - Keep a human verification handoff in the job's own owned tab, where it can be recovered and closed. Before opening a page outside the job, verify an authorized route that can close it. Without one, do not open it unless an explicit exception is recorded.
 - No completed owned tab survives the report. While a human step is still pending, record the exact tab, its owning job, the return condition and when it closes.
 - Never close another AI's tabs or Allison's, and preserve every pre-existing tab.

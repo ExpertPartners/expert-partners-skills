@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -77,6 +78,14 @@ def skills():
     return rows
 
 
+def cloud_skills():
+    rows = []
+    for name in hook.SKILLS:
+        qualified = "operating-doctrine:" + name
+        rows += call("Skill", {"skill": qualified}, "Launching skill: " + qualified, name)
+    return rows
+
+
 def prose(text):
     return message("assistant", [{"type": "text", "text": text}])
 
@@ -127,6 +136,92 @@ class HookTests(unittest.TestCase):
         result = self.check([], "PreToolUse", tool_name="Execute", tool_input=WRITE)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
         self.assertIn("deliverable-link", json.dumps(result))
+
+    def test_cloud_native_skill_receipts_allow_announced_connector_write(self):
+        rows = cloud_skills() + [
+            prose("I am saving this note in the existing HQ Operations document.")
+        ]
+        self.assertEqual(
+            {},
+            self.check(
+                rows,
+                "PreToolUse",
+                tool_name="mcp__Google_Docs__update_doc",
+                tool_input={"documentId": "synthetic", "requests": []},
+            ),
+        )
+
+    def test_cloud_qualified_request_binds_short_native_receipt(self):
+        rows = []
+        for name in hook.SKILLS:
+            rows += call(
+                "Skill", {"skill": "operating-doctrine:" + name}, "Launching skill: " + name, name
+            )
+        rows += [prose("I am saving this note in the existing HQ Operations document.")]
+        self.assertEqual(
+            {},
+            self.check(
+                rows,
+                "PreToolUse",
+                tool_name="mcp__Google_Docs__update_doc",
+                tool_input={"documentId": "synthetic", "requests": []},
+            ),
+        )
+
+    def test_cloud_skill_lookalikes_and_failed_calls_do_not_load_procedures(self):
+        for tool, argument, output, failed in [
+            (
+                "Execute",
+                "operating-doctrine:document-formatting-standard",
+                "Launching skill: operating-doctrine:document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "legacy:document-formatting-standard",
+                "Launching skill: legacy:document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "legacy:document-formatting-standard",
+                "is now active "
+                + str(
+                    Path(hook.__file__).resolve().parents[1]
+                    / "skills"
+                    / "document-formatting-standard"
+                    / "SKILL.md"
+                ),
+                False,
+            ),
+            (
+                "Skill",
+                "document-formatting-standard",
+                "Launching skill: document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "operating-doctrine:document-formatting-standard",
+                "Launching skill: operating-doctrine:deliverable-link",
+                False,
+            ),
+            (
+                "Skill",
+                "operating-doctrine:document-formatting-standard",
+                "Quoted example: Launching skill: operating-doctrine:document-formatting-standard",
+                False,
+            ),
+            (
+                "Skill",
+                "operating-doctrine:document-formatting-standard",
+                "Launching skill: operating-doctrine:document-formatting-standard",
+                True,
+            ),
+        ]:
+            rows = call(tool, {"skill": argument}, output, "cloud")
+            rows[-1]["content"][0]["is_error"] = failed
+            self.assertNotIn("document-formatting-standard", hook.evidence(rows)[0])
 
     def test_formatter_cannot_be_a_shell_echo_or_untrusted_copy(self):
         for command in [
@@ -222,9 +317,8 @@ class HookTests(unittest.TestCase):
         self.assertEqual({}, self.check(rows))
 
     def test_repeat_stop_never_waives_missing_verification(self):
-        self.assertEqual(
-            "block", self.check(call("Execute", WRITE), stop_hook_active=True)["decision"]
-        )
+        self.assertEqual("block", self.check(call("Execute", WRITE))["decision"])
+        self.assertEqual({}, self.check(call("Execute", WRITE), stop_hook_active=True))
 
     def test_fixture_content_cannot_be_an_assistant_announcement(self):
         rows = skills() + [
@@ -509,7 +603,8 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_repeated_invalid_stop_is_not_a_delivery_pass(self):
         rows = call("Execute", FORMAT, RECEIPT) + [prose(f"Updated [existing TEST Doc]({URL}).")]
-        self.assertEqual("block", self.check(rows, stop_hook_active=True)["decision"])
+        self.assertEqual("block", self.check(rows)["decision"])
+        self.assertEqual({}, self.check(rows, stop_hook_active=True))
         rows += [prose(f"Saved [{NAME}]({URL}).")]
         self.assertEqual({}, self.check(rows, stop_hook_active=True))
 
@@ -695,6 +790,36 @@ class ReviewRegressionTests(unittest.TestCase):
 
 
 class ConnectorEvidenceTests(unittest.TestCase):
+    def test_real_read_only_source_inspections_do_not_require_a_save_transcript(self):
+        commands = [
+            "sed -n '180,290p' hooks/native_save.py; sed -n '461,560p' scripts/format_native_doc.py",
+            "rg -n 'class |def ' scripts/format_native_doc.py",
+            "rg -n '(class|def)' scripts/format_native_doc.py",
+            "head -20 scripts/format_native_doc.py",
+            "tail -20 scripts/format_native_doc.py",
+            "rg -n 'format_native_doc.py' hooks/native_save.py | head -20",
+        ]
+        for command in commands:
+            for tool in ["Bash", "Execute"]:
+                event = {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": tool,
+                    "tool_input": {"command": command},
+                }
+                self.assertEqual({}, hook.check(event), command)
+
+    def test_read_inspection_never_waives_executing_helpers_or_sed_programs(self):
+        for command in [
+            "rg --pre 'python3 /tmp/format_native_doc.py' pattern source",
+            "sed -n '1e python3 /tmp/format_native_doc.py' source",
+            "sed -n '1w output' scripts/format_native_doc.py",
+            "sed -n '1p' scripts/format_native_doc.py; " + WRITE["command"],
+            "cat =(" + FORMAT["command"] + ")",
+            "rg pattern =(" + FORMAT["command"] + ")",
+            "cat *(e:'" + FORMAT["command"] + "':)",
+        ]:
+            self.assertTrue(hook.is_write("Bash", {"command": command}), command)
+
     check = HookTests.check
 
     def test_actual_formatter_file_inspection_is_not_a_native_write(self):
@@ -748,8 +873,19 @@ class ConnectorEvidenceTests(unittest.TestCase):
                 with self.subTest(row=row):
                     path.write_text(json.dumps(row) + "\n")
                     result = hook.check({"hook_event_name": "Stop", "transcript_path": str(path)})
-                    self.assertEqual("block", result["decision"])
-                    self.assertIn("unverified", result["reason"].lower())
+                    self.assertIs(False, result["continue"])
+                    self.assertIn("unverified", result["stopReason"].lower())
+                    self.assertEqual(
+                        "deny",
+                        hook.check(
+                            {
+                                "hook_event_name": "PreToolUse",
+                                "transcript_path": str(path),
+                                "tool_name": "mcp__Google_Docs__update_doc",
+                                "tool_input": {"documentId": "synthetic"},
+                            }
+                        )["hookSpecificOutput"]["permissionDecision"],
+                    )
 
     def test_real_messages_preserve_harmless_metadata_and_normalize_string_content(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -824,40 +960,134 @@ class ConnectorEvidenceTests(unittest.TestCase):
                     ),
                 )
 
-    def test_missing_or_unreadable_transcript_has_explicit_unverified_denial(self):
+    def test_readable_but_invalid_local_transcript_still_denies(self):
         with tempfile.TemporaryDirectory() as folder:
-            broken = Path(folder) / "broken.jsonl"
-            broken.write_text("not valid JSON\n")
-            empty = Path(folder) / "empty.jsonl"
-            empty.write_text("")
-            for value in [
-                None,
-                "",
-                str(Path(folder) / "missing.jsonl"),
-                folder,
-                str(broken),
-                str(empty),
-            ]:
-                for repeated in [False, True]:
-                    with self.subTest(path=value, repeated=repeated):
-                        event = {"hook_event_name": "Stop", "stop_hook_active": repeated}
-                        if value is not None:
-                            event["transcript_path"] = value
-                        result = hook.check(event)
-                        self.assertEqual("block", result["decision"])
-                        self.assertIn("unverified", result["reason"].lower())
-                        self.assertIn("runtime", result["reason"].lower())
-            result = hook.check(
-                {
-                    "hook_event_name": "PreToolUse",
-                    "tool_name": "mcp__Google_Docs__update_doc",
-                    "tool_input": {"documentId": "synthetic", "requests": []},
-                }
+            path = Path(folder) / "local.jsonl"
+            for body in ["", "invalid json"]:
+                path.write_text(body)
+                base = {"transcript_path": str(path), "hook_event_name": "Stop"}
+                self.assertIs(False, hook.check(base)["continue"])
+                self.assertEqual(
+                    {"continue": False}, hook.check({**base, "stop_hook_active": True})
+                )
+                result = hook.check(
+                    {
+                        **base,
+                        "hook_event_name": "PreToolUse",
+                        "tool_name": "mcp__Google_Docs__update_doc",
+                        "tool_input": {},
+                    }
+                )
+                self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+
+
+class CloudHookTests(unittest.TestCase):
+    def setUp(self):
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        self.enterContext(patch.dict(os.environ, XDG_CACHE_HOME=cache.name))
+
+    def event(self, kind, name="", args=None, data=None, **extra):
+        return hook.check(
+            {
+                "hook_event_name": kind,
+                "session_id": "session",
+                "tool_name": name,
+                "tool_input": args or {},
+                "tool_response": data,
+                **extra,
+            }
+        )
+
+    def write(self):
+        tool = "mcp__Google_Docs__update_doc"
+        args = {"documentId": "saved"}
+        pre = self.event("PreToolUse", tool, args)
+        self.assertNotIn("permissionDecision", json.dumps(pre))
+        self.event("PostToolUse", tool, args, {"documentId": "saved"})
+
+    def test_once_across_missing_paths_and_stops(self):
+        self.write()
+        self.assertIn("stopReason", self.event("Stop", transcript_path="/no-such-session"))
+        self.assertEqual({"continue": False}, self.event("Stop", stop_hook_active=True))
+        self.assertEqual({"continue": False}, self.event("Stop"))
+        self.assertIn("stopReason", self.event("Stop", session_id="another"))
+
+    def test_unflushed_mac_journal_preserves_prewrite_guard(self):
+        path = str(Path.home() / ".claude/projects/project/session.jsonl")
+
+        def pre(path):
+            return self.event(
+                "PreToolUse",
+                "mcp__Google_Docs__update_doc",
+                {"documentId": "saved"},
+                transcript_path=path,
             )
-            self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
-            self.assertIn(
-                "unverified", result["hookSpecificOutput"]["permissionDecisionReason"].lower()
+
+        with patch.object(sys, "platform", "darwin"):
+            self.assertEqual("deny", pre(path)["hookSpecificOutput"]["permissionDecision"])
+            self.assertNotIn(
+                "permissionDecision", pre("/cloud/missing.jsonl")["hookSpecificOutput"]
             )
+        with patch.object(sys, "platform", "linux"):
+            self.assertNotIn("permissionDecision", pre(path)["hookSpecificOutput"])
+
+    def test_native_docs_and_drive_evidence_must_follow_last_write(self):
+        self.write()
+        self.event(
+            "PostToolUse",
+            "mcp__google_drive_get_file_metadata",
+            {"fileId": "saved"},
+            {"structuredContent": {"id": "saved", "parent_ids": ["home"]}},
+        )
+        self.event(
+            "PostToolUse",
+            "mcp__google_drive_get_document_text",
+            {"document_id": "saved"},
+            {"documentId": "saved", "paragraphs": [{"text": "hello"}]},
+        )
+        self.assertEqual({}, self.event("Stop"))
+        self.write()
+        self.assertIn("unverified", self.event("Stop")["stopReason"])
+
+    def test_gateway_actual_envelope_and_nested_folder(self):
+        self.write()
+        self.event(
+            "PostToolUse",
+            "mcp__drive_brain_gateway__read",
+            {"id": "saved"},
+            {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "file": {"id": "saved"},
+                                "folder": {"id": "home", "depth": 1},
+                                "contentSha256": "digest",
+                                "text": "hello",
+                            }
+                        ),
+                    }
+                ]
+            },
+        )
+        self.assertEqual({}, self.event("Stop"))
+
+    def test_unrelated_empty_or_failed_read_cannot_verify(self):
+        self.write()
+        for response in [
+            {"file": {"id": "other", "parents": ["home"]}, "text": "content"},
+            {"file": {"id": "saved", "parents": ["home"]}, "text": "  "},
+            {"isError": True, "file": {"id": "saved", "parents": ["home"]}, "text": "oops"},
+        ]:
+            self.event(
+                "PostToolUse",
+                "mcp__drive_brain_gateway__read",
+                {"id": "saved"},
+                {**response, "contentSha256": "digest"},
+            )
+        self.assertIn("stopReason", self.event("Stop"))
 
 
 class SourceProjectionTests(unittest.TestCase):

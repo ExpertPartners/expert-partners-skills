@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Bounded native save validation, not an arbitrary-code or API security boundary."""
 
+import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shlex
+import sqlite3
 import sys
+from contextlib import closing
 
 SKILLS = {"document-formatting-standard", "deliverable-link"}
 FORMATTER = str(
@@ -26,18 +30,138 @@ def text_content(content):
     return ""
 
 
+def native_operation(name, value):
+    """Normalize direct Codex shell tools, never an orchestrator's JavaScript."""
+    if isinstance(value, dict):
+        if name in ("exec_command", "functions.exec_command") and isinstance(value.get("cmd"), str):
+            return "Bash", {"command": value["cmd"]}
+        if name in ("shell_command", "functions.shell_command") and isinstance(
+            value.get("command"), str
+        ):
+            return "Bash", value
+    return name, value
+
+
+def codex_message(payload):
+    """Read native journal facts without executing or interpreting tool code."""
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid Codex response item")
+    kind = payload.get("type")
+    if kind in ("reasoning", "additional_tools"):
+        return None
+    if kind == "message":
+        role = payload.get("role")
+        if role in ("system", "developer"):
+            return None
+        if payload.get("channel") in ("analysis", "commentary_hidden"):
+            return None
+        if role not in ("user", "assistant") or not isinstance(payload.get("content"), list):
+            raise ValueError("Invalid Codex message")
+        content = []
+        for block in payload["content"]:
+            if not isinstance(block, dict):
+                raise ValueError("Invalid Codex content block")
+            if block.get("type") in ("input_text", "output_text", "text") and isinstance(
+                block.get("text"), str
+            ):
+                content.append({"type": "text", "text": block["text"]})
+            elif block.get("type") in ("input_image", "output_image"):
+                content.append({"type": "image"})
+            else:
+                raise ValueError("Unsupported Codex content block")
+        if not content:
+            return None
+        # These are host notifications, not a new user request that clears writes.
+        if role == "user" and all(
+            block["type"] == "text"
+            and re.fullmatch(
+                r"\s*<(hook_prompt|environment_context)\b[^>]*>[\s\S]*</\1>\s*",
+                block["text"],
+            )
+            for block in content
+        ):
+            return None
+        return {"role": role, "content": content}
+    if kind in ("function_call", "custom_tool_call"):
+        name, call_id = payload.get("name"), payload.get("call_id")
+        if not all(isinstance(value, str) and value for value in (name, call_id)):
+            raise ValueError("Invalid Codex tool call")
+        if kind == "function_call":
+            arguments = payload.get("arguments")
+            value = json.loads(arguments) if isinstance(arguments, str) else arguments
+            if not isinstance(value, dict):
+                raise ValueError("Invalid Codex function arguments")
+            name, value = native_operation(name, value)
+        else:
+            raw = payload.get("input")
+            if not isinstance(raw, str):
+                raise ValueError("Invalid Codex custom tool input")
+            # In particular, exec is an opaque JS orchestrator, not Bash or Skill.
+            value = {"script": raw}
+        return {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": call_id, "name": name, "input": value}],
+        }
+    if kind in ("function_call_output", "custom_tool_call_output"):
+        call_id, output = payload.get("call_id"), payload.get("output")
+        # Cross-chat notifications can have a name/namespace but no paired call.
+        # They cannot establish an executed tool or a native save receipt.
+        if not isinstance(call_id, str) or not call_id:
+            return None
+        if not isinstance(output, (str, list, dict)):
+            raise ValueError("Invalid Codex tool output")
+        return {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": call_id, "content": output}],
+        }
+    raise ValueError("Unsupported Codex response item")
+
+
 def records(path):
     result = []
+    codex = False
+    codex_calls = set()
+    codex_completed = set()
     with Path(path).open() as source:
         for line in source:
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError("Invalid transcript record")
-            if "message" not in row:
+            if row.get("type") == "session_meta":
+                meta = row.get("payload")
+                if (
+                    not isinstance(meta, dict)
+                    or not all(
+                        isinstance(meta.get(key), str) and meta[key]
+                        for key in ("id", "originator", "cli_version")
+                    )
+                    or not meta["originator"].lower().startswith("codex")
+                ):
+                    raise ValueError("Invalid Codex session metadata")
+                codex = True
+                continue
+            if row.get("type") == "response_item":
+                if not codex:
+                    raise ValueError("Codex response item has no session metadata")
+                message = codex_message(row.get("payload"))
+                if message is None:
+                    continue
+                block = message["content"][0]
+                if block["type"] == "tool_use":
+                    if block["id"] in codex_calls:
+                        raise ValueError("Duplicate Codex tool call")
+                    codex_calls.add(block["id"])
+                elif block["type"] == "tool_result":
+                    call_id = block["tool_use_id"]
+                    if call_id not in codex_calls or call_id in codex_completed:
+                        continue
+                    codex_completed.add(call_id)
+            elif "message" in row:
+                message = row["message"]
+            else:
                 if row.get("type") == "message":
                     raise ValueError("Missing transcript message")
                 continue
-            message = row["message"]
             if not isinstance(message, dict):
                 raise ValueError("Invalid transcript message")
             # Hook context is not a user request or assistant announcement.
@@ -86,12 +210,52 @@ def operation(value):
     return value.get("input") if isinstance(value.get("input"), dict) else value
 
 
-def formatter_inspection(command):
-    # Exempt only standalone known read operations, never compound shell work.
-    if re.search(r"[;&|<>$`\n]", command):
+def read_only_source_command(parts):
+    if not parts:
         return False
+    command = parts[0]
+    executable = Path(command).name
+    if "/" in command and command not in ("/bin/" + executable, "/usr/bin/" + executable):
+        return False
+    if executable in ("cat", "ls", "head", "tail", "wc", "stat"):
+        return len(parts) > 1
+    if executable == "rg":
+        # A ripgrep preprocessor executes arbitrary code, unlike a search.
+        return len(parts) > 1 and not any(x.startswith("--pre") for x in parts[1:])
+    if executable == "sed":
+        arguments = parts[1:]
+        if arguments[:1] == ["-n"]:
+            arguments = arguments[1:]
+        return len(arguments) == 2 and bool(re.fullmatch(r"\d+(?:,\d+)?p", arguments[0]))
+    if executable == "test":
+        return len(parts) == 3 and parts[1] == "-f"
+    return False
+
+
+def formatter_inspection(command):
+    # Recognize literal read utilities, not code merely mentioning the helper.
+    # Keep substitutions/redirections and every executable formatter guarded.
+    if re.search(r"[$`\n]", command):
+        return False
+    # zsh's =(...) and executable glob qualifiers need no dollar sign or
+    # redirection. Parentheses outside quotes are shell syntax, not filenames.
+    quote, escaped = None, False
+    for character in command:
+        if escaped:
+            escaped = False
+        elif character == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if character == quote:
+                quote = None
+        elif character in ("'", '"'):
+            quote = character
+        elif character in "()":
+            return False
     try:
-        parts = shlex.split(command)
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>")
+        lexer.whitespace_split = True
+        parts = list(lexer)
     except ValueError:
         return False
     if (
@@ -101,16 +265,23 @@ def formatter_inspection(command):
         and parts[2] == "--help"
     ):
         return True
-    if len(parts) < 2 or Path(parts[-1]).name != "format_native_doc.py":
+    segments, segment = [], []
+    for part in parts:
+        if re.fullmatch(r"[;&|<>]+", part):
+            if part not in (";", "|", "&&", "||") or not segment:
+                return False
+            segments.append(segment)
+            segment = []
+        else:
+            segment.append(part)
+    if not segment:
         return False
-    if parts[0] in ("test", "/bin/test", "/usr/bin/test"):
-        return len(parts) == 3 and parts[1] == "-f"
-    return parts[0] in ("ls", "/bin/ls", "/usr/bin/ls", "cat", "/bin/cat", "/usr/bin/cat") and all(
-        re.fullmatch(r"-[A-Za-z]+|--", option) for option in parts[1:-1]
-    )
+    segments.append(segment)
+    return all(read_only_source_command(part) for part in segments)
 
 
 def is_write(name, value):
+    name, value = native_operation(name, value)
     value = operation(value)
     if name in ("Execute", "Bash"):
         command = value.get("command", "")
@@ -294,6 +465,31 @@ def fresh(receipt, args):
     module.recheck_receipt(module.Google(args["--adapter"], args["--subject"]), receipt)
 
 
+def loaded_skill(name, value, body):
+    """Recognize successful native Skill results, not prose claiming a load."""
+    if name != "Skill":
+        return None
+    requested = value.get("skill")
+    if not isinstance(requested, str):
+        return None
+    skill = requested.split(":")[-1]
+    if skill not in SKILLS:
+        return None
+    canonical = "operating-doctrine:" + skill
+    if requested not in (skill, canonical):
+        return None
+    path = str(Path(__file__).resolve().parents[1] / "skills" / skill / "SKILL.md")
+    if "is now active" in body and path in body:
+        return skill
+    # Cloud hosts return a launch receipt instead of a Mac-local source path.
+    # The successful paired Skill call must identify the canonical plugin.
+    if requested in (skill, canonical) and body.strip() == "Launching skill: " + canonical:
+        return skill
+    if requested == canonical and body.strip() == "Launching skill: " + skill:
+        return skill
+    return None
+
+
 def evidence(messages):
     calls, skills, writes, receipts, prose = {}, set(), [], [], []
     for index, message in enumerate(messages):
@@ -319,18 +515,9 @@ def evidence(messages):
                 continue
             at, name, value = call
             body = text_content(item.get("content"))
-            if (
-                name == "Skill"
-                and 'is now active' in body
-                and str(
-                    Path(__file__).resolve().parents[1]
-                    / "skills"
-                    / str(value.get("skill", "")).split(":")[-1]
-                    / "SKILL.md"
-                )
-                in body
-            ):
-                skills.add(str(value.get("skill", "")).split(":")[-1])
+            skill = loaded_skill(name, value, body)
+            if skill:
+                skills.add(skill)
             args = formatter_args(value.get("command", "")) if name in ("Execute", "Bash") else None
             if is_write(name, value):
                 if definitive_failure(name, body):
@@ -369,37 +556,237 @@ def evidence(messages):
     return skills, writes, receipts, prose
 
 
+WARNING = "Native save unverified. A Drive, Docs or brain gateway readback must show the saved file ID, parent and nonempty content."
+READ_TOOL = re.compile(
+    r"(?:google.*(?:get_file_metadata|get_file|get_document_text|get_document|get_doc|export_file)|brain[_ ]gateway.*[_ ]read)$",
+    re.I,
+)
+
+
+def tool_payload(raw):
+    """Unwrap native MCP envelopes without interpreting a document's text as an envelope."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {}
+    if isinstance(raw, list) and len(raw) == 1 and isinstance(raw[0], dict):
+        return tool_payload(raw[0].get("text"))
+    if not isinstance(raw, dict) or raw.get("isError") or raw.get("is_error") or raw.get("error"):
+        return {}
+    if isinstance(raw.get("status"), int):
+        if not 200 <= raw["status"] < 300 or raw.get("truncated"):
+            return {}
+        if "response" in raw:
+            return tool_payload(raw["response"])
+    for key in ("structuredContent", "result"):
+        if key in raw:
+            return tool_payload(raw[key])
+    if isinstance(raw.get("content"), list) and "id" not in raw and "documentId" not in raw:
+        return tool_payload(raw["content"])
+    return raw
+
+
+def read_facts(name, args, data):
+    file = data.get("file", data)
+    if not isinstance(file, dict):
+        return None, None, False
+    target = file.get("id") or data.get("documentId") or data.get("document_id")
+    requested = next(
+        (args[k] for k in ("id", "fileId", "file_id", "documentId", "document_id") if args.get(k)),
+        None,
+    )
+    if target and requested and target != requested:
+        return None, None, False
+    parents = file.get("parents") or file.get("parent_ids")
+    parent = parents[0] if isinstance(parents, list) and parents else None
+    if "gateway" in name.lower():
+        folder = data.get("folder")
+        parent = parent or (folder.get("id") if isinstance(folder, dict) else folder)
+        return (
+            target,
+            parent,
+            (isinstance(data.get("text"), str) and bool(data["text"].strip()))
+            and bool(data.get("contentSha256")),
+        )
+    content = data.get("text")
+    if not content and isinstance(data.get("paragraphs"), list):
+        content = "".join(p.get("text", "") for p in data["paragraphs"])
+    if not content and isinstance(data.get("body"), dict):
+        content = "".join(
+            element.get("textRun", {}).get("content", "")
+            for item in data["body"].get("content", [])
+            for element in item.get("paragraph", {}).get("elements", [])
+        )
+    return target or requested, parent, isinstance(content, str) and bool(content.strip())
+
+
+def cloud_check(event):
+    """Observe actual write/read results across hook processes; persist no document text."""
+    kind = event["hook_event_name"]
+    name = event.get("tool_name", "")
+    args = operation(event.get("tool_input", {}))
+    session = event.get("session_id")
+    if kind == "PostToolUse" and not (is_write(name, args) or READ_TOOL.search(name)):
+        return {}
+    # Without a host session identifier, never associate evidence from different chats.
+    key = hashlib.sha256(str(session or "").encode()).hexdigest()
+    cache = (
+        Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        / "expert-partners/native-save"
+    )
+    try:
+        if kind == "SessionEnd" and (not session or not (cache / "sessions.sqlite").is_file()):
+            return {}
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with closing(sqlite3.connect(cache / "sessions.sqlite", timeout=1)) as db, db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS warnings (session TEXT PRIMARY KEY, seen INTEGER)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS saves (session TEXT, target TEXT, parent TEXT, content INTEGER, PRIMARY KEY(session,target))"
+            )
+            if kind == "SessionEnd":
+                db.execute("DELETE FROM saves WHERE session=?", (key,))
+                db.execute("DELETE FROM warnings WHERE session=?", (key,))
+                return {}
+            if kind == "Stop":
+                saves = db.execute(
+                    "SELECT parent,content FROM saves WHERE session=?", (key,)
+                ).fetchall()
+                if session and saves and all(parent and content for parent, content in saves):
+                    return {}
+                if db.execute("INSERT OR IGNORE INTO warnings VALUES (?,1)", (key,)).rowcount:
+                    return {"continue": False, "stopReason": WARNING}
+                return {"continue": False}
+            if not session:
+                return {}
+            write = is_write(name, args)
+            data = tool_payload(event.get("tool_response"))
+            # Mark the pending call before it runs, so a missing PostToolUse cannot reuse earlier proof.
+            pending = "pending:" + str(event.get("tool_use_id") or "")
+            if write:
+                targets = request_ids(name, args)
+                if kind == "PostToolUse":
+                    if not data:
+                        return {}
+                    actual = data.get("documentId") or data.get("document_id") or data.get("id")
+                    if (
+                        isinstance(actual, str)
+                        and re.fullmatch(r"[\w-]+", actual)
+                        and (not targets or actual in targets)
+                    ):
+                        targets = {actual}
+                    if targets and (not actual or actual in targets):
+                        db.execute("DELETE FROM saves WHERE session=? AND target=?", (key, pending))
+                if kind == "PreToolUse" or not targets:
+                    targets.add(pending)
+                for target in targets:
+                    db.execute("INSERT OR REPLACE INTO saves VALUES (?,?,NULL,0)", (key, target))
+            elif kind == "PostToolUse" and READ_TOOL.search(name):
+                target, parent, content = read_facts(name, args, data)
+                if target and data:
+                    db.execute(
+                        "UPDATE saves SET parent=COALESCE(?,parent), content=MAX(content,?) WHERE session=? AND target=?",
+                        (parent, int(content), key, target),
+                    )
+    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError):
+        # A host without durable state cannot deduplicate a warning. Stay quiet and nonblocking.
+        pass
+    if kind == "PreToolUse":
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": kind,
+                "additionalContext": "After saving, read the same file back through Drive, Docs or the brain gateway. Include its file ID, owning parent and nonempty content.",
+            }
+        }
+    return {"continue": False} if kind == "Stop" else {}
+
+
+def pending_mac_transcript(event, transcript):
+    """A new Mac session advertises its real journal before the first disk flush."""
+    if sys.platform != "darwin" or not isinstance(transcript, str):
+        return False
+    path = Path(transcript)
+    if not event.get("session_id") or path.name != f"{event['session_id']}.jsonl":
+        return False
+    home = Path.home()
+    roots = (
+        Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects",
+        home / ".factory/sessions",
+    )
+    return path.parent.parent in roots
+
+
 def check(event, recheck=None):
     kind = event["hook_event_name"]
+    if kind == "PreToolUse":
+        name, value = native_operation(event["tool_name"], event["tool_input"])
+        event = {**event, "tool_name": name, "tool_input": value}
+    transcript = event.get("transcript_path")
+    has_transcript = (
+        isinstance(transcript, str)
+        and bool(transcript.strip())
+        and os.path.isfile(transcript)
+        and os.access(transcript, os.R_OK)
+    )
     if kind == "UserPromptSubmit":
         if re.search(
             r"\b(save|update and save|file this|capture this)\b", event.get("prompt", ""), re.I
         ):
+            if not has_transcript:
+                return {
+                    "hookSpecificOutput": {
+                        "hookEventName": kind,
+                        "additionalContext": "For a company save, use document-formatting-standard and deliverable-link. Announce the destination, use the supported native writer, and read back the saved file ID, parent and nonempty content through Drive, Docs or the brain gateway. Deliver the exact-name link.",
+                    }
+                }
             return {
                 "hookSpecificOutput": {
                     "hookEventName": kind,
                     "additionalContext": (
-                        "For a company document save, invoke Skill document-formatting-standard "
-                        "and Skill deliverable-link. Read live authority, resolve the existing subject "
+                        "For a company document save, invoke Skill operating-doctrine:document-formatting-standard "
+                        "and Skill operating-doctrine:deliverable-link. Read live authority, resolve the existing subject "
                         "and home, and announce the destination before writing. Keep the existing save "
                         "route. After its last content write, run the canonical native formatter at "
                         + FORMATTER
                         + " as described in the formatting skill. Deliver its verified exact-name link. "
-                        "Legacy intake instructions do not replace these current procedures."
+                        "Legacy intake instructions do not replace these current procedures. "
+                        + (
+                            "The host supplied the current native transcript path "
+                            + event["transcript_path"]
+                            + ". Use actual host evidence, never a fabricated Stop event or guessed transcript."
+                            if isinstance(event.get("transcript_path"), str)
+                            and event["transcript_path"].strip()
+                            else "This host supplied no native transcript path; do not invent one or claim hook acceptance."
+                        )
                     ),
                 }
             }
         return {}
+    if kind == "SessionEnd":
+        return cloud_check(event)
     if kind == "PreToolUse" and not is_write(event["tool_name"], event["tool_input"]):
         return {}
+    if not has_transcript:
+        if kind == "PreToolUse" and pending_mac_transcript(event, transcript):
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": kind,
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": "The local Mac transcript is not readable yet. Run the existing save procedures before the native document write.",
+                }
+            }
+        return cloud_check(event)
+    if kind == "PostToolUse":
+        return {}
     try:
-        transcript = event.get("transcript_path")
-        if not isinstance(transcript, str) or not transcript.strip():
-            raise ValueError("Missing transcript")
         messages = records(transcript)
         if not messages:
             raise ValueError("Empty transcript")
-    except (OSError, ValueError, TypeError):
+    except OSError:
+        return cloud_check(event)
+    except (ValueError, TypeError):
         reason = (
             "Native save remains unverified on this runtime: readable nonempty transcript "
             "evidence is missing or invalid. The document-formatting-standard and "
@@ -414,7 +801,11 @@ def check(event, recheck=None):
                     "permissionDecisionReason": reason,
                 }
             }
-        return {"decision": "block", "reason": reason}
+        return (
+            {"continue": False}
+            if event.get("stop_hook_active")
+            else {"continue": False, "stopReason": reason}
+        )
     skills, writes, receipts, prose = evidence(messages)
     if kind == "PreToolUse" and is_write(event["tool_name"], event["tool_input"]):
         missing = SKILLS - skills
@@ -438,47 +829,53 @@ def check(event, recheck=None):
                 }
             }
     if kind == "Stop" and writes:
-        latest = {}
-        for at, ids in writes:
-            if not ids:
-                return {
-                    "decision": "block",
-                    "reason": "Native write result did not identify its documentId. Save remains unverified; retain the actual mutation response and validate that same Doc.",
-                }
-            for doc_id in ids:
-                latest[doc_id] = max(latest.get(doc_id, -1), at)
-        current = []
-        for doc_id, write_at in latest.items():
-            candidates = [
-                (at, r, args)
-                for at, r, args in receipts
-                if at > write_at and r["document_id"] == doc_id
-            ]
-            if candidates:
-                current.append(max(candidates, key=lambda x: x[0])[1:])
-        if len(current) != len(latest):
+        result = check_local_writes(writes, receipts, prose, recheck)
+        return {} if event.get("stop_hook_active") else result
+    return {}
+
+
+def check_local_writes(writes, receipts, prose, recheck):
+    latest = {}
+    for at, ids in writes:
+        if not ids:
             return {
                 "decision": "block",
-                "reason": "The native document save has no successful formatting/readback after its last write. Run "
-                + FORMATTER
-                + " using the existing Google adapter, live Rulebook, exact document name and parent. Do not claim a pass from text or requested styles.",
+                "reason": "Native write result did not identify its documentId. Save remains unverified; retain the actual mutation response and validate that same Doc.",
             }
-        final = prose[-1][1] if prose else ""
-        for receipt, args in current:
-            try:
-                (recheck or fresh)(receipt, args)
-            except Exception:
-                return {
-                    "decision": "block",
-                    "reason": "Final native revision/content changed or could not be read. Re-read and validate the same saved Doc before claiming completion.",
-                }
-            link = f"[{receipt['name']}]({receipt['url']})"
-            if link not in final:
-                return {
-                    "decision": "block",
-                    "reason": "Deliver the exact verified document-name Markdown link, not a generic caption: "
-                    + link,
-                }
+        for doc_id in ids:
+            latest[doc_id] = max(latest.get(doc_id, -1), at)
+    current = []
+    for doc_id, write_at in latest.items():
+        candidates = [
+            (at, r, args)
+            for at, r, args in receipts
+            if at > write_at and r["document_id"] == doc_id
+        ]
+        if candidates:
+            current.append(max(candidates, key=lambda x: x[0])[1:])
+    if len(current) != len(latest):
+        return {
+            "decision": "block",
+            "reason": "The native document save has no successful formatting/readback after its last write. Run "
+            + FORMATTER
+            + " using the existing Google adapter, live Rulebook, exact document name and parent. Do not claim a pass from text or requested styles.",
+        }
+    final = prose[-1][1] if prose else ""
+    for receipt, args in current:
+        try:
+            (recheck or fresh)(receipt, args)
+        except Exception:
+            return {
+                "decision": "block",
+                "reason": "Final native revision/content changed or could not be read. Re-read and validate the same saved Doc before claiming completion.",
+            }
+        link = f"[{receipt['name']}]({receipt['url']})"
+        if link not in final:
+            return {
+                "decision": "block",
+                "reason": "Deliver the exact verified document-name Markdown link, not a generic caption: "
+                + link,
+            }
     return {}
 
 

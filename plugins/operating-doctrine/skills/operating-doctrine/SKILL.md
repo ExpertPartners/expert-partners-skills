@@ -45,7 +45,7 @@ The orchestrator may lift safety holds that its own agents placed on themselves 
 
 Real safety limits still apply: no forged receipts, no closing peer-owned tabs, no destructive race with an active writer.
 
-Close every browser tab or window you open (Playwright, Chrome, any profile, either Mac) as soon as you're done with it, before you report.
+Close the whole Chrome session you opened as soon as the browser step ends and before reporting. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running. Follow the November 27, 2026 Decision Log entry and the live HQ Rulebook.
 
 ## What is retired
 No waiting on owners, handoffs, mailboxes or acceptance. No readbacks, certification passes or archive-safety checks as gates. No job lists, boards, polling or watchers. No re-asking for something Allison already said.

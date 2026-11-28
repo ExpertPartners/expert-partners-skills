@@ -10,6 +10,18 @@ watcher.py reconcile runs daily at 2:15 AM America/Chicago. It sends any experie
 
 watcher.py baseline marks every current experience entry as handled. Run it once at install.
 
+## Heading parsing
+
+The reader accepts a full month date followed by a period and space or a vertical bar. Both forms start their own entry, so a vertical-bar heading cannot be swallowed by the preceding entry's body. Heading text and its existing identity hash stay unchanged.
+
+Parser regression tests use an isolated Google stub and never contact Drive or Factory. They also check that entries already recorded as sent or baseline do not dispatch again or change state.
+
+```sh
+python3 -m unittest discover -s tools/experience-watcher/tests -v
+```
+
+A parser update can expose historical entries that the old reader skipped. Review that difference before activating it in an existing watcher. These tests do not baseline historical entries, run the watcher, change delivery records or establish live transmission acceptance.
+
 ## Where things live
 
 Deployed copy and launchd working directory, /Users/allisongaddy/HQ-AI-Workspace-M4/Workbench/experience-director. State, ~/Library/Application Support/hq-experience-watcher/state.json. Logs, ~/Library/Logs/experience-watcher.log and experience-reconcile.log (.err beside them). Plists in launchd/ use __HOME__ for the home folder. HX_STANDARD_DOC holds the Standard's Doc ID.

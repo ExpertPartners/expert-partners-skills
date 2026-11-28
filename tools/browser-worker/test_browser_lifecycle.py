@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -78,12 +79,25 @@ class LifecycleTests(unittest.TestCase):
         return row
 
     def test_hook_supplies_native_session_before_creation(self):
+        tool_name = "mcp__playwright__browser_job_start"
+        manifest = json.loads((SCRIPTS.parents[2] / "hooks/hooks.json").read_text())
+        cleanup = next(
+            group
+            for group in manifest["hooks"]["PreToolUse"]
+            if any("browser_window_cleanup.py" in handler["command"] for handler in group["hooks"])
+        )
+        matcher = cleanup["matcher"]
+        # Codex interprets bare names and pipe-separated bare names as exact matches.
+        if re.fullmatch(r"[A-Za-z0-9_|]+", matcher):
+            self.assertIn(tool_name, matcher.split("|"))
+        else:
+            self.assertRegex(tool_name, matcher)
         calls = []
         output = hook.handle(
             {
                 "session_id": "native-session",
                 "hook_event_name": "PreToolUse",
-                "tool_name": "mcp__playwright__browser_job_start",
+                "tool_name": tool_name,
                 "tool_input": {"name": "fixture", "owner_session_id": "wrong"},
             },
             calls.append,

@@ -1,3 +1,35 @@
+## 3.17.10 - 2026-11-28
+
+Run the browser cleanup pre-tool hook for Codex tool calls so browser job creation receives the owning session ID before the job starts.
+## 3.17.9 - 2026-11-28
+
+Wait for a delayed extension target after a payment redirect without replaying the action, and clarify exact-handle allocation recovery and sequential payment checks.
+## 3.17.8 - 2026-11-28
+
+Read actual Codex session metadata and response-item journals so no-save turns can stop without an empty-transcript loop. Preserve visible-message and paired-tool provenance, ignore host replay notifications as new requests, normalize direct shell tools, and leave opaque orchestrator code unsupported as save evidence.
+## 3.17.7 - 2026-11-28
+
+Apply the November 27 Chrome session cleanup rule across browser routing, automation and session wrap. Close the whole AI-opened Chrome session when its work ends. In a person's existing Chrome session, close only the tabs the AI opened.
+## 3.17.6 - 2026-11-28
+
+Document selecting and focusing a proven payment popup before interacting with its wallet, then reconciling the original payment and closing the whole owned window. This carries the verified native checkout recovery into the browser procedure.
+## 3.17.5 - 2026-11-28
+
+Recognize canonical native cloud Skill launch receipts without assuming Mac-local source paths, preserve write announcements and verified-save requirements, and allow literal source inspection without misclassifying it as a document write.
+## 3.17.4 - 2026-11-28
+
+Keep the original Mac prewrite guard active on the first tool call, before Claude Code or Factory flushes its local session transcript. Cloud writes continue through the native readback path.
+## 3.17.3 - 2026-11-28
+
+Allow native Google Docs writes when a cloud session has no readable local transcript. Check file identity, parent and content from native readbacks and issue at most one advisory per session. End repeated Stop calls quietly while retaining Mac save checks.
+## 3.17.2 - 2026-11-28
+
+Use the native hook stop-with-reason response for unavailable transcript evidence. A warning alone can re-enter Stop on some hosts; stop processing explicitly while keeping the save unverified and preserving known-write denials.
+## 3.17.1 - 2026-11-28
+
+Recognize payment popups whose opener is preserved only in native browser target metadata. Require an exact attached target, an already owned parent and the existing owned window and group. Unproven or foreign pages remain refused.
+
+Report missing native-save transcript evidence as an explicit unverified Stop warning instead of an unresolvable retry loop. Known document writes still deny without evidence, and readable-transcript formatting and delivery checks remain enforced.
 ## 3.17.0 - 2026-11-28
 
 Add open-department-or-workspace for complete Claude department and workspace setup, from duplicate-work preflight and restricted Drive homes through scoped gateway delivery, Project instruction readback, tool and sharing checks, source intake and the existing map's real-task completion test.
