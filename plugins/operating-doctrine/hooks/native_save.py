@@ -518,6 +518,14 @@ def loaded_skill(name, value, body):
     return None
 
 
+def skill_injection(content):
+    """A cloud host records a loaded skill as a user text block. It is not a new user request."""
+    texts = [x.get("text") for x in content if isinstance(x, dict) and x.get("type") == "text"]
+    return bool(texts) and all(
+        isinstance(t, str) and t.startswith("Base directory for this skill: ") for t in texts
+    )
+
+
 def evidence(messages, transcript=None):
     calls, skills, writes, receipts, prose = {}, set(), [], [], []
     completed = set()
@@ -528,6 +536,7 @@ def evidence(messages, transcript=None):
             and not message.get("visibility")
             and any(x.get("type") == "text" for x in content if isinstance(x, dict))
             and not any(x.get("type") == "tool_result" for x in content if isinstance(x, dict))
+            and not skill_injection(content)
         ):
             writes, receipts, prose = [], [], []
         if message.get("role") == "assistant":
