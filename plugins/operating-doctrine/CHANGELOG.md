@@ -1,3 +1,6 @@
+## 3.17.9 - 2026-11-28
+
+Wait for a delayed extension target after a payment redirect without replaying the action, and clarify exact-handle allocation recovery and sequential payment checks.
 ## 3.17.8 - 2026-11-28
 
 Read actual Codex session metadata and response-item journals so no-save turns can stop without an empty-transcript loop. Preserve visible-message and paired-tool provenance, ignore host replay notifications as new requests, normalize direct shell tools, and leave opaque orchestrator code unsupported as save evidence.
