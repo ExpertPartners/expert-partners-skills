@@ -1,3 +1,6 @@
+## 3.17.6 - 2026-11-28
+
+Document selecting and focusing a proven payment popup before interacting with its wallet, then reconciling the original payment and closing the whole owned window. This carries the verified native checkout recovery into the browser procedure.
 ## 3.17.5 - 2026-11-28
 
 Recognize canonical native cloud Skill launch receipts without assuming Mac-local source paths, preserve write announcements and verified-save requirements, and allow literal source inspection without misclassifying it as a document write.
