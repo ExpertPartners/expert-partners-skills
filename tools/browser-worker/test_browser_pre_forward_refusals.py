@@ -134,4 +134,4 @@ class BootstrapWait(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(defaultTest=[PreForwardRefusals.__name__, BootstrapWait.__name__])
