@@ -259,7 +259,9 @@ def adopt_connector_js(client_name):
         "if(pending)for(let i=0;i<30;i++){const current=context.pages();"
         "if(current.length!==1)return {adopted:false};candidate=current[0];"
         "if(candidate.url()==='about:blank')break;"
-        "if(!candidate.url().startsWith(" + json.dumps(EXTENSION + "?") + "))return {adopted:false};"
+        "if(!candidate.url().startsWith("
+        + json.dumps(EXTENSION + "?")
+        + "))return {adopted:false};"
         "await new Promise(resolve=>setTimeout(resolve,100));}"
         "if(candidate.url()!=='about:blank')return {adopted:false};"
         "await candidate.goto(" + json.dumps(url) + ");"
