@@ -18,6 +18,7 @@ FORMATTER = str(
     / "skills/document-formatting-standard/scripts/format_native_doc.py"
 )
 MARKER = "NATIVE_DOC_VERIFIED "
+NATIVE_MARKER = "NATIVE_DOC_CANDIDATE "
 
 
 def text_content(content):
@@ -458,10 +459,37 @@ def formatter_args(command):
         return None
 
 
-def fresh(receipt, args):
+def formatter_module():
     spec = importlib.util.spec_from_file_location("canonical_doc_formatter", FORMATTER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def native_formatter_args(command, transcript):
+    if not isinstance(transcript, str) or not transcript.strip():
+        return None
+    return formatter_module().native_command(command, transcript)
+
+
+def fresh(receipt, args):
+    module = formatter_module()
+    if "--native-transcript" in args:
+        actual = module.native_verify(
+            args["--native-transcript"],
+            args["--document-id"],
+            args["--rulebook-id"],
+            args["--name"],
+            args["--parent-id"],
+            expected_transcript=args["--native-transcript"],
+        )
+        # The CLI emits a candidate. Only this actual-host-bound recheck attests it.
+        if not actual.get("host_bound") or {**actual, "host_bound": False} != {
+            **receipt,
+            "host_bound": False,
+        }:
+            raise ValueError("Native candidate differs from the current host journal")
+        return
     module.recheck_receipt(module.Google(args["--adapter"], args["--subject"]), receipt)
 
 
@@ -490,8 +518,9 @@ def loaded_skill(name, value, body):
     return None
 
 
-def evidence(messages):
+def evidence(messages, transcript=None):
     calls, skills, writes, receipts, prose = {}, set(), [], [], []
+    completed = set()
     for index, message in enumerate(messages):
         content = message.get("content", [])
         if (
@@ -510,16 +539,27 @@ def evidence(messages):
                 calls[item["id"]] = (index, item.get("name", ""), item.get("input", {}))
             if item.get("type") != "tool_result" or item.get("is_error"):
                 continue
-            call = calls.get(item.get("tool_use_id"))
+            call_id = item.get("tool_use_id")
+            call = calls.get(call_id)
             if not call:
                 continue
+            if call_id in completed:
+                continue
+            completed.add(call_id)
             at, name, value = call
             body = text_content(item.get("content"))
             skill = loaded_skill(name, value, body)
             if skill:
                 skills.add(skill)
-            args = formatter_args(value.get("command", "")) if name in ("Execute", "Bash") else None
-            if is_write(name, value):
+            native_args = (
+                native_formatter_args(value.get("command", ""), transcript)
+                if name in ("Execute", "Bash")
+                else None
+            )
+            args = native_args or (
+                formatter_args(value.get("command", "")) if name in ("Execute", "Bash") else None
+            )
+            if is_write(name, value) and not native_args:
                 if definitive_failure(name, body):
                     continue
                 # Execute failures are results too. Do not attest a failed command.
@@ -532,10 +572,13 @@ def evidence(messages):
             if args:
                 if not shell_success(name, body):
                     continue
+                if native_args and native_args["--phase"] != "verify":
+                    continue
+                marker = NATIVE_MARKER if native_args else MARKER
                 for line in body.splitlines():
-                    if line.startswith(MARKER):
+                    if line.startswith(marker):
                         try:
-                            receipt = json.loads(line[len(MARKER) :])
+                            receipt = json.loads(line[len(marker) :])
                         except (ValueError, TypeError):
                             continue
                         if (
@@ -550,6 +593,16 @@ def evidence(messages):
                             and all(
                                 isinstance(receipt.get(k), str) and receipt[k]
                                 for k in ("revision", "native_sha256", "content_sha256")
+                            )
+                            and (
+                                not native_args
+                                or (
+                                    receipt.get("transport") == "native_journal"
+                                    and receipt.get("native_transcript")
+                                    == str(Path(transcript).resolve())
+                                    and isinstance(receipt.get("pdf_sha256"), str)
+                                    and bool(receipt["pdf_sha256"])
+                                )
                             )
                         ):
                             receipts.append((index, receipt, args))
@@ -766,6 +819,13 @@ def check(event, recheck=None):
         return {}
     if kind == "SessionEnd":
         return cloud_check(event)
+    if (
+        kind == "PreToolUse"
+        and has_transcript
+        and event["tool_name"] in ("Bash", "Execute")
+        and native_formatter_args(event["tool_input"].get("command", ""), transcript)
+    ):
+        return {}  # Exact host-bound native planning/verification performs no external writes.
     if kind == "PreToolUse" and not is_write(event["tool_name"], event["tool_input"]):
         return {}
     if not has_transcript:
@@ -806,7 +866,7 @@ def check(event, recheck=None):
             if event.get("stop_hook_active")
             else {"continue": False, "stopReason": reason}
         )
-    skills, writes, receipts, prose = evidence(messages)
+    skills, writes, receipts, prose = evidence(messages, transcript)
     if kind == "PreToolUse" and is_write(event["tool_name"], event["tool_input"]):
         missing = SKILLS - skills
         reason = ""
