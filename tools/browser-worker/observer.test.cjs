@@ -56,3 +56,27 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
   assert.deepEqual(closed, [200]);
   assert.equal(tabs[0].id, 100);
 });
+
+test('an owned refresh page reloads once per nonce without a reload loop', async () => {
+  let reloads = 0;
+  const saved = {};
+  const context = {
+    location: { hash: '#' + 'a'.repeat(32) }, document: {},
+    chrome: { storage: { local: {
+      get: async () => saved, set: async data => Object.assign(saved, data),
+    } }, runtime: { reload: () => reloads++ } },
+  };
+  const source = fs.readFileSync(path.resolve(__dirname,
+    '../../plugins/operating-doctrine/skills/browser-automation/observer/refresh.js'), 'utf8');
+  vm.runInNewContext(source, context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reloads, 1);
+  vm.runInNewContext(source, context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reloads, 1);
+  assert.equal(context.document.title, 'AI tab cleanup refreshed');
+  context.location.hash = '#invalid';
+  vm.runInNewContext(source, context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reloads, 1);
+});

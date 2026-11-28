@@ -136,7 +136,7 @@ def profile_arguments(config, profile, url=None):
         proof = (
             parsed.scheme == "chrome-extension"
             and parsed.hostname == config.get("observer_extension_id")
-            and parsed.path == "/proof.html"
+            and parsed.path in ("/proof.html", "/refresh.html")
         )
         if (
             not internal

@@ -672,6 +672,8 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
                 "observer/background.js",
                 "observer/proof.html",
                 "observer/proof.js",
+                "observer/refresh.html",
+                "observer/refresh.js",
             ]
             manifest = []
             for name in assets:

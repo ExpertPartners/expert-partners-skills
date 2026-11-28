@@ -121,6 +121,8 @@ def install(
             "observer/background.js",
             "observer/proof.html",
             "observer/proof.js",
+            "observer/refresh.html",
+            "observer/refresh.js",
         ]
         for name in assets:
             path = runtime / name

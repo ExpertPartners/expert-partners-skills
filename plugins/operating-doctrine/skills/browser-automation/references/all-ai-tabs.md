@@ -41,6 +41,13 @@ existing profile's Extensions page. The stable public manifest key preserves its
 extension id. The lifecycle installer installs its native host manifest and the
 stable native host entry point. Verify all configured profiles independently.
 
+For an already installed observer, refresh its code without restarting Chrome or
+changing desktop permissions. Open its packaged `refresh.html#<32-hex-nonce>`
+through the owned profile opener with a new nonce and the upgrade purpose. The
+page persists that nonce before reloading only this extension, preventing a reload
+loop. Mark the upgrade scope terminal and verify the current observer protocol
+and absence of its temporary tabs. Other browser work continues throughout.
+
 ## End and failure behavior
 
 Completion and interruption persist terminal ownership and close exact owned
