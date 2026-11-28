@@ -9,6 +9,7 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
   const messages = [];
   const intervals = [];
   const closed = [];
+  let connections = 0;
   let tabs = [{ id: 100, windowId: 10, url: 'https://example.test/?private=value' }];
   const event = name => ({ addListener: callback => { listeners[name] = callback; } });
   const port = { postMessage: message => messages.push(message),
@@ -21,6 +22,7 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
     windows: { onCreated: event('window') },
     storage: { local: { get: async () => ({ profileInstance: 'a'.repeat(32) }), set: async () => {} } },
     runtime: { onStartup: event('startup'), onInstalled: event('installed'), connectNative: name => {
+      connections++;
       assert.equal(name, 'com.expertpartners.browser_tab_observer'); return port;
     } },
   };
@@ -29,7 +31,10 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
     chrome, Map, Set, URL, crypto: { randomUUID: () => 'a'.repeat(32) },
     setTimeout: () => 1, clearTimeout: () => {}, setInterval: callback => intervals.push(callback),
   });
+  listeners.installed();
+  listeners.startup();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(connections, 1);
   listeners.created({ id: 200, windowId: 10, openerTabId: 100, url: 'about:blank' });
   tabs = [tabs[0], { id: 200, windowId: 20, url: 'https://example.test/?private=another' }];
   await intervals[0]();

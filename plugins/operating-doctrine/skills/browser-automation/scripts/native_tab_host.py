@@ -94,7 +94,12 @@ def ingest(config, message, current):
                 tab["openerTabId"] = old[key].get("openerTabId")
             if tab["birthWindowId"] is None and key in old:
                 tab["birthWindowId"] = old[key].get("birthWindowId")
-        observers[profile] = {"generation": current, "seen_at": time.time(), "tabs": clean}
+        observers[profile] = {
+            "generation": current,
+            "seen_at": time.time(),
+            "tabs": clean,
+            "protocol": 2 if message.get("protocol") == 2 else 1,
+        }
         for tab in clean.values():
             anchor = tab.get("anchor")
             pending = value.get("pending_opens", {}).get(anchor)
@@ -141,6 +146,7 @@ class ObserverBackend:
         self.commands = []
         with ledger(config) as value:
             observers = value.get("observers", {})
+            self.supports_close = observers.get(profile, {}).get("protocol") == 2
             self.own_ids = set(observers.get(profile, {}).get("tabs", {}))
             self.rows = [
                 dict(tab)
@@ -153,7 +159,7 @@ class ObserverBackend:
         return list(self.rows)
 
     def handles(self, item):
-        return item.get("observer_profile") == self.profile
+        return self.supports_close and item.get("observer_profile") == self.profile
 
     def close(self, window, tab, kind):
         if str(tab) in self.own_ids:

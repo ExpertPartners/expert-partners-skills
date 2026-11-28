@@ -8,6 +8,7 @@ let port;
 let profile;
 let timer;
 let reconnect;
+let connecting = false;
 
 function shape(tab) {
   if (Number.isInteger(tab.openerTabId)) openers.set(tab.id, tab.openerTabId);
@@ -45,7 +46,7 @@ async function snapshot() {
     const live = new Set(tabs.map(tab => tab.tabId));
     for (const id of openers.keys()) if (!live.has(id)) openers.delete(id);
     for (const id of births.keys()) if (!live.has(id)) births.delete(id);
-    port.postMessage({ profile, tabs });
+    port.postMessage({ profile, tabs, protocol: 2 });
   } catch { /* A disconnect schedules a fresh complete census. */ }
 }
 
@@ -69,7 +70,9 @@ async function closeOwned(message) {
 }
 
 async function connect() {
-  if (port) return;
+  if (port || connecting) return;
+  connecting = true;
+  try {
   clearTimeout(reconnect);
   const stored = await chrome.storage.local.get('profileInstance');
   profile = stored.profileInstance || crypto.randomUUID().replaceAll('-', '');
@@ -82,6 +85,9 @@ async function connect() {
     reconnect = setTimeout(connect, 3000);
   });
   await snapshot();
+  } finally {
+    connecting = false;
+  }
 }
 
 chrome.tabs.onCreated.addListener(tab => { births.set(tab.id, tab.windowId); shape(tab); schedule(); });
