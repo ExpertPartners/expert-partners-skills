@@ -95,6 +95,23 @@ async function newOwnedState(connector, birth = null) {
     ids: new Map([[connector, initial.connectorId]]), tabIds: new Set([initial.connectorId]),
     closedIds: new Set(), pendingIds: new Set()};
 
+  // MCP's tool tabs and the SDK's context.pages() can have different ordering
+  // after a target is reannounced. Select by the exact retained Page identity,
+  // using the same pinned Tab wrapper already used for sealed capture.
+  s.toolIndex = page => {
+    if (!s.created.has(page) || !s.ids.has(page) || page.isClosed())
+      throw Error('owned_page_selection_failed');
+    const symbols = Object.getOwnPropertySymbols(connector).filter(k =>
+      connector[k] && typeof connector[k].captureSnapshot === 'function');
+    if (symbols.length !== 1) throw Error('owned_page_selection_failed');
+    const tab = connector[symbols[0]];
+    if (!tab.context || typeof tab.context.tabs !== 'function')
+      throw Error('owned_page_selection_failed');
+    const matches = tab.context.tabs().map((t, index) => ({t, index})).filter(x => x.t.page === page);
+    if (matches.length !== 1) throw Error('owned_page_selection_failed');
+    return matches[0].index;
+  };
+
   s.create = async () => {
     const proc = Buffer.constructor('return process')();
     const marker = 'about:blank#ep-owned-' + proc.getBuiltinModule('node:crypto').randomUUID();

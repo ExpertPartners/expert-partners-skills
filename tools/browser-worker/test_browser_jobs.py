@@ -35,6 +35,15 @@ def decode(reply):
 
 
 class JobTests(unittest.TestCase):
+    def test_tool_index_uses_the_exact_owned_page_in_vendor_order(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_tool_index.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_delayed_owned_redirect_target_and_bounded_timeout(self):
         checked = subprocess.run(
             ["node", str(Path(__file__).with_name("owned_redirect_wait.test.cjs"))],
@@ -618,8 +627,9 @@ global.chrome = {tabs:{create:async(args)=>{page(10);const t=tabs.get(10);t.url=
     def test_tab_indices_agree_with_vendor_responses(self):
         route = b.Route.__new__(b.Route)
         # The same literal body sent to the vendor executes against its actual
-        # context order: connector=0, A=1, B=2. Closing advertised A index1 must
-        # never close B through a filtered reindex.
+        # tool order: connector=0, A=1, B=2, while SDK page order differs.
+        # Closing advertised A index1 must never close B through a filtered
+        # reindex or by assuming the SDK uses tool order.
         captured = []
         with patch.object(b, "code", side_effect=lambda _, body: captured.append(body) or {}):
             route.tabs({"client": None}, {"action": "close", "index": 1})
@@ -627,8 +637,8 @@ global.chrome = {tabs:{create:async(args)=>{page(10);const t=tabs.get(10);t.url=
 const assert = require('node:assert/strict');
 const a={closed:false,isClosed:()=>false,close:async()=>{a.closed=true;},url:()=>'',title:async()=>''};
 const b={closed:false,isClosed:()=>false,close:async()=>{b.closed=true;},url:()=>'',title:async()=>''};
-const connector={context:()=>({pages:()=>[connector,...(a.closed?[]:[a]),b]})};
-process.__epBrowserJob={connector,task:a,created:new Set([connector,a,b]),closePage:async(p)=>await p.close()};
+const connector={context:()=>({pages:()=>[connector,b,...(a.closed?[]:[a])]})};
+process.__epBrowserJob={connector,task:a,created:new Set([connector,a,b]),toolIndex:p=>[connector,a,b].indexOf(p),closePage:async(p)=>await p.close()};
 '''
         script = (
             fixture
