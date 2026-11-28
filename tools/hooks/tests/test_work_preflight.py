@@ -99,9 +99,7 @@ class BackstopFailOpenTests(unittest.TestCase):
 
         started = time.time()
         with patch.object(module, "LIVE_DEADLINE_SECONDS", 1):
-            result = self.run_backstop(
-                "ToolSearch", {"query": "x"}, lambda *a, **k: time.sleep(10)
-            )
+            result = self.run_backstop("ToolSearch", {"query": "x"}, lambda *a, **k: time.sleep(10))
         self.assertLess(time.time() - started, 4)
         self.assert_allowed_with_one_line(result)
 
