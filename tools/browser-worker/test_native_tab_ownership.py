@@ -143,6 +143,22 @@ class NativeTabTests(unittest.TestCase):
         with native.ledger(self.config) as value:
             self.assertEqual(next(iter(value["windows"].values()))["state"], "terminal")
 
+    def test_tool_failure_preserves_another_active_registered_job_in_same_chat(self):
+        browser = Browser([tab(100, 10), tab(200, 20), tab(300, 30)])
+        for identity in (100, 200, 300):
+            native.enroll(
+                self.config, "session", "task", "Default", identity // 10, [identity], GEN
+            )
+        with native.ledger(self.config) as value:
+            for item in value["windows"].values():
+                if item["tab_ids"] == [200]:
+                    item["job_id"] = "a" * 32
+                if item["tab_ids"] == [300]:
+                    item.update(job_id="b" * 32, state="terminal")
+        native.finish(self.config, "session", browser, GEN, native_only=True)
+        self.assertEqual(set(browser.closed), {100, 300})
+        self.assertEqual([row["tabId"] for row in browser.rows], [200])
+
     def test_popup_moved_to_new_window_inherits_owner_across_profiles(self):
         for profile in ("Default", "Profile 2", "Profile 3"):
             with self.subTest(profile=profile):

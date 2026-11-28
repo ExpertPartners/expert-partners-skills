@@ -325,6 +325,30 @@ def _sweep(config, session_id=None):
                 continue
             receipt_path = root / (job_id + ".json")
             receipt = json.loads(receipt_path.read_text())
+            if (
+                receipt.get("status") == "failed"
+                and receipt.get("allocation_failure")
+                == {"stage": "bootstrap_lock", "class": "bootstrap_busy_retry_not_replay"}
+                and receipt.get("ownership_pending") is False
+                and all(
+                    receipt.get(key) is None
+                    for key in (
+                        "generation",
+                        "metadata",
+                        "initial_connector",
+                        "allocation_birth",
+                        "relay_pid",
+                    )
+                )
+            ):
+                outcomes.append(
+                    {
+                        "job_id": job_id,
+                        "status": "allocation_not_started",
+                        "original_status": "failed",
+                    }
+                )
+                continue
             if job_id in native_closed:
                 outcomes.append(
                     {
@@ -672,7 +696,7 @@ def main():
         elif request["action"] == "finish_native_session":
             from native_tab_ownership import finish
 
-            report = finish(config, session_id)
+            report = finish(config, session_id, native_only=True)
         elif request["action"] == "browser_open_preflight":
             from native_tab_ownership import maintenance
 

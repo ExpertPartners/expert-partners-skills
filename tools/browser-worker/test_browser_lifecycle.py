@@ -281,6 +281,36 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(report[0]["status"], "preserved_uncertain")
             self.assertEqual(json.loads((Path(root) / (row["job_id"] + ".json")).read_text()), row)
 
+    def test_proved_preallocation_lock_failure_opens_nothing_and_keeps_failed_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            row = self.receipt(
+                root,
+                status="failed",
+                generation=None,
+                metadata=None,
+                ownership_pending=False,
+                allocation_failure={
+                    "stage": "bootstrap_lock",
+                    "class": "bootstrap_busy_retry_not_replay",
+                },
+            )
+            lifecycle.bind(root, row["job_id"], "done")
+            lifecycle.terminal(root, "done", "Stop")
+            with patch.object(lifecycle, "control") as control:
+                report = lifecycle.sweep({"state_dir": root})
+            control.assert_not_called()
+            self.assertEqual(
+                report,
+                [
+                    {
+                        "job_id": row["job_id"],
+                        "status": "allocation_not_started",
+                        "original_status": "failed",
+                    }
+                ],
+            )
+            self.assertEqual(json.loads((Path(root) / (row["job_id"] + ".json")).read_text()), row)
+
     def null_id_failure(self, root, job_id="f" * 32, **fields):
         return self.receipt(
             root,

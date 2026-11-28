@@ -314,21 +314,25 @@ def enroll(
     return {"window_id": window, "tab_ids": sorted(set(tabs)), "session_id": owner}
 
 
-def mark_terminal(config, owner):
+def mark_terminal(config, owner, native_only=False):
     with ledger(config) as value:
         for item in value["windows"].values():
-            if item["session_id"] == session(owner) and item["state"] != "closed":
+            if (
+                item["session_id"] == session(owner)
+                and item["state"] != "closed"
+                and (not native_only or item.get("job_id") is None)
+            ):
                 item["state"] = "terminal"
         for item in value.get("pending_opens", {}).values():
             if item["session_id"] == owner:
                 item["state"] = "terminal"
 
 
-def finish(config, owner=None, api=None, current=None, scope=None):
+def finish(config, owner=None, api=None, current=None, scope=None, native_only=False):
     """Close terminal AI tabs, even after they move; never infer human ownership."""
     if owner is not None:
         owner = session(owner)
-        mark_terminal(config, owner)
+        mark_terminal(config, owner, native_only=native_only)
     if not config.get("relay_v2"):
         return []
     api = api or backend(config)
@@ -338,7 +342,11 @@ def finish(config, owner=None, api=None, current=None, scope=None):
     with ledger(config) as value:
         if owner:
             for item in value["windows"].values():
-                if item["session_id"] == owner and item["state"] != "closed":
+                if (
+                    item["session_id"] == owner
+                    and item["state"] != "closed"
+                    and (not native_only or item.get("job_id") is None)
+                ):
                     item["state"] = "terminal"
             for item in value.get("pending_opens", {}).values():
                 if item["session_id"] == owner:
