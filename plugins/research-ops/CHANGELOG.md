@@ -1,3 +1,6 @@
+## 0.7.1 - 2026-11-28
+
+The icp-research-analyst skill now names the working route for Reddit and YouTube. Firecrawl refuses to scrape Reddit pages directly, so the skill reads Reddit and YouTube comments through the ScrapeCreators capabilities in Firecrawl Alexandria and confirms each quote's exact words in the full retained result before saving it. Found by the independent test run on November 28, 2026.
 ## 0.7.0 - 2026-11-28
 
 Add the icp-research-analyst skill, rebuilt from Cal's customer research analyst prompt to replace the retired imported prompt (Decision Log, November 28, 2026). It keeps Cal's confirmation before research, forum and review research, hidden quality scoring and ideal customer filter. It reads the buyer description and words from the brand's Business Brain instead of re-asking the five questions, asks only what is missing, and writes findings into the brain's ICP template with exact source and date. Unmeasured items stay UNKNOWN and no number is invented. The competitive intelligence prompt stays retired.
