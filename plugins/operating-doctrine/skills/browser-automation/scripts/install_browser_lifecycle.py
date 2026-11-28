@@ -2,6 +2,8 @@
 """Install stable user hooks on either Mac, and the M2-only 15 minute sweep."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +15,7 @@ import sys
 from browser_lifecycle import atomic_json
 from install_job_route import atomic, verified_runtime
 
-SWEEP_INTERVAL = 15 * 60
+SWEEP_INTERVAL = 60
 
 
 def merge_hooks(path, command, surface):
@@ -45,9 +47,9 @@ def merge_hooks(path, command, surface):
             ]
         }
         if event == "PreToolUse":
-            group["matcher"] = "browser_"
+            group["matcher"] = ".*"
         elif event == "PostToolUse":
-            group["matcher"] = "browser_job_start$"
+            group["matcher"] = ".*"
         groups.append(group)
     atomic_json(path, document)
 
@@ -88,7 +90,7 @@ def install(
     atomic(
         executable,
         (
-            "#!/bin/sh\nexec "
+            "#!/bin/sh\nexport EP_NATIVE_TAB_TRACKING=1\nexec "
             + shlex.join([interpreter, str(runtime / "scripts/browser_window_cleanup.py")])
             + ' "$@"\n'
         ).encode(),
@@ -107,6 +109,43 @@ def install(
     }
     if not ssh_target:
         config = json.loads(route_config.read_text())
+        observer = json.loads((runtime / "observer/manifest.json").read_text())
+        public = base64.b64decode(observer["key"])
+        observer_id = "".join(chr(97 + int(c, 16)) for c in hashlib.sha256(public).hexdigest()[:32])
+        native_entry = home / ".local/bin/ep-browser-tab-host"
+        atomic(
+            native_entry,
+            (
+                "#!/bin/sh\nexec "
+                + shlex.join([interpreter, str(runtime / "scripts/native_tab_host.py")])
+                + ' "$@"\n'
+            ).encode(),
+            0o700,
+        )
+        native_manifest = (
+            home
+            / "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.expertpartners.browser_tab_observer.json"
+        )
+        native_manifest.parent.mkdir(parents=True, exist_ok=True)
+        atomic(
+            native_manifest,
+            json.dumps(
+                {
+                    "name": "com.expertpartners.browser_tab_observer",
+                    "description": "AI tab ownership metadata",
+                    "path": str(native_entry),
+                    "type": "stdio",
+                    "allowed_origins": ["chrome-extension://" + observer_id + "/"],
+                }
+            ).encode(),
+            0o600,
+        )
+        profile_config = home / ".config/expert-partners/chrome-profile-state/config.json"
+        if profile_config.exists():
+            profile = json.loads(profile_config.read_text())
+            profile.update(tab_route_config=str(route_config), observer_extension_id=observer_id)
+            atomic_json(profile_config, profile)
+        report.update(observer_id=observer_id, observer_path=str(runtime / "observer"))
         log = Path(config["state_dir"]) / "sweep-cleanup.log"
         plist = home / "Library/LaunchAgents/com.expertpartners.browser-window-sweep.plist"
         plist.parent.mkdir(parents=True, exist_ok=True)

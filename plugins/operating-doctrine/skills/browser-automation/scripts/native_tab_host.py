@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Chrome native messaging adapter for tab metadata, never website contents."""
+
+import base64
+import hashlib
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+import time
+
+from native_tab_ownership import finish, generation, ledger
+
+
+def extension_id():
+    manifest = Path(__file__).resolve().parent.parent / "observer/manifest.json"
+    public = base64.b64decode(json.loads(manifest.read_text())["key"])
+    return "".join(chr(97 + int(c, 16)) for c in hashlib.sha256(public).hexdigest()[:32])
+
+
+def ingest(config, message, current):
+    profile = message.get("profile")
+    tabs = message.get("tabs")
+    if not isinstance(profile, str) or not re.fullmatch(r"[a-f0-9]{32}", profile):
+        raise ValueError("invalid_observer_profile")
+    if not isinstance(tabs, list) or len(tabs) > 3000:
+        raise ValueError("invalid_observer_tabs")
+    clean = {}
+    for tab in tabs:
+        if (
+            not isinstance(tab, dict)
+            or type(tab.get("tabId")) is not int
+            or type(tab.get("windowId")) is not int
+            or tab["tabId"] < 0
+            or tab["windowId"] < 0
+            or tab.get("urlClass") not in ("blank", "https", "http", "extension", "other")
+            or (tab.get("openerTabId") is not None and type(tab["openerTabId"]) is not int)
+        ):
+            raise ValueError("invalid_observer_tab_identity")
+        clean[str(tab["tabId"])] = {
+            key: tab.get(key) for key in ("tabId", "windowId", "openerTabId", "urlClass")
+        }
+        if tab.get("anchor") is not None:
+            if not re.fullmatch(r"about:blank#ep-native-[a-f0-9]{32}", tab["anchor"]):
+                raise ValueError("invalid_ownership_anchor")
+            clean[str(tab["tabId"])]["anchor"] = tab["anchor"]
+        if tab.get("aiClient") is not None:
+            if (
+                not isinstance(tab["aiClient"], str)
+                or len(tab["aiClient"]) > 512
+                or not re.fullmatch(r"EP .+\[[a-f0-9]{8}\]", tab["aiClient"])
+            ):
+                raise ValueError("invalid_ai_client")
+            clean[str(tab["tabId"])].update(
+                aiClient=tab["aiClient"], aiWindow=tab.get("aiWindow") is True
+            )
+    with ledger(config) as value:
+        observers = value.setdefault("observers", {})
+        previous = observers.get(profile, {})
+        old = previous.get("tabs", {}) if previous.get("generation") == current else {}
+        for key, tab in clean.items():
+            if tab["openerTabId"] is None and key in old:
+                tab["openerTabId"] = old[key].get("openerTabId")
+        observers[profile] = {"generation": current, "seen_at": time.time(), "tabs": clean}
+        for tab in clean.values():
+            anchor = tab.get("anchor")
+            pending = value.get("pending_opens", {}).get(anchor)
+            if pending and pending["lease_until"] > time.time():
+                key = "open-" + anchor.rsplit("-", 1)[-1]
+                value["windows"].setdefault(
+                    key,
+                    {
+                        "session_id": pending["session_id"],
+                        "purpose": pending["purpose"],
+                        "profile": pending["profile"],
+                        "window_id": tab["windowId"],
+                        "tab_ids": [tab["tabId"]],
+                        "generation": current,
+                        "state": pending.get("state", "active"),
+                        "job_id": None,
+                        "lease_until": pending["lease_until"],
+                        "owns_window": True,
+                    },
+                )
+    return len(clean)
+
+
+def read_message(stream):
+    header = stream.read(4)
+    if not header:
+        return None
+    if len(header) != 4:
+        raise ValueError("truncated_frame")
+    size = struct.unpack("<I", header)[0]
+    if not 0 < size <= 1_048_576:
+        raise ValueError("invalid_frame_size")
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("truncated_frame")
+    return json.loads(data)
+
+
+def reply(value):
+    encoded = json.dumps(value).encode()
+    sys.stdout.buffer.write(struct.pack("<I", len(encoded)) + encoded)
+    sys.stdout.buffer.flush()
+
+
+def main():
+    if sys.argv[1:2] != ["chrome-extension://" + extension_id() + "/"]:
+        return 2
+    config = json.loads(
+        (Path.home() / ".config/expert-partners/browser-jobs/route.json").read_text()
+    )
+    current = generation()
+    last_sweep = 0
+    while True:
+        try:
+            message = read_message(sys.stdin.buffer)
+            if message is None:
+                return 0
+            count = ingest(config, message, current)
+            if time.monotonic() - last_sweep >= 20:
+                finish(config, current=current)
+                last_sweep = time.monotonic()
+            reply({"ok": True, "tabs": count})
+        except Exception:
+            # Native messaging stdout is framed. No exception, event URL or
+            # vendor payload is printed into Chrome logs.
+            reply({"ok": False, "error": "observer_update_failed"})
+
+
+if __name__ == "__main__":
+    sys.exit(main())

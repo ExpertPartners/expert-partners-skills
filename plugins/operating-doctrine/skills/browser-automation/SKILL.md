@@ -189,6 +189,11 @@ deciding an element is missing.
 
 ## Rule 4. Browser tabs stay clean
 
+Every AI-opened tab is covered, including native opens without a registered job
+and popup descendants. Follow [automatic AI tab ownership](references/all-ai-tabs.md)
+for the owned opener, background observer, native hooks, activity lease and full
+Chrome restart verification. Preserve saved sign-ins and website permissions.
+
 Closing a job's tabs or windows must preserve its existing profile's saved sign-ins
 and permissions. See [saved profile state on macOS](references/chrome-profile-state.md)
 for the Keychain readiness helper and the distinction between window cleanup and

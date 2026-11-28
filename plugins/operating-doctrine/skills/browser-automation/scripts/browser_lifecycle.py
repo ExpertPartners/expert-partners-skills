@@ -214,7 +214,19 @@ def record_census(root, job_id, census_at, windows, tabs, reference):
 def sweep(config, session_id=None):
     """Terminal owner evidence is mandatory. Unknown/active receipts are untouched."""
     with ledger_lock(config["state_dir"], "sweep.lock"):
-        return _sweep(config, session_id)
+        from native_tab_ownership import finish
+
+        native = finish(config, session_id)
+        report = _sweep(config, session_id)
+        report.extend(
+            {
+                "job_id": "native-window-" + str(row["window_id"]),
+                "status": "preserved_uncertain" if row["remaining_tabs"] else "native_ui_closed",
+            }
+            for row in native
+            if not row["job_id"]
+        )
+        return report
 
 
 def valid_generation(value):
@@ -301,6 +313,9 @@ def generation_attests(root, job_id, receipt):
 
 def _sweep(config, session_id=None):
     root = Path(config["state_dir"]).expanduser()
+    from native_tab_ownership import closed_jobs
+
+    native_closed = closed_jobs(config) if (root / "native-tabs.json").exists() else set()
     outcomes = []
     for path in sorted((root / "owners").glob("*.json")):
         try:
@@ -310,6 +325,15 @@ def _sweep(config, session_id=None):
                 continue
             receipt_path = root / (job_id + ".json")
             receipt = json.loads(receipt_path.read_text())
+            if job_id in native_closed:
+                outcomes.append(
+                    {
+                        "job_id": job_id,
+                        "status": "native_ui_closed",
+                        "original_status": receipt["status"],
+                    }
+                )
+                continue
             if receipt["status"] == "finished":
                 # The receipt is the lasting record, so a long-finished owner
                 # row is dropped to keep the ledger and the sweep bounded.
@@ -459,6 +483,9 @@ def sweep_unowned(config):
     session or a foreign group is held and logged, never closed. One held job
     holds its whole session, because the exact finish runs per session.
     """
+    from native_tab_ownership import finish as finish_native
+
+    finish_native(config)
     root = Path(config["state_dir"]).expanduser()
     hosts = protected_hosts(config)
     live = live_sessions()
@@ -608,6 +635,9 @@ def main():
         if request["action"] == "bind":
             report = bind(config["state_dir"], request["job_id"], session_id)
         elif request["action"] == "finish_session":
+            from native_tab_ownership import mark_terminal
+
+            mark_terminal(config, session_id)
             terminal(config["state_dir"], session_id, request["event"])
             if request["event"] in ("SessionEnd", "Interrupt"):
                 # Codex permits only three seconds for SessionEnd. Persist
@@ -635,6 +665,37 @@ def main():
                 report = {"queued": True}
             else:
                 report = sweep(config, session_id)
+        elif request["action"] == "observe_tabs":
+            from native_tab_ownership import observe
+
+            report = {"observed_tabs": len(observe(config, owner=session_id))}
+        elif request["action"] == "finish_native_session":
+            from native_tab_ownership import finish
+
+            report = finish(config, session_id)
+        elif request["action"] == "browser_open_preflight":
+            from native_tab_ownership import maintenance
+
+            report = {"maintenance": maintenance(config, session_id)}
+            if not report["maintenance"]:
+                from browser_jobs import chrome_is_running
+
+                if not chrome_is_running():
+                    from chrome_profile_state import ensure_keychain, owner_only, profile_arguments
+
+                    profile_path = (
+                        Path.home() / ".config/expert-partners/chrome-profile-state/config.json"
+                    )
+                    profile = json.loads(owner_only(profile_path).read_text())
+                    ensure_keychain(profile)
+                    arguments = profile_arguments(profile, "Default") + ["--no-startup-window"]
+                    subprocess.run(arguments, check=True, capture_output=True, timeout=20)
+                    for _ in range(30):
+                        if chrome_is_running():
+                            break
+                        time.sleep(0.1)
+                    else:
+                        raise RuntimeError("browser_background_start_unverified")
         else:
             raise ValueError("unknown_lifecycle_request")
     print(json.dumps(report))

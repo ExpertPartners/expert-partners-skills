@@ -93,6 +93,12 @@ jobs:
       - name: Chrome profile continuity tests
         run: python3 tools/test-chrome-profile-state.py
 
+      - name: Browser ownership and lifecycle tests
+        run: python3 -m unittest discover -s tools/browser-worker
+
+      - name: Browser observer tests
+        run: node --test tools/browser-worker/observer.test.cjs
+
       - name: New hire onboarding workflow tests
         run: python3 -m unittest discover -s plugins/operating-doctrine/skills/new-hire-onboarding/tests -v
 

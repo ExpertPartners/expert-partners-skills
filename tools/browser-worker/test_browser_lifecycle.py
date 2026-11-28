@@ -639,20 +639,31 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
             row = json.loads((Path(root) / lifecycle.SWEEP_LOG).read_text())
             self.assertEqual(row["reason"], "nothing_to_close")
 
-    def test_browser_host_sweep_runs_every_fifteen_minutes(self):
+    def test_browser_host_sweep_and_observer_install_without_opening_a_window(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)
             runtime = home / "runtime"
             (runtime / "scripts").mkdir(parents=True)
+            (runtime / "observer").mkdir()
+            (runtime / "observer/manifest.json").write_bytes(
+                (SCRIPTS.parent / "observer/manifest.json").read_bytes()
+            )
             route = home / "route.json"
             route.write_text(json.dumps({"state_dir": str(home / "state")}))
             with patch.object(installer, "verified_runtime", side_effect=lambda r: Path(r)):
                 installer.install(runtime, sys.executable, home, route_config=route)
             plist = home / "Library/LaunchAgents/com.expertpartners.browser-window-sweep.plist"
             agent = installer.plistlib.loads(plist.read_bytes())
-            self.assertEqual(agent["StartInterval"], 900)
+            self.assertEqual(agent["StartInterval"], 60)
             self.assertNotIn("StartCalendarInterval", agent)
             self.assertEqual(agent["ProgramArguments"][-1], "--sweep-unowned")
+            manifest = (
+                home
+                / "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.expertpartners.browser_tab_observer.json"
+            )
+            self.assertEqual(
+                json.loads(manifest.read_text())["name"], "com.expertpartners.browser_tab_observer"
+            )
 
     def test_user_hooks_survive_pins_preserve_existing_hooks_and_are_idempotent(self):
         with tempfile.TemporaryDirectory() as root:

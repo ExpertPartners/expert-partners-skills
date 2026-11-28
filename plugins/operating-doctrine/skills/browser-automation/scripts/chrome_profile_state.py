@@ -132,7 +132,22 @@ def profile_arguments(config, profile, url=None):
     ]
     if url:
         parsed = urlsplit(url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        internal = url in ("chrome://extensions/", "chrome://version/")
+        proof = (
+            parsed.scheme == "chrome-extension"
+            and parsed.hostname == config.get("observer_extension_id")
+            and parsed.path == "/proof.html"
+        )
+        if (
+            not internal
+            and not proof
+            and (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            )
+        ):
             raise StateError("https_url_required")
         arguments.append(url)
     return arguments
@@ -143,6 +158,8 @@ def main(argv=None):
     parser.add_argument("--config", required=True)
     parser.add_argument("--open", dest="profile")
     parser.add_argument("--url")
+    parser.add_argument("--session")
+    parser.add_argument("--purpose")
     args = parser.parse_args(argv)
     try:
         config = json.loads(owner_only(args.config).read_text())
@@ -151,7 +168,18 @@ def main(argv=None):
         # Validate identity before consulting a credential or opening a window.
         arguments = profile_arguments(config, args.profile, args.url) if args.profile else None
         result = ensure_keychain(config)
-        if arguments:
+        if args.session:
+            if not arguments or not args.purpose:
+                raise StateError("owned_open_requires_profile_and_purpose")
+            from native_tab_ownership import maintenance, open_owned
+
+            route = json.loads(owner_only(config["tab_route_config"]).read_text())
+            if maintenance(route, args.session):
+                raise StateError("browser_restart_maintenance")
+            result["ownership"] = open_owned(
+                route, arguments, args.session, args.purpose, args.profile
+            )
+        elif arguments:
             subprocess.run(arguments, check=True, capture_output=True, timeout=20)
         result["browser_open_requested"] = bool(arguments)
         print(json.dumps(result))
