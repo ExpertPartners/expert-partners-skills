@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { URL } from "node:url";
 import { effectiveScopes } from "../src/access.ts";
 import { BRAIN_FOLDERS } from "../src/brain.ts";
 import { runTool } from "../src/tools.ts";
