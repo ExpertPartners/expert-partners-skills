@@ -1,0 +1,2 @@
+# Chrome extension manifest SPKI public key, verified with openssl pkey -pubin.
+65d90672ab1456eb9188bcda72add59303216318:plugins/operating-doctrine/skills/browser-automation/observer/manifest.json:generic-api-key:6
