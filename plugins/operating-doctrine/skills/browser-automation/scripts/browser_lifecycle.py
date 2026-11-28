@@ -534,6 +534,97 @@ def reap_stale_facades(config, runner=subprocess.run, now=None):
     return report
 
 
+ORPHAN_BIRTH_SECONDS = 300
+_ISOLATION_MARKER = re.compile(r"#ep-isolation-([0-9a-f]{32})")
+_TAB_LISTING = (
+    'tell application "Google Chrome"\n'
+    "set out to \"\"\n"
+    "repeat with w in windows\n"
+    "repeat with t in tabs of w\n"
+    'set out to out & (id of w) & "|" & (id of t) & "|" & (URL of t) & linefeed\n'
+    "end repeat\nend repeat\nreturn out\nend tell"
+)
+
+
+def chrome_tab_census(runner=subprocess.run):
+    result = runner(
+        ["/usr/bin/osascript", "-e", _TAB_LISTING], capture_output=True, text=True, timeout=30
+    )
+    tabs = []
+    for line in result.stdout.splitlines():
+        window, _, rest = line.partition("|")
+        tab, _, url = rest.partition("|")
+        if window.strip().isdigit() and tab.strip().isdigit():
+            tabs.append({"windowId": int(window), "tabId": int(tab), "url": url})
+    return tabs
+
+
+def close_chrome_tab(window_id, tab_id, runner=subprocess.run):
+    script = 'tell application "Google Chrome" to close (tab id %d of window id %d)' % (
+        tab_id,
+        window_id,
+    )
+    runner(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=30)
+
+
+def reap_orphan_isolation_tabs(config, runner=subprocess.run, now=None):
+    """Close AI-created cleanup tabs proven by the allocation birth journal.
+
+    A maintenance connector journals its isolation marker and seed tab before it
+    creates anything. When its job fails or finishes without closing them, the
+    tabs outlive it and no job owns them. Only a tab whose id is the journaled
+    seed, or whose URL carries a journaled isolation marker, in the journaled
+    window, is closed, and only after its birth is older than the grace period
+    and its job is no longer starting or ready. Human tabs never match.
+    """
+    root = Path(config["state_dir"]).expanduser()
+    now = time.time() if now is None else now
+    births = {}
+    for path in (root / "births").glob("*.json"):
+        try:
+            birth = json.loads(path.read_text())
+            if now - path.stat().st_mtime < ORPHAN_BIRTH_SECONDS:
+                continue
+            if (birth.get("disposition") or {}).get("closed") is True:
+                continue
+            receipt = json.loads((root / (job_identifier(birth["job_id"]) + ".json")).read_text())
+            if receipt.get("status") in ("starting", "ready"):
+                continue
+        except (OSError, ValueError, KeyError):
+            continue
+        births[birth.get("token")] = birth
+    if not births:
+        return []
+    report = []
+    for tab in chrome_tab_census(runner):
+        match = _ISOLATION_MARKER.search(tab["url"])
+        birth = births.get(match.group(1)) if match else None
+        if birth is None:
+            for candidate in births.values():
+                if (
+                    candidate.get("seedId") == tab["tabId"]
+                    and candidate.get("windowId") == tab["windowId"]
+                    and tab["url"].startswith("about:blank")
+                ):
+                    birth = candidate
+        if birth is None or (birth.get("windowId") not in (None, tab["windowId"])):
+            continue
+        close_chrome_tab(tab["windowId"], tab["tabId"], runner)
+        report.append(
+            sweep_log(
+                root,
+                {
+                    "action": "closed",
+                    "reason": "orphan_isolation_tab",
+                    "tab": tab["tabId"],
+                    "window": tab["windowId"],
+                    "job": birth.get("job_id"),
+                },
+            )
+        )
+    return report
+
+
 def sweep_log(root, row):
     """One JSON line per decision: when, which job and session, which window or tab."""
     row = {"at": time.time(), **row}
@@ -776,7 +867,9 @@ def main():
             args.reference,
         )
     elif args.sweep_unowned:
-        report = sweep_unowned(config) + reap_stale_facades(config)
+        report = (
+            sweep_unowned(config) + reap_stale_facades(config) + reap_orphan_isolation_tabs(config)
+        )
     elif args.sweep:
         report = sweep(config, args.session)
     else:

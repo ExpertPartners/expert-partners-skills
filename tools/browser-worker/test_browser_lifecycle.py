@@ -852,5 +852,54 @@ class StaleFacadeTests(unittest.TestCase):
             kill.assert_not_called()
 
 
+class OrphanIsolationTabTests(unittest.TestCase):
+    def test_only_journaled_old_idle_births_are_closed(self):
+        now = 1_000_000.0
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "births").mkdir()
+            token = "c" * 32
+            job = "d" * 32
+            birth = {"token": token, "job_id": job, "windowId": 7, "seedId": 70}
+            (root / "births" / (token + ".json")).write_text(json.dumps(birth))
+            os.utime(root / "births" / (token + ".json"), (now - 900, now - 900))
+            (root / (job + ".json")).write_text(json.dumps({"status": "failed"}))
+            listing = (
+                "7|70|about:blank\n7|71|about:blank#ep-isolation-" + token + "\n"
+                "7|72|https://claude.ai/project/x\n8|80|about:blank\n"
+            )
+            calls = []
+
+            def run(arguments, **kwargs):
+                calls.append(arguments[-1])
+                return subprocess.CompletedProcess(arguments, 0, listing, "")
+
+            report = lifecycle.reap_orphan_isolation_tabs({"state_dir": directory}, run, now)
+            closes = [c for c in calls if "close" in c]
+            self.assertEqual(sorted(r["tab"] for r in report), [70, 71])
+            self.assertEqual(len(closes), 2)
+            self.assertFalse(any("tab id 72" in c or "tab id 80" in c for c in closes))
+
+    def test_young_or_active_births_are_kept(self):
+        now = 1_000_000.0
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "births").mkdir()
+            for token, age, status in (("a" * 32, 10, "failed"), ("b" * 32, 900, "ready")):
+                job = token[::-1]
+                (root / "births" / (token + ".json")).write_text(
+                    json.dumps({"token": token, "job_id": job, "windowId": 7, "seedId": 70})
+                )
+                os.utime(root / "births" / (token + ".json"), (now - age, now - age))
+                (root / (job + ".json")).write_text(json.dumps({"status": status}))
+
+            def run(arguments, **kwargs):
+                raise AssertionError("no census when nothing is eligible")
+
+            self.assertEqual(
+                lifecycle.reap_orphan_isolation_tabs({"state_dir": directory}, run, now), []
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
