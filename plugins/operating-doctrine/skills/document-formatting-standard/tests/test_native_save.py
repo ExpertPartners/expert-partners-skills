@@ -889,6 +889,25 @@ class CloudHookTests(unittest.TestCase):
         self.assertEqual({"continue": False}, self.event("Stop"))
         self.assertIn("stopReason", self.event("Stop", session_id="another"))
 
+    def test_unflushed_mac_journal_preserves_prewrite_guard(self):
+        path = str(Path.home() / ".claude/projects/project/session.jsonl")
+
+        def pre(path):
+            return self.event(
+                "PreToolUse",
+                "mcp__Google_Docs__update_doc",
+                {"documentId": "saved"},
+                transcript_path=path,
+            )
+
+        with patch.object(sys, "platform", "darwin"):
+            self.assertEqual("deny", pre(path)["hookSpecificOutput"]["permissionDecision"])
+            self.assertNotIn(
+                "permissionDecision", pre("/cloud/missing.jsonl")["hookSpecificOutput"]
+            )
+        with patch.object(sys, "platform", "linux"):
+            self.assertNotIn("permissionDecision", pre(path)["hookSpecificOutput"])
+
     def test_native_docs_and_drive_evidence_must_follow_last_write(self):
         self.write()
         self.event(
