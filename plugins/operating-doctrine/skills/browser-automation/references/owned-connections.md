@@ -1,5 +1,25 @@
 # Browser job windows
 
+## Payment popup ownership and focus
+
+A payment opened by a subframe may omit both Playwright's opener and Chrome's
+openerTabId. The runtime accepts it only when the exact attached native target
+identifies an already owned parent in the same owned window and group. A matching
+URL or group alone never proves ownership.
+
+After that proof, select the popup with this job's browser_tabs select operation.
+Keep it as the working page while completing checkout. Selecting the parent again
+can leave the popup hidden and a payment wallet on its loading screen. Bring the
+owned popup to the front and verify document.visibilityState and document.hasFocus.
+If the window remains unfocused, use the job's own connector to focus its exact
+proven window and activate its exact proven popup tab. Never focus a peer window.
+
+Use the ordinary payment controls only after the wallet has finished loading.
+Confirm the selected sandbox funding method before a single payment approval.
+Reconcile an uncertain result with the original invoice or order before another
+payment action. Close the popup and the entire owned job window when the step is
+done, preserving the existing profile and every peer window.
+
 The packaged `scripts/chrome_job_window.py` is a narrow executable-path adapter for Playwright MCP
 extension mode on the browser host. It forwards the existing profile and connector
 URL to the existing Chrome executable with `--new-window`. Chrome creates the window
