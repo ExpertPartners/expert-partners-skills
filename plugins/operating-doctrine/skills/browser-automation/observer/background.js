@@ -1,6 +1,7 @@
 // Browser metadata only. No debugger, content scripts, cookies or website data.
 const host = 'com.expertpartners.browser_tab_observer';
 const openers = new Map();
+const births = new Map();
 const bornWindows = new Set();
 const aiWindows = new Set();
 let port;
@@ -26,6 +27,7 @@ function shape(tab) {
   return { tabId: tab.id, windowId: tab.windowId, anchor, aiClient,
     aiWindow: aiWindows.has(tab.windowId),
     openerTabId: openers.get(tab.id) ?? null,
+    birthWindowId: births.get(tab.id) ?? null,
     urlClass: ['https', 'http'].includes(scheme) ? scheme
       : scheme === 'chrome-extension' ? 'extension'
         : scheme === 'about' ? 'blank' : 'other' };
@@ -42,6 +44,7 @@ async function snapshot() {
     }
     const live = new Set(tabs.map(tab => tab.tabId));
     for (const id of openers.keys()) if (!live.has(id)) openers.delete(id);
+    for (const id of births.keys()) if (!live.has(id)) births.delete(id);
     port.postMessage({ profile, tabs });
   } catch { /* A disconnect schedules a fresh complete census. */ }
 }
@@ -52,6 +55,7 @@ function schedule() {
 }
 
 async function connect() {
+  if (port) return;
   clearTimeout(reconnect);
   const stored = await chrome.storage.local.get('profileInstance');
   profile = stored.profileInstance || crypto.randomUUID().replaceAll('-', '');
@@ -66,10 +70,12 @@ async function connect() {
   await snapshot();
 }
 
-chrome.tabs.onCreated.addListener(tab => { shape(tab); schedule(); });
+chrome.tabs.onCreated.addListener(tab => { births.set(tab.id, tab.windowId); shape(tab); schedule(); });
 chrome.tabs.onUpdated.addListener((_id, _change, tab) => { shape(tab); schedule(); });
 chrome.tabs.onAttached.addListener(schedule);
 chrome.tabs.onRemoved.addListener(schedule);
 chrome.windows.onCreated.addListener(window => { bornWindows.add(window.id); schedule(); });
+chrome.runtime.onStartup.addListener(() => { void connect(); });
+chrome.runtime.onInstalled.addListener(() => { void connect(); });
 setInterval(snapshot, 30000);
 void connect();

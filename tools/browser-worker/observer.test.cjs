@@ -17,7 +17,7 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
       onAttached: event('attached'), onRemoved: event('removed') },
     windows: { onCreated: event('window') },
     storage: { local: { get: async () => ({ profileInstance: 'a'.repeat(32) }), set: async () => {} } },
-    runtime: { connectNative: name => {
+    runtime: { onStartup: event('startup'), onInstalled: event('installed'), connectNative: name => {
       assert.equal(name, 'com.expertpartners.browser_tab_observer'); return port;
     } },
   };
@@ -33,6 +33,7 @@ test('a moved popup retains its real opener without exporting URLs', async () =>
   const child = messages.at(-1).tabs.find(tab => tab.tabId === 200);
   assert.equal(child.windowId, 20);
   assert.equal(child.openerTabId, 100);
+  assert.equal(child.birthWindowId, 10);
   assert.equal(child.urlClass, 'https');
   assert.equal(JSON.stringify(messages).includes('private'), false);
   assert.equal(JSON.stringify(messages).includes('example.test'), false);

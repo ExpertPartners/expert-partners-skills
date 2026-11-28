@@ -4,13 +4,39 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 import time
 
-from native_tab_ownership import finish, generation, ledger
+from native_tab_ownership import finish, ledger
+
+
+def observer_generation():
+    """The native host belongs to its verified Chrome parent, not a process scan."""
+    pid = os.getppid()
+    command = subprocess.run(
+        ["/bin/ps", "-p", str(pid), "-o", "comm="],
+        capture_output=True,
+        text=True,
+        timeout=3,
+        check=True,
+    ).stdout.strip()
+    if command != "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome":
+        raise ValueError("native_host_parent_not_chrome")
+    started = subprocess.run(
+        ["/bin/ps", "-p", str(pid), "-o", "lstart="],
+        capture_output=True,
+        text=True,
+        timeout=3,
+        check=True,
+    ).stdout.strip()
+    if not started:
+        raise ValueError("native_host_parent_missing")
+    return {"pid": pid, "started": started}
 
 
 def extension_id():
@@ -36,10 +62,12 @@ def ingest(config, message, current):
             or tab["windowId"] < 0
             or tab.get("urlClass") not in ("blank", "https", "http", "extension", "other")
             or (tab.get("openerTabId") is not None and type(tab["openerTabId"]) is not int)
+            or (tab.get("birthWindowId") is not None and type(tab["birthWindowId"]) is not int)
         ):
             raise ValueError("invalid_observer_tab_identity")
         clean[str(tab["tabId"])] = {
-            key: tab.get(key) for key in ("tabId", "windowId", "openerTabId", "urlClass")
+            key: tab.get(key)
+            for key in ("tabId", "windowId", "openerTabId", "birthWindowId", "urlClass")
         }
         if tab.get("anchor") is not None:
             if not re.fullmatch(
@@ -64,6 +92,8 @@ def ingest(config, message, current):
         for key, tab in clean.items():
             if tab["openerTabId"] is None and key in old:
                 tab["openerTabId"] = old[key].get("openerTabId")
+            if tab["birthWindowId"] is None and key in old:
+                tab["birthWindowId"] = old[key].get("birthWindowId")
         observers[profile] = {"generation": current, "seen_at": time.time(), "tabs": clean}
         for tab in clean.values():
             anchor = tab.get("anchor")
@@ -115,7 +145,7 @@ def main():
     config = json.loads(
         (Path.home() / ".config/expert-partners/browser-jobs/route.json").read_text()
     )
-    current = generation()
+    current = observer_generation()
     last_sweep = 0
     while True:
         try:

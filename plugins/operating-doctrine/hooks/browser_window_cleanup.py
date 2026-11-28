@@ -2,7 +2,10 @@
 """Marketplace entry for the one canonical owned-window lifecycle hook."""
 
 from pathlib import Path
+import os
 import runpy
+
+os.environ["EP_NATIVE_TAB_TRACKING"] = "1"
 
 runpy.run_path(
     str(

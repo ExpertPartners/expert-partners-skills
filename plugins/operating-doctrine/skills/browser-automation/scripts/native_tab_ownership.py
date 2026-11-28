@@ -247,14 +247,21 @@ def observe(config, api=None, current=None, owner=None):
             changed = False
             for tab in graph:
                 child, parent = tab["tabId"], tab.get("openerTabId")
+                origin = [
+                    key
+                    for key, item in value["windows"].items()
+                    if item["generation"] == current
+                    and item.get("owns_window")
+                    and item["window_id"] == tab.get("birthWindowId")
+                ]
                 if (
                     child in claimed_by
-                    or parent not in claimed_by
+                    or (parent not in claimed_by and len(origin) != 1)
                     or child not in live
                     or live[child]["windowId"] != tab["windowId"]
                 ):
                     continue
-                key = claimed_by[parent]
+                key = claimed_by[parent] if parent in claimed_by else origin[0]
                 item = value["windows"][key]
                 item["tab_ids"].append(child)
                 if item["state"] == "closed":

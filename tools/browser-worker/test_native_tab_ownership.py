@@ -57,6 +57,29 @@ def tab(identity, window, opener=None):
 
 
 class NativeTabTests(unittest.TestCase):
+    def test_native_host_uses_verified_browser_parent_without_process_scan(self):
+        from subprocess import CompletedProcess
+
+        with (
+            patch.object(host.os, "getppid", return_value=44),
+            patch.object(
+                host.subprocess,
+                "run",
+                side_effect=[
+                    CompletedProcess(
+                        [], 0, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n"
+                    ),
+                    CompletedProcess([], 0, "known Chrome generation\n"),
+                ],
+            ),
+        ):
+            self.assertEqual(host.observer_generation(), GEN)
+        with patch.object(
+            host.subprocess, "run", return_value=CompletedProcess([], 0, "/bin/sh\n")
+        ):
+            with self.assertRaisesRegex(ValueError, "parent_not_chrome"):
+                host.observer_generation()
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -69,6 +92,25 @@ class NativeTabTests(unittest.TestCase):
         self.assertEqual(browser.closed, [100])
         self.assertEqual([row["tabId"] for row in browser.rows], [101])
         self.assertEqual(result[0]["remaining_tabs"], [])
+
+    def test_immediately_moved_child_uses_observed_creation_window(self):
+        browser = Browser([tab(100, 10), tab(200, 20), tab(300, 30)])
+        native.enroll(self.config, "session", "native task", "Default", 10, [100], GEN, True)
+        host.ingest(
+            self.config,
+            {
+                "profile": "a" * 32,
+                "tabs": [
+                    tab(100, 10),
+                    {**tab(200, 20), "birthWindowId": 10},
+                    {**tab(300, 30), "birthWindowId": 30},
+                ],
+            },
+            GEN,
+        )
+        native.finish(self.config, "session", browser, GEN)
+        self.assertEqual(set(browser.closed), {100, 200})
+        self.assertEqual([row["tabId"] for row in browser.rows], [300])
 
     def test_popup_moved_to_new_window_inherits_owner_across_profiles(self):
         for profile in ("Default", "Profile 2", "Profile 3"):

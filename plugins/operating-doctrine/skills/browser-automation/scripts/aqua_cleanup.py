@@ -81,6 +81,12 @@ class AquaCleanup:
                     match = re.search(r"(?m)^\s*last exit code = (-?\d+)\s*$", status.stdout)
                     if match:
                         if status.returncode or match.group(1) != "0":
+                            try:
+                                reason = json.loads(out.read_bytes()).get("error")
+                            except (OSError, ValueError, AttributeError):
+                                reason = None
+                            if reason in ("chrome_script_failed", "chrome_process_unavailable"):
+                                raise AquaRefusal("aqua_" + reason)
                             raise AquaRefusal("aqua_helper_refused")
                         if out.stat().st_size > 1_048_576:
                             raise AquaRefusal("aqua_helper_result_too_large")
@@ -92,7 +98,17 @@ class AquaCleanup:
                     raise AquaRefusal("aqua_helper_teardown_unverified")
 
     def inventory(self):
-        value = self._invoke("list")
+        for attempt in range(3):
+            try:
+                value = self._invoke("list")
+                break
+            except AquaRefusal as error:
+                if attempt == 2 or str(error) not in (
+                    "aqua_chrome_script_failed",
+                    "aqua_chrome_process_unavailable",
+                ):
+                    raise
+                time.sleep(0.1)
         rows = value.get("tabs") if isinstance(value, dict) else None
         if not isinstance(rows, list) or any(
             not isinstance(row, dict)
