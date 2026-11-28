@@ -1,8 +1,8 @@
 {
   "schema": "expert-partners-ai-workforce/v1",
   "source": "canonical",
-  "generatedAt": "2026-11-28T22:19:36Z",
-  "verifiedAt": "2026-11-28T22:19:36Z",
+  "generatedAt": "2026-11-28T23:05:52Z",
+  "verifiedAt": "2026-11-28T23:05:52Z",
   "records": [
     {
       "id": "real-estate-agent-toolkit",
@@ -598,7 +598,7 @@
       "verifiedSurfaces": [],
       "invocationInstructions": [
         "Packaged as the research-ops plugin, version 0.6.6, in the expert-partners plugin marketplace.",
-        "Contains 11 skills. Each one activates when a request matches its purpose."
+        "Contains 12 skills. Each one activates when a request matches its purpose."
       ],
       "sourceLinks": [],
       "lastVerified": "Not yet verified on any platform. Package version 0.6.6.",
@@ -606,6 +606,7 @@
         "capability-currency",
         "capability-refresh",
         "gpt-cataloger",
+        "icp-research-analyst",
         "research-intake",
         "skill-cataloger",
         "sop-notion-logger",
@@ -622,7 +623,7 @@
         "packageVersion": "0.6.6",
         "marketplace": "expert-partners",
         "presentedAs": "plugin",
-        "skillCount": "11"
+        "skillCount": "12"
       },
       "keywords": [
         "analyst",
@@ -5295,6 +5296,57 @@
       "useCases": [
         "Use when the agent says hooks for..., give me 30 hooks, I want to film about [topic] but it's boring, or asks for opening lines for a video."
       ],
+      "askExamples": [],
+      "example": false
+    },
+    {
+      "id": "icp-research-analyst",
+      "humanName": "ICP Research Analyst",
+      "kind": "skill",
+      "summary": "Voice of customer research that fills the brand's ICP file.",
+      "status": "Unknown",
+      "maintainer": "Allison Gaddy",
+      "collectionIds": [],
+      "categories": [
+        "The hands"
+      ],
+      "portable": "unknown",
+      "verifiedSurfaces": [],
+      "invocationInstructions": [
+        "Packaged in the Research Ops plugin, version 0.6.6.",
+        "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
+      ],
+      "sourceLinks": [],
+      "lastVerified": "Not yet verified on any platform. Canonical lifecycle: live.",
+      "containsSkillIds": [],
+      "relatedIds": [
+        "research-ops-plugin"
+      ],
+      "accessNote": "Where this is available has not been verified yet.",
+      "technicalDetail": {
+        "canonicalSource": "expert-partners-skills/plugins/research-ops/skills/icp-research-analyst/SKILL.md",
+        "lifecycle": "live",
+        "tier": "plugin",
+        "zone": "hands",
+        "packaging": "research-ops plugin v0.6.6 (expert-partners marketplace)",
+        "inherits": "operating-doctrine"
+      },
+      "keywords": [
+        "analyst",
+        "brand",
+        "customer",
+        "file",
+        "fills",
+        "hands",
+        "icp",
+        "ops",
+        "research",
+        "voice"
+      ],
+      "bestFor": [
+        "customer research that fills the ICP file"
+      ],
+      "useCases": [],
       "askExamples": [],
       "example": false
     },
