@@ -43,6 +43,7 @@ const wholeBrain = (prefix: "hq-" | "ep-" | "ag-"): BrainScope[] =>
  * approved cross-department sources only and stays empty until a decision names the source.
  */
 export const DEPARTMENTS: Record<string, { label: string; scopes: BrainScope[]; exceptions: BrainScope[]; fileExceptions?: string[] }> = {
+	"ep-epic": { label: "EP EPIC and eXp Model workspace", scopes: ["ep-epic", ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-ceo": { label: "EP Chief Executive Officer", scopes: [...wholeBrain("ep-"), ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cgo": { label: "EP Chief Growth Officer", scopes: ["ep-marketing", "ep-events", "hq-library", "hq-library-marketing", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cro": { label: "EP Chief Revenue Officer", scopes: ["ep-sales", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
