@@ -1,3 +1,6 @@
+## 3.17.10 - 2026-11-28
+
+Run the browser cleanup pre-tool hook for Codex tool calls so browser job creation receives the owning session ID before the job starts.
 ## 3.17.9 - 2026-11-28
 
 Wait for a delayed extension target after a payment redirect without replaying the action, and clarify exact-handle allocation recovery and sequential payment checks.
