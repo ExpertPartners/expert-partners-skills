@@ -677,12 +677,45 @@ def window_tabs(config, window_id):
     tabs = observed.get("tabs")
     if not isinstance(tabs, list):
         raise RuntimeError("window_census_unavailable")
-    return [t for t in tabs if t.get("windowId") == window_id]
+    return tabs if window_id is None else [t for t in tabs if t.get("windowId") == window_id]
 
 
-def window_hold(config, metadata, hosts):
+CENSUS_BACKOFF_SECONDS = 600
+
+
+def census_tabs(config, cache):
+    """One temporary-connector census per sweep, shared by every job it judges.
+
+    The census lists every tab in Chrome, so judging N jobs needs one connector
+    window, not N. A failed census blocks further attempts for ten minutes, so a
+    broken connector cannot open a new window every minute.
+    """
+    if "tabs" in cache:
+        return cache["tabs"]
+    if "error" in cache:
+        raise cache["error"]
+    marker = Path(config["state_dir"]).expanduser() / "census-backoff.json"
+    try:
+        if json.loads(marker.read_text()).get("until", 0) > time.time():
+            cache["error"] = RuntimeError("window_census_backoff")
+            raise cache["error"]
+    except (OSError, ValueError):
+        pass
+    try:
+        cache["tabs"] = window_tabs(config, None)
+    except Exception as error:
+        cache["error"] = error
+        atomic_json(marker, {"until": time.time() + CENSUS_BACKOFF_SECONDS})
+        raise
+    return cache["tabs"]
+
+
+def window_hold(config, metadata, hosts, cache=None):
     """Reason to keep the saved window open, or None when the census shows only this job."""
-    for tab in window_tabs(config, metadata["windowId"]):
+    tabs = census_tabs(config, {} if cache is None else cache)
+    for tab in tabs:
+        if tab.get("windowId") != metadata["windowId"]:
+            continue
         host = urllib.parse.urlparse(tab.get("url") or "").hostname or ""
         if any(host == name or host.endswith("." + name) for name in hosts):
             return "protected_signed_in_session"
@@ -730,6 +763,7 @@ def sweep_unowned(config):
     report = []
     ended = {}
     held_sessions = set()
+    census = {}
 
     def hold(reason, job, session=None, window=None):
         report.append(
@@ -800,7 +834,7 @@ def sweep_unowned(config):
         holds = []
         for job_id, metadata in jobs:
             try:
-                reason = window_hold(config, metadata, hosts)
+                reason = window_hold(config, metadata, hosts, census)
             except Exception:
                 reason = "window_census_unavailable"
             if reason:
