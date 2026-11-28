@@ -1,7 +1,7 @@
 {
   "schema": "skill-map/v1",
   "generatedFrom": {
-    "eps": "313dee2c114c7fbf260541952da9f6e715496885"
+    "eps": "db3ff8eba0786928b0b40bcd59c7152e24732440"
   },
   "zones": [
     "surfaces",
@@ -57,7 +57,7 @@
       "renderNote": null,
       "layout": {
         "x": 1817,
-        "y": 2657.4,
+        "y": 3133.2,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -85,7 +85,7 @@
       "renderNote": null,
       "layout": {
         "x": 1802,
-        "y": 4896.4,
+        "y": 5010.2,
         "width": 236,
         "height": 63,
         "rectHeight": 48,
@@ -247,7 +247,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5362.4,
+        "y": 5476.2,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -365,7 +365,7 @@
       "renderNote": null,
       "layout": {
         "x": 1783,
-        "y": 5160.4,
+        "y": 5274.2,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -568,7 +568,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 2872.2,
+        "y": 2542.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -596,7 +596,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 3987.4,
+        "y": 4115.2,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -624,7 +624,7 @@
       "renderNote": null,
       "layout": {
         "x": 1773.5,
-        "y": 5449.4,
+        "y": 5563.2,
         "width": 237,
         "height": 77,
         "rectHeight": 62,
@@ -650,7 +650,7 @@
       "renderNote": null,
       "layout": {
         "x": 1817,
-        "y": 2946.4,
+        "y": 3321.2,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -678,7 +678,7 @@
       "renderNote": null,
       "layout": {
         "x": 1811,
-        "y": 4694.4,
+        "y": 4808.2,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -762,7 +762,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 3712.4,
+        "y": 3046.2,
         "width": 212,
         "height": 63,
         "rectHeight": 48,
@@ -789,7 +789,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 4795.4,
+        "y": 4909.2,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -817,7 +817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 4391.4,
+        "y": 4505.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -947,7 +947,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5651.4,
+        "y": 5765.2,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -1001,7 +1001,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5940.4,
+        "y": 6054.2,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -1190,7 +1190,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 4593.4,
+        "y": 4707.2,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1499,7 +1499,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 5550.4,
+        "y": 5664.2,
         "width": 244,
         "height": 77,
         "rectHeight": 62,
@@ -1586,7 +1586,7 @@
       "renderNote": null,
       "layout": {
         "x": 1779.5,
-        "y": 3409.4,
+        "y": 3798.2,
         "width": 281,
         "height": 91,
         "rectHeight": 76,
@@ -1644,7 +1644,7 @@
       "renderNote": null,
       "layout": {
         "x": 1858,
-        "y": 3886.4,
+        "y": 2656.2,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1672,7 +1672,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 2771.2,
+        "y": 2643.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -1702,7 +1702,7 @@
       "renderNote": null,
       "layout": {
         "x": 1870,
-        "y": 2758.4,
+        "y": 2555.2,
         "width": 200,
         "height": 77,
         "rectHeight": 62,
@@ -1728,7 +1728,7 @@
       "renderNote": null,
       "layout": {
         "x": 1801.5,
-        "y": 3322.4,
+        "y": 3711.2,
         "width": 237,
         "height": 63,
         "rectHeight": 48,
@@ -1787,7 +1787,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 4492.4,
+        "y": 4606.2,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -1817,7 +1817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1846,
-        "y": 4492.4,
+        "y": 4606.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -1845,7 +1845,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805.5,
-        "y": 3134.4,
+        "y": 3523.2,
         "width": 229,
         "height": 77,
         "rectHeight": 62,
@@ -1871,7 +1871,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 2859.4,
+        "y": 3234.2,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -2040,6 +2040,34 @@
         "annotationHeight": 15,
         "subtitleLines": [
           "30 scroll-stopping hooks"
+        ]
+      }
+    },
+    {
+      "id": "icp-research-analyst",
+      "source": "eps:plugins/research-ops/skills/icp-research-analyst/SKILL.md",
+      "repo": "eps",
+      "tier": "plugin",
+      "zone": "hands",
+      "status": "live",
+      "inherits": [
+        "operating-doctrine"
+      ],
+      "calls": [],
+      "defersTo": [],
+      "brandScope": [],
+      "subtitle": "customer research that fills the ICP file",
+      "renderNote": null,
+      "layout": {
+        "x": 1802,
+        "y": 3422.2,
+        "width": 236,
+        "height": 77,
+        "rectHeight": 62,
+        "annotationHeight": 15,
+        "subtitleLines": [
+          "customer research that fills the",
+          "ICP file"
         ]
       }
     },
@@ -2487,7 +2515,7 @@
       "renderNote": null,
       "layout": {
         "x": 1789,
-        "y": 5752.4,
+        "y": 5866.2,
         "width": 206,
         "height": 63,
         "rectHeight": 48,
@@ -2623,7 +2651,7 @@
       "renderNote": null,
       "layout": {
         "x": 1809,
-        "y": 3047.4,
+        "y": 3624.2,
         "width": 222,
         "height": 63,
         "rectHeight": 48,
@@ -2681,7 +2709,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5059.4,
+        "y": 5173.2,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -2763,7 +2791,7 @@
       "renderNote": null,
       "layout": {
         "x": 1794,
-        "y": 3235.4,
+        "y": 3913.2,
         "width": 252,
         "height": 63,
         "rectHeight": 48,
@@ -2841,7 +2869,7 @@
       "renderNote": null,
       "layout": {
         "x": 1794,
-        "y": 3524.4,
+        "y": 4404.2,
         "width": 252,
         "height": 77,
         "rectHeight": 62,
@@ -2892,7 +2920,7 @@
       "renderNote": "single faint anchor, inheritance edges collapsed",
       "layout": {
         "x": 1798,
-        "y": 5261.4,
+        "y": 5375.2,
         "width": 188,
         "height": 77,
         "rectHeight": 62,
@@ -3244,7 +3272,7 @@
       "renderNote": null,
       "layout": {
         "x": 1774,
-        "y": 5839.4,
+        "y": 5953.2,
         "width": 236,
         "height": 77,
         "rectHeight": 62,
@@ -3272,7 +3300,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 4088.4,
+        "y": 4216.2,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -3529,7 +3557,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 4276.4,
+        "y": 2931.2,
         "width": 224,
         "height": 91,
         "rectHeight": 76,
@@ -3674,7 +3702,7 @@
       "renderNote": null,
       "layout": {
         "x": 1852,
-        "y": 2542.4,
+        "y": 4000.2,
         "width": 218,
         "height": 91,
         "rectHeight": 76,
@@ -3846,7 +3874,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 3625.4,
+        "y": 4317.2,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3873,7 +3901,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 4189.4,
+        "y": 2844.2,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3900,7 +3928,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 3799.4,
+        "y": 2757.2,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3927,7 +3955,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 2542.4,
+        "y": 4000.2,
         "width": 218,
         "height": 91,
         "rectHeight": 76,
@@ -4291,11 +4319,11 @@
         },
         {
           "x": 1723,
-          "y": 4025.9
+          "y": 4153.7
         },
         {
           "x": 1770,
-          "y": 4025.9
+          "y": 4153.7
         }
       ]
     },
@@ -4360,11 +4388,11 @@
         },
         {
           "x": 1703,
-          "y": 5588.9
+          "y": 5702.7
         },
         {
           "x": 1770,
-          "y": 5588.9
+          "y": 5702.7
         }
       ]
     },
@@ -4383,11 +4411,11 @@
         },
         {
           "x": 1713,
-          "y": 4139.7
+          "y": 4267.5
         },
         {
           "x": 1770,
-          "y": 4139.7
+          "y": 4267.5
         }
       ]
     },
@@ -4620,11 +4648,11 @@
       "points": [
         {
           "x": 2314,
-          "y": 2897.9
+          "y": 2568
         },
         {
           "x": 2351,
-          "y": 2897.9
+          "y": 2568
         },
         {
           "x": 2351,
@@ -4651,19 +4679,19 @@
       "points": [
         {
           "x": 2314,
-          "y": 2923.5
+          "y": 2593.7
         },
         {
           "x": 2351,
-          "y": 2923.5
+          "y": 2593.7
         },
         {
           "x": 2351,
-          "y": 6035.4
+          "y": 6149.2
         },
         {
           "x": 790,
-          "y": 6035.4
+          "y": 6149.2
         },
         {
           "x": 790,
@@ -4886,19 +4914,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 3924.9
-        },
-        {
-          "x": 2080,
-          "y": 3924.9
-        },
-        {
-          "x": 2080,
-          "y": 2822.5
+          "y": 2694.7
         },
         {
           "x": 2090,
-          "y": 2822.5
+          "y": 2694.7
         }
       ]
     },
@@ -4921,11 +4941,19 @@
       "points": [
         {
           "x": 2070,
-          "y": 2796.9
+          "y": 2593.7
+        },
+        {
+          "x": 2080,
+          "y": 2593.7
+        },
+        {
+          "x": 2080,
+          "y": 2669
         },
         {
           "x": 2090,
-          "y": 2796.9
+          "y": 2669
         }
       ]
     },
@@ -5039,11 +5067,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 4530.9
+          "y": 4644.7
         },
         {
           "x": 2090,
-          "y": 4530.9
+          "y": 4644.7
         }
       ]
     },
@@ -5079,6 +5107,12 @@
     },
     {
       "from": "hook-engine",
+      "to": "operating-doctrine",
+      "type": "inherits",
+      "points": null
+    },
+    {
+      "from": "icp-research-analyst",
       "to": "operating-doctrine",
       "type": "inherits",
       "points": null
@@ -5306,11 +5340,11 @@
         },
         {
           "x": 1733,
-          "y": 4114
+          "y": 4241.9
         },
         {
           "x": 1770,
-          "y": 4114
+          "y": 4241.9
         }
       ]
     },
@@ -5611,11 +5645,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 2587.9
+          "y": 4045.7
         },
         {
           "x": 2090,
-          "y": 2587.9
+          "y": 4045.7
         }
       ]
     },
@@ -5893,7 +5927,7 @@
         "label": "The brain",
         "caption": "the law and the map of the house",
         "x": 1748,
-        "y": 5011.4,
+        "y": 5125.2,
         "width": 288,
         "height": 1014,
         "rooms": []
@@ -5999,7 +6033,7 @@
         "x": 1748,
         "y": 2494.4,
         "width": 588,
-        "height": 2487,
+        "height": 2600.8,
         "rooms": []
       },
       {
