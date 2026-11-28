@@ -13,7 +13,7 @@
         ]
       },
       {
-        "matcher": "browser_",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
