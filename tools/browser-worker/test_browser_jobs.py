@@ -1931,6 +1931,60 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
         base = route.metadata(None)
         route.metadata = lambda _, strict=True: {**base, "workingPage": state}
 
+    def test_prime_recovers_a_target_lost_between_calls_before_forwarding(self):
+        for selection_race in (False, True):
+            with self.subTest(selection_race=selection_race), tempfile.TemporaryDirectory() as root:
+                route = self.route(root)
+                route.inventory.append(
+                    {"name": "browser_run_code_unsafe", "inputSchema": {"type": "object"}}
+                )
+                job = self.ready_job(route, b.result({"action": "once"}))
+                route.prime = b.Route.prime.__get__(route)
+                job["chooser_connector_index"] = 0
+                routed = []
+                job["client"].call = lambda _, req: routed.append(req["name"]) or b.result(
+                    {"action": "once"}
+                )
+                states = iter(["live" if selection_race else "closed", "live", "live"])
+                base = route.metadata(None)
+                route.metadata = lambda _, strict=True: {**base, "workingPage": next(states)}
+                with (
+                    patch.object(route, "recover_navigation_page", return_value=True) as recover,
+                    patch.object(
+                        route,
+                        "select_private_tab",
+                        side_effect=[Refusal("owned_page_selection_failed"), None]
+                        if selection_race
+                        else [None],
+                    ) as select,
+                    patch.object(b, "code", return_value={"index": 1, "connectorIndex": 0}),
+                ):
+                    reply = route.call(
+                        "browser_run_code_unsafe",
+                        {"job_id": job["job_id"], "code": "async(page)=>({readOnly:true})"},
+                    )
+                self.assertFalse(reply.get("isError"))
+                self.assertEqual(routed, ["browser_run_code_unsafe"])
+                recover.assert_called_once_with(job)
+                self.assertEqual(select.call_count, 2 if selection_race else 1)
+                self.assertEqual(job["status"], "ready")
+
+    def test_prime_refuses_a_lost_target_without_forwarding(self):
+        with tempfile.TemporaryDirectory() as root:
+            route = self.route(root)
+            job = self.ready_job(route, b.result({}))
+            route.prime = b.Route.prime.__get__(route)
+            job["chooser_connector_index"] = 0
+            self.working_page_after(route, "closed")
+            routed = []
+            job["client"].call = lambda _, req: routed.append(req["name"]) or b.result({})
+            with patch.object(route, "recover_navigation_page", return_value=False):
+                reply = route.call(
+                    "browser_navigate", {"job_id": job["job_id"], "url": "https://example.com/"}
+                )
+            self.assertEqual(decode(reply)["status"], "failed")
+            self.assertEqual(routed, [])
+
     def test_vendor_error_that_loses_the_working_page_fails_the_job(self):
         # Job cd3aebeb: the Instagram navigate returned a vendor TargetClosedError
         # while the connector, window, group and tab IDs all survived.
