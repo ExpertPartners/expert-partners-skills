@@ -136,12 +136,15 @@ def handle(payload, dispatch):
         )
     if event == "PreToolUse" and name.endswith("browser_job_start"):
         marker.touch(mode=0o600)
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "updatedInput": {**args, "owner_session_id": session_id},
-            }
+        rewrite = {
+            "hookEventName": "PreToolUse",
+            "updatedInput": {**args, "owner_session_id": session_id},
         }
+        # Codex supplies both unprefixed plugin variables and requires an allow
+        # decision alongside the input rewrite.
+        if os.environ.get("PLUGIN_ROOT") and os.environ.get("PLUGIN_DATA"):
+            rewrite["permissionDecision"] = "allow"
+        return {"hookSpecificOutput": rewrite}
     if event in ("PreToolUse", "PostToolUse") and "browser_" in name:
         ids = set(job_ids(args))
         if event == "PostToolUse" and name.endswith("browser_job_start"):

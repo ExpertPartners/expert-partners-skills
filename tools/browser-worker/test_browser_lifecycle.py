@@ -108,6 +108,26 @@ class LifecycleTests(unittest.TestCase):
         )
         self.assertEqual(calls, [])
 
+    def test_codex_owner_rewrite_includes_allow_decision(self):
+        with patch.dict(os.environ, {"PLUGIN_ROOT": "/plugin", "PLUGIN_DATA": "/plugin-data"}):
+            output = hook.handle(
+                {
+                    "session_id": "native-session",
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "mcp__playwright__browser_job_start",
+                    "tool_input": {"name": "fixture"},
+                },
+                self.fail,
+            )
+        self.assertEqual(
+            output["hookSpecificOutput"],
+            {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "updatedInput": {"name": "fixture", "owner_session_id": "native-session"},
+            },
+        )
+
     def test_hook_binds_start_response_and_existing_job(self):
         calls = []
         payload = {

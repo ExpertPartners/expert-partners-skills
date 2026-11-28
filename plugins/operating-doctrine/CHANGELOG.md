@@ -1,3 +1,12 @@
+## 3.17.13 - 2026-11-28
+
+Select the proven retained Page in the tool runtime's own tab order after target reannouncement, rather than assuming SDK page order matches tool indices. Apply the same exact identity mapping to public tab selection and file chooser restoration.
+## 3.17.12 - 2026-11-28
+
+Reconcile an exact owned tab that loses its target between calls or during selection before forwarding the next browser operation. Preserve origin checks and refuse an unproven replacement without replaying a business action.
+## 3.17.11 - 2026-11-28
+
+Return the Codex input rewrite decision with the session owner so browser job creation receives the owner at dispatch.
 ## 3.17.10 - 2026-11-28
 
 Run the browser cleanup pre-tool hook for Codex tool calls so browser job creation receives the owning session ID before the job starts.
