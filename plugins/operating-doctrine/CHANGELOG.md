@@ -1,3 +1,8 @@
+## 3.18.0 - 2026-11-28
+
+Track AI-owned Chrome tabs independently of registered browser jobs, across existing profiles. A background observer follows real opener relationships into popups and moved windows, while native hooks close owned tabs on completion or failure and preserve human tabs, active peer work and saved profile state. Gate unowned browser launches, recover Chrome on demand through Keychain readiness, and support a temporary full-restart maintenance reservation.
+
+Retire idle browser job facades that still run a superseded runtime. A running facade keeps the code it loaded, so after an upgrade it kept allocating browser jobs without the newer restart reservation and connector handoff guards. The one-minute sweep now retires only facades on a runtime the entry scripts no longer launch whose jobs have been idle for two hours, and does nothing when the current runtime cannot be proven.
 ## 3.17.16 - 2026-11-28
 
 Wait for the documented protocol-v2 blank handoff of a fresh private connection before adopting its connector. A delayed extension handoff no longer races the following identity probe. Multiple pages and unrelated destinations remain refused, with no business action replay.
