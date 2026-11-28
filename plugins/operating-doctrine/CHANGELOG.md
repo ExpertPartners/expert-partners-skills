@@ -1,3 +1,6 @@
+## 3.18.2 - 2026-11-28
+
+Keep the destination announcement as save evidence when a cloud host records a loaded skill as a user text block. The save guard no longer treats that injected skill text as a new user request, so an announcement made before the skills load still counts at the document write. A real new user request still starts a fresh turn.
 ## 3.18.1 - 2026-11-28
 
 Retire idle stale-runtime browser facades for every route named by the entry scripts (Ember, Allison and Don), each judged against its own route's job receipts instead of only the sweep's route.
