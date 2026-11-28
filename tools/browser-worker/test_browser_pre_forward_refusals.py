@@ -82,5 +82,56 @@ class PreForwardRefusals(unittest.TestCase):
         self.assert_refusal(reply, "headless_policy_failed")
 
 
+class BootstrapWait(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.route = fixtures.JobTests().route(temporary.name)
+        self.route.config = {"bootstrap_lock": temporary.name + "/bootstrap.lock"}
+
+    def bootstrap(self):
+        return fixtures.b.Route.bootstrap(self.route)
+
+    def test_default_wait_covers_a_burst_of_starts(self):
+        self.assertGreaterEqual(fixtures.b.BOOTSTRAP_WAIT_SECONDS, 180)
+
+    def test_second_start_waits_for_the_lock_then_proceeds(self):
+        entered = []
+
+        def holder():
+            with self.bootstrap():
+                entered.append("held")
+                threading.Event().wait(0.4)
+
+        thread = threading.Thread(target=holder)
+        thread.start()
+        while not entered:
+            threading.Event().wait(0.01)
+        self.route.config["bootstrap_wait_seconds"] = 5
+        with self.bootstrap():
+            entered.append("second")
+        thread.join()
+        self.assertEqual(entered, ["held", "second"])
+
+    def test_wait_ends_with_the_retry_refusal(self):
+        entered = []
+
+        def holder():
+            with self.bootstrap():
+                entered.append("held")
+                threading.Event().wait(0.6)
+
+        thread = threading.Thread(target=holder)
+        thread.start()
+        while not entered:
+            threading.Event().wait(0.01)
+        self.route.config["bootstrap_wait_seconds"] = 0.1
+        with self.assertRaises(fixtures.b.Refusal) as caught:
+            with self.bootstrap():
+                pass
+        thread.join()
+        self.assertEqual(str(caught.exception), "bootstrap_busy_retry_not_replay")
+
+
 if __name__ == "__main__":
     unittest.main(defaultTest=PreForwardRefusals.__name__)
