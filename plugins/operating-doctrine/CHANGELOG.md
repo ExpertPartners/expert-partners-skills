@@ -1,3 +1,6 @@
+## 3.17.12 - 2026-11-28
+
+Reconcile an exact owned tab that loses its target between calls or during selection before forwarding the next browser operation. Preserve origin checks and refuse an unproven replacement without replaying a business action.
 ## 3.17.11 - 2026-11-28
 
 Return the Codex input rewrite decision with the session owner so browser job creation receives the owner at dispatch.
