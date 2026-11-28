@@ -1,3 +1,6 @@
+## 3.18.4 - 2026-11-28
+
+Close blank pages left in a failed maintenance connector's own journaled window, which survive after the isolation marker is navigated away.
 ## 3.18.3 - 2026-11-28
 
 Close AI-created cleanup tabs that a failed or finished maintenance connector left behind. The sweep matches only tabs proven by the allocation birth journal (the journaled seed tab or isolation marker in the journaled window), after a five minute grace period and once the owning job is no longer starting or ready. Human tabs never match.
