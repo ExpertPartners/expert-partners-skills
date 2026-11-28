@@ -3,6 +3,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import shlex
 import tempfile
 import unittest
 
@@ -215,6 +216,74 @@ class CodexTranscriptTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             self.read([META, call, call])
+
+    def test_replayed_formatter_output_cannot_verify_a_later_write(self):
+        name = "[HQ-Operations][V1.0] Synthetic Save"
+        command = shlex.join(
+            [
+                "python3",
+                hook.FORMATTER,
+                "--adapter",
+                "/synthetic/adapter.py",
+                "--subject",
+                "synthetic@example.test",
+                "--document-id",
+                "synthetic",
+                "--rulebook-id",
+                "synthetic-rulebook",
+                "--name",
+                name,
+                "--parent-id",
+                "synthetic-home",
+            ]
+        )
+        receipt = {
+            "verified": True,
+            "document_id": "synthetic",
+            "name": name,
+            "url": "https://docs.google.com/document/d/synthetic/edit",
+            "parents": ["synthetic-home"],
+            "revision": "before-write",
+            "native_sha256": "old-native",
+            "content_sha256": "old-content",
+        }
+        formatter_output = response(
+            "function_call_output",
+            call_id="format",
+            output=hook.MARKER + json.dumps(receipt) + "\n",
+        )
+        messages = self.read(
+            [
+                META,
+                prose("user", "Synthetic output-replay fixture."),
+                response(
+                    "function_call",
+                    call_id="format",
+                    name="exec_command",
+                    arguments=json.dumps({"cmd": command}),
+                ),
+                formatter_output,
+                response(
+                    "function_call",
+                    call_id="write",
+                    name="mcp__google_ember__google_api",
+                    arguments=json.dumps(WRITE),
+                ),
+                response(
+                    "function_call_output",
+                    call_id="write",
+                    output=json.dumps({"documentId": "synthetic"}),
+                ),
+                formatter_output,
+                prose("assistant", f"[{name}]({receipt['url']})"),
+            ]
+        )
+        _, writes, receipts, _ = hook.evidence(messages)
+        self.assertEqual(1, len(receipts))
+        self.assertLess(receipts[0][0], writes[-1][0])
+        result = hook.check({"hook_event_name": "Stop", "transcript_path": str(self.path)})
+        self.assertEqual("block", result["decision"])
+        self.assertIn("no successful formatting/readback", result["reason"])
 
     def test_original_factory_message_records_still_parse_without_codex_metadata(self):
         messages = self.read(

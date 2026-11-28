@@ -121,6 +121,7 @@ def records(path):
     result = []
     codex = False
     codex_calls = set()
+    codex_completed = set()
     with Path(path).open() as source:
         for line in source:
             row = json.loads(line)
@@ -150,8 +151,11 @@ def records(path):
                     if block["id"] in codex_calls:
                         raise ValueError("Duplicate Codex tool call")
                     codex_calls.add(block["id"])
-                elif block["type"] == "tool_result" and block["tool_use_id"] not in codex_calls:
-                    continue
+                elif block["type"] == "tool_result":
+                    call_id = block["tool_use_id"]
+                    if call_id not in codex_calls or call_id in codex_completed:
+                        continue
+                    codex_completed.add(call_id)
             elif "message" in row:
                 message = row["message"]
             else:
