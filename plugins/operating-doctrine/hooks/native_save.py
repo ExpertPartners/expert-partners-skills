@@ -520,6 +520,21 @@ def cloud_check(event):
     return {"continue": False} if kind == "Stop" else {}
 
 
+def pending_mac_transcript(event, transcript):
+    """A new Mac session advertises its real journal before the first disk flush."""
+    if sys.platform != "darwin" or not isinstance(transcript, str):
+        return False
+    path = Path(transcript)
+    if not event.get("session_id") or path.name != f"{event['session_id']}.jsonl":
+        return False
+    home = Path.home()
+    roots = (
+        Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects",
+        home / ".factory/sessions",
+    )
+    return path.parent.parent in roots
+
+
 def check(event, recheck=None):
     kind = event["hook_event_name"]
     transcript = event.get("transcript_path")
@@ -560,6 +575,14 @@ def check(event, recheck=None):
     if kind == "PreToolUse" and not is_write(event["tool_name"], event["tool_input"]):
         return {}
     if not has_transcript:
+        if kind == "PreToolUse" and pending_mac_transcript(event, transcript):
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": kind,
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": "The local Mac transcript is not readable yet. Run the existing save procedures before the native document write.",
+                }
+            }
         return cloud_check(event)
     if kind == "PostToolUse":
         return {}
