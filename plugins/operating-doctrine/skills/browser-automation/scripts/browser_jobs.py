@@ -1501,6 +1501,13 @@ class Route:
         self.mark(job, "prime_preflight")
         self.verify_connection(job)
         self.mark(job, "prime_verify")
+        # Chrome may replace the target between calls, after the previous
+        # post-call check. Reconcile that exact owned tab before selecting it;
+        # no business operation has been forwarded at this point.
+        if job.get("working_page") == "closed":
+            if not self.recover_navigation_page(job):
+                raise Refusal("owned_page_closed")
+            self.verify_connection(job)
         own = code(
             job["client"],
             STATE_JS + "if(!s.task||s.task.isClosed())throw Error('owned_page_closed');"
@@ -1509,7 +1516,18 @@ class Route:
         )
         self.mark(job, "prime_own_index")
         job["chooser_connector_index"] = own.get("connectorIndex")
-        self.select_private_tab(job, own["index"])
+        try:
+            self.select_private_tab(job, own["index"])
+        except Refusal as error:
+            if str(error) != "owned_page_selection_failed" or not self.recover_navigation_page(job):
+                raise
+            self.verify_connection(job)
+            own = code(
+                job["client"],
+                STATE_JS + "if(!s.task||s.task.isClosed())throw Error('owned_page_closed');"
+                "return {index:s.connector.context().pages().indexOf(s.task)};",
+            )
+            self.select_private_tab(job, own["index"])
         self.mark(job, "prime_select")
 
     @staticmethod
