@@ -1,3 +1,6 @@
+## 3.17.4 - 2026-11-28
+
+Keep the original Mac prewrite guard active on the first tool call, before Claude Code or Factory flushes its local session transcript. Cloud writes continue through the native readback path.
 ## 3.17.3 - 2026-11-28
 
 Allow native Google Docs writes when a cloud session has no readable local transcript. Check file identity, parent and content from native readbacks and issue at most one advisory per session. End repeated Stop calls quietly while retaining Mac save checks.
