@@ -35,6 +35,15 @@ def decode(reply):
 
 
 class JobTests(unittest.TestCase):
+    def test_delayed_owned_redirect_target_and_bounded_timeout(self):
+        checked = subprocess.run(
+            ["node", str(Path(__file__).with_name("owned_redirect_wait.test.cjs"))],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def route(self, root):
         route = b.Route.__new__(b.Route)
         route.root = Path(root)

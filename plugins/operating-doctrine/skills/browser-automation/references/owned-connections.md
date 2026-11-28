@@ -20,6 +20,18 @@ Reconcile an uncertain result with the original invoice or order before another
 payment action. Close the popup and the entire owned job window when the step is
 done, preserving the existing profile and every peer window.
 
+The route waits up to ten seconds for the extension to reannounce the same
+proven tab after a redirect. It does not repeat the click or attach a debugger.
+If no exact replacement appears, stop actions in that job. Inspect the native
+agreement's payment state before any further payment attempt.
+
+For a failed connector allocation, retain the failed job handle and use
+browser_job_recover. It first proves the original allocation's disposition and
+only then creates a replacement connection. A closed source window is not proof
+of cleanup: use the allocation birth journal's actual created window. Never
+close a shared source window. Run consecutive stages of one payment check in
+sequence, finishing the previous stage's job before allocating the next.
+
 The packaged `scripts/chrome_job_window.py` is a narrow executable-path adapter for Playwright MCP
 extension mode on the browser host. It forwards the existing profile and connector
 URL to the existing Chrome executable with `--new-window`. Chrome creates the window

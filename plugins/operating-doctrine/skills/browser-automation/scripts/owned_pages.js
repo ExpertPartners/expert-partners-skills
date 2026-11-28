@@ -198,7 +198,11 @@ async function newOwnedState(connector, birth = null) {
     if (!s.created.has(old) || !s.tabIds.has(id) || s.closedIds.has(id) ||
         id === initial.connectorId || s.pendingIds.size) throw Error('owned_replacement_unproven');
     const knownIds = [...s.tabIds].filter(tabId => !s.closedIds.has(tabId));
-    for (let attempt = 0; attempt < (expected ? 1 : 10); attempt++) {
+    // Wallet redirects can leave the native tab loading while the extension
+    // reannounces its target. The old one-second probe expired before that
+    // happened. Poll the same proven tab for at most ten seconds; never replay
+    // the triggering action or attach a debugger ourselves.
+    for (let attempt = 0; attempt < (expected ? 1 : 50); attempt++) {
       const observed = await connector.evaluate(async ({initial, knownIds, id}) => {
         const self = await chrome.tabs.getCurrent();
         const group = await chrome.tabGroups.get(self.groupId);
@@ -237,7 +241,7 @@ async function newOwnedState(connector, birth = null) {
         }
         return observed;
       }
-      if (!expected) await new Promise(resolve => setTimeout(resolve, 100));
+      if (!expected) await new Promise(resolve => setTimeout(resolve, 200));
     }
     return null;
   };
