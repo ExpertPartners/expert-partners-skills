@@ -547,7 +547,9 @@ _TAB_LISTING = (
 
 
 def chrome_tab_census(runner=subprocess.run):
-    result = runner(["/usr/bin/osascript", "-e", _TAB_LISTING], capture_output=True, text=True, timeout=30)
+    result = runner(
+        ["/usr/bin/osascript", "-e", _TAB_LISTING], capture_output=True, text=True, timeout=30
+    )
     tabs = []
     for line in result.stdout.splitlines():
         window, _, rest = line.partition("|")
@@ -558,8 +560,9 @@ def chrome_tab_census(runner=subprocess.run):
 
 
 def close_chrome_tab(window_id, tab_id, runner=subprocess.run):
-    script = (
-        'tell application "Google Chrome" to close (tab id %d of window id %d)' % (tab_id, window_id)
+    script = 'tell application "Google Chrome" to close (tab id %d of window id %d)' % (
+        tab_id,
+        window_id,
     )
     runner(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=30)
 
@@ -864,7 +867,9 @@ def main():
             args.reference,
         )
     elif args.sweep_unowned:
-        report = sweep_unowned(config) + reap_stale_facades(config) + reap_orphan_isolation_tabs(config)
+        report = (
+            sweep_unowned(config) + reap_stale_facades(config) + reap_orphan_isolation_tabs(config)
+        )
     elif args.sweep:
         report = sweep(config, args.session)
     else:

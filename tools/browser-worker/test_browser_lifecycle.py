@@ -896,7 +896,9 @@ class OrphanIsolationTabTests(unittest.TestCase):
             def run(arguments, **kwargs):
                 raise AssertionError("no census when nothing is eligible")
 
-            self.assertEqual(lifecycle.reap_orphan_isolation_tabs({"state_dir": directory}, run, now), [])
+            self.assertEqual(
+                lifecycle.reap_orphan_isolation_tabs({"state_dir": directory}, run, now), []
+            )
 
 
 if __name__ == "__main__":
