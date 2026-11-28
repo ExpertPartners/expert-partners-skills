@@ -246,10 +246,26 @@ def adopt_connector_js(client_name):
     """
     url = EXTENSION + "?client=" + quote(json.dumps({"name": client_name}), safe="")
     return (
-        "const pages=page.context().pages();"
-        "if(pages.length!==1||page.url()!=='about:blank')return {adopted:false};"
-        "await page.goto(" + json.dumps(url) + ");"
-        "try{await page.evaluate((name)=>{document.title='AI browser job connection';"
+        "const context=page.context();const pages=context.pages();"
+        "if(pages.length!==1)return {adopted:false};"
+        "let candidate=page;const initial=page.url();let pending=false;"
+        "try{pending=initial.startsWith("
+        + json.dumps(EXTENSION + "?")
+        + ")&&new URL(initial).searchParams.get('protocolVersion')==='2';}catch{}"
+        # Token-authenticated 0.6 connections can still show the transient
+        # connect URL when this call starts and become blank before the probe.
+        # Observe only this private connection's sole page; navigate once only
+        # after its documented blank handoff has actually happened.
+        "if(pending)for(let i=0;i<30;i++){const current=context.pages();"
+        "if(current.length!==1)return {adopted:false};candidate=current[0];"
+        "if(candidate.url()==='about:blank')break;"
+        "if(!candidate.url().startsWith("
+        + json.dumps(EXTENSION + "?")
+        + "))return {adopted:false};"
+        "await new Promise(resolve=>setTimeout(resolve,100));}"
+        "if(candidate.url()!=='about:blank')return {adopted:false};"
+        "await candidate.goto(" + json.dumps(url) + ");"
+        "try{await candidate.evaluate((name)=>{document.title='AI browser job connection';"
         "const p=document.createElement('p');"
         "p.style.cssText='font:16px -apple-system,sans-serif;margin:40px;color:#1f2937';"
         "p.textContent='Connected. This tab belongs to the AI browser job '+name+"
