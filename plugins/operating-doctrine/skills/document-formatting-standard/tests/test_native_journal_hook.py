@@ -1,5 +1,6 @@
 """Synthetic hook-boundary checks, not Cloud provider or native-runtime acceptance."""
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -164,6 +165,17 @@ class NativeJournalHookTests(unittest.TestCase):
             "later-write",
         ) + [replay, old.prose(f"[{old.NAME}]({old.URL})")]
         self.save(rows)
+        self.assertEqual("block", self.check()["decision"])
+
+    def test_failed_canonical_call_cannot_be_promoted_by_replayed_success(self):
+        rows = self.rows()
+        replay = copy.deepcopy(rows[-2])
+        rows[-2]["content"][0]["is_error"] = True
+        rows[-2]["content"][0]["content"] = "actual native verification failed"
+        rows += [replay, old.prose(f"[{old.NAME}]({old.URL})")]
+        self.save(rows)
+        _, _, receipts, _ = hook.evidence(hook.records(self.path), str(self.path))
+        self.assertEqual([], receipts)
         self.assertEqual("block", self.check()["decision"])
 
 

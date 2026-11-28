@@ -537,7 +537,7 @@ def evidence(messages, transcript=None):
         for item in content if isinstance(content, list) else []:
             if item.get("type") == "tool_use":
                 calls[item["id"]] = (index, item.get("name", ""), item.get("input", {}))
-            if item.get("type") != "tool_result" or item.get("is_error"):
+            if item.get("type") != "tool_result":
                 continue
             call_id = item.get("tool_use_id")
             call = calls.get(call_id)
@@ -546,6 +546,8 @@ def evidence(messages, transcript=None):
             if call_id in completed:
                 continue
             completed.add(call_id)
+            if item.get("is_error"):
+                continue
             at, name, value = call
             body = text_content(item.get("content"))
             skill = loaded_skill(name, value, body)
