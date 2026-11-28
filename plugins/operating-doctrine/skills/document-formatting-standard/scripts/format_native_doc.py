@@ -552,6 +552,9 @@ def native_events(transcript):
                 failed = bool(block.get("is_error"))
                 blocked = failed and text.startswith("PreToolUse:") and "hook error:" in text
                 definite = hook.definitive_failure(call["name"], text)
+                shell_ok = call["name"] not in ("Bash", "Execute") or hook.shell_success(
+                    call["name"], text
+                )
                 events.append(
                     {
                         **call,
@@ -559,7 +562,7 @@ def native_events(transcript):
                         "text": text,
                         "raw": block.get("content"),
                         "data": hook.tool_payload(block.get("content")),
-                        "success": not failed,
+                        "success": not failed and not definite and shell_ok,
                         "definitive_failure": blocked or definite,
                     }
                 )

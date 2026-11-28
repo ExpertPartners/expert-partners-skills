@@ -202,6 +202,67 @@ class NativeCloudTransportTests(unittest.TestCase):
         orphan["message"]["content"][0]["tool_use_id"] = "never-called"
         self.assertEqual([], self.journal([orphan]))
 
+    def test_nonzero_or_failed_shell_markers_cannot_establish_a_plan_or_cycle(self):
+        candidate = {
+            "verified": True,
+            "transport": "native_journal",
+            "document_id": "synthetic",
+            "name": NAME,
+            "parents": ["home"],
+            "native_transcript": str(self.path.resolve()),
+            "url": "https://docs.google.com/document/d/synthetic/edit",
+            "revision": "revision",
+            "native_sha256": "observed",
+            "content_sha256": "observed",
+            "pdf_sha256": "observed",
+        }
+        for phase in ("plan", "verify"):
+            marker = fmt.PLAN_MARKER if phase == "plan" else fmt.CANDIDATE_MARKER
+            payload = {"stage": "style"} if phase == "plan" else candidate
+            output = marker + json.dumps(payload)
+            for tool, text, failed in (
+                ("Bash", "exit 1\n" + output, False),
+                ("Execute", "exit 1\n" + output, False),
+                ("Execute", output, False),
+                ("Bash", output, True),
+            ):
+                with self.subTest(phase=phase, tool=tool, text=text[:20], failed=failed):
+                    events = self.journal(
+                        pair(tool, {"command": self.command(phase)}, text, "shell", failed)
+                    )
+                    self.assertFalse(events[0]["success"])
+                    self.assertEqual(
+                        [],
+                        fmt.native_plan_records(
+                            events, self.path, "synthetic", "authority", NAME, "home"
+                        ),
+                    )
+                    self.assertEqual(
+                        -1,
+                        fmt.native_completed_cycle(
+                            events, self.path, "synthetic", "authority", NAME, "home"
+                        ),
+                    )
+
+    def test_native_bash_stdout_and_execute_explicit_exit_zero_remain_supported(self):
+        output = fmt.PLAN_MARKER + json.dumps({"stage": "style"})
+        for tool, text in (
+            ("Bash", output),
+            ("Bash", "exit 0\n" + output),
+            ("Execute", "exit 0\n" + output),
+        ):
+            with self.subTest(tool=tool, text=text[:15]):
+                events = self.journal(pair(tool, {"command": self.command("plan")}, text))
+                self.assertTrue(events[0]["success"])
+                self.assertEqual(
+                    1,
+                    len(
+                        fmt.native_plan_records(
+                            events, self.path, "synthetic", "authority", NAME, "home"
+                        )
+                    ),
+                )
+
     def test_forged_caller_snapshot_and_malformed_json_are_not_journals(self):
         with self.assertRaises(ValueError):
             self.journal([document()])
