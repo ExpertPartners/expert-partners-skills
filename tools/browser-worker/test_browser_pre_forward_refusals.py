@@ -51,27 +51,31 @@ class PreForwardRefusals(unittest.TestCase):
         )
         self.route.sealed_call.assert_not_called()
 
-    def test_missing_inventory_records_reason_and_retry_works_after_list(self):
+    def test_missing_inventory_lists_tools_itself_when_possible(self):
         self.route.inventory = None
         policy = Mock(return_value=None)
         self.route.guard.decide = policy
-        reply = self.route.call("browser_run_code_unsafe", self.args)
-        self.assert_refusal(reply, "tool_inventory_required")
-        self.assertIn("call tools/list first", fixtures.decode(reply)["error"])
-        policy.assert_not_called()
-
         vendor = Mock()
         vendor.call.return_value = {
             "tools": [{"name": "browser_run_code_unsafe", "inputSchema": {}}]
         }
         self.route.client = Mock(return_value=vendor)
-        self.route.tools()
-        vendor.call.assert_called_once_with("tools/list")
-        vendor.close.assert_called_once_with()
         reply = self.route.call("browser_run_code_unsafe", self.args)
         self.assertEqual(fixtures.decode(reply), {"sealed": "ok"})
+        vendor.call.assert_called_once_with("tools/list")
+        vendor.close.assert_called_once_with()
         policy.assert_called_once()
         self.route.sealed_call.assert_called_once()
+
+    def test_missing_inventory_records_reason_when_listing_fails(self):
+        self.route.inventory = None
+        policy = Mock(return_value=None)
+        self.route.guard.decide = policy
+        self.route.client = Mock(side_effect=RuntimeError("synthetic-secret"))
+        reply = self.route.call("browser_run_code_unsafe", self.args)
+        self.assert_refusal(reply, "tool_inventory_required")
+        self.assertIn("call tools/list first", fixtures.decode(reply)["error"])
+        policy.assert_not_called()
 
     def test_unknown_name_and_policy_exception_keep_only_static_reason(self):
         reply = self.route.call("synthetic-secret", {"job_id": self.jid})
