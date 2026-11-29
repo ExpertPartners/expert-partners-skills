@@ -1,3 +1,6 @@
+## 0.9.0 - 2026-11-29
+
+Restore Cal's full customer research report in the icp-research-analyst skill. Cal's prompt is now carried as written in a reference file, and the skill delivers his eight section report in chat, with the hidden layer, pay-more signals, ranked unmet needs, opportunity brief, top three moves and go deeper, then fills the ICP template slots from it. The two approved improvements still apply to the ICP file, reading the brain instead of re-asking and writing with exact source and date, with unmeasured items labeled UNKNOWN.
 ## 0.8.0 - 2026-11-29
 
 Restore the GEO and SEO ranking auditor and the competitive intelligence analyst from their original imports, status live, with a short HQ addendum on each that names the gaps found. The original text is unchanged. The customer research prompt stays retired and replaced by the icp-research-analyst skill.
