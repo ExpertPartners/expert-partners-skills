@@ -9,6 +9,7 @@ import hashlib
 from pathlib import Path
 import shutil
 import subprocess
+import urllib.error
 import urllib.request
 
 
@@ -59,8 +60,13 @@ def refresh():
             "User-Agent": "ExpertPartners-Work-Preflight/1.0",
         },
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
-        result = json.load(response)["result"]
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            result = json.load(response)["result"]
+    except urllib.error.HTTPError as error:
+        # Close the error response so a 5xx fails open without a ResourceWarning.
+        error.close()
+        raise
     policy = result["policy"]
     stages = [x["stage"] for x in policy["checks"]]
     if stages != ["company_tool_builder", "skills_marketplace", "gap_build_list"]:
