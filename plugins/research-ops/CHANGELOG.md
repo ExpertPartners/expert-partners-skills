@@ -1,3 +1,6 @@
+## 0.8.0 - 2026-11-29
+
+Restore the GEO and SEO ranking auditor and the competitive intelligence analyst from their original imports, status live, with a short HQ addendum on each that names the gaps found. The original text is unchanged. The customer research prompt stays retired and replaced by the icp-research-analyst skill.
 ## 0.7.1 - 2026-11-28
 
 The icp-research-analyst skill now names the working route for Reddit and YouTube. Firecrawl refuses to scrape Reddit pages directly, so the skill reads Reddit and YouTube comments through the ScrapeCreators capabilities in Firecrawl Alexandria and confirms each quote's exact words in the full retained result before saving it. Found by the independent test run on November 28, 2026.
