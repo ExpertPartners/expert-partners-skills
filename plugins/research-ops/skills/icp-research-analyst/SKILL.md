@@ -33,8 +33,13 @@ Before anything else, read these in full through the brain gateway, following
 nextOffset to the end of every document. If a page is refused as changed during
 the read, discard the pages and restart that document.
 
-1. The live HQ Rulebook and Decision Log in HQ Company Core. The newest
-   applicable Decision Log entry wins.
+1. The live HQ Rulebook and Decision Log in HQ Company Core. Read the complete
+   Decision Log, from offset 0 to nextOffset null, with the same version on every
+   page. Pass the first page's version and content hash with each later page. If
+   a page is refused as changed, discard every page and restart at offset 0. The
+   log's order is mixed, so select the applicable entries by date across the whole
+   log, including the top. Never treat a partial read as complete authority. The
+   newest applicable entry wins.
 2. The owning brand's ICP file and its Mission and Values file. For Expert
    Partners these are "02 ICP, Ready to Fill" and "08 Mission and Values, Ready
    to Fill" in the "EP Business Brain, Ready to Fill" folder of the ep-core
@@ -130,7 +135,12 @@ reddit/post-comments, and read YouTube comments through the matching youtube
 capabilities in the same provider folder. Read each capability's contract with
 alexandria_library_search before calling it. The post date, author and exact body
 text those readers return are what you cite. Confirm a quote's exact words in the
-full retained result before it goes into the file.
+full retained result before it goes into the file. Large results sit in a
+short-lived remote workspace, so save the batches you quote from into the task's
+private folder before you cite them. The YouTube reader's published time is
+computed from relative text such as 6 months ago, so it is not a calendar date.
+Cite it as about that long before the date you read it. Reddit and TikTok give
+real timestamps.
 
 Scope. Research complaints, needs, emotions and language nationally, not only
 in the owner's market. Search all of these, with negative and positive queries,
@@ -156,8 +166,11 @@ claims, never as customer voice.
 
 ## 6. Evidence rules
 
-- Two independent sources for every finding. One source alone is searched
-  harder or left out. A crossposted or copied post counts once.
+- Two independent sources for every finding. Independent means a different
+  platform. Two authors on one platform, or a post crossposted, count as one
+  source. If one platform alone carries a finding, it fails the rule. Search
+  other platforms harder, or leave the finding out and say in the report-back
+  which platform carried it. A crossposted or copied post counts once.
 - No guessing, ever. Do not write "likely" or "probably". Fewer findings beat
   padded ones.
 - Every quote is real, exact, unedited, with platform, community, thread title,
@@ -168,8 +181,10 @@ claims, never as customer voice.
   customer. Below 7 is searched harder or dropped. The scores are never shown and
   never written into the file.
 - Ideal customer filter, hidden. Keep a complaint only if it comes from someone
-  who matches the ideal customer in the ICP file. Noise from people who were never
-  the right fit is dropped.
+  who matches the ideal customer in the ICP file. Match on the criteria the file
+  states, which are experience, role, how they work and the pains named. If a post
+  cannot be matched on those, drop it. Never infer revenue. Noise from people who
+  were never the right fit is dropped.
 
 ## 7. Deliver Cal's report, then write into the template
 
@@ -181,6 +196,9 @@ scores. Apply every evidence rule above while researching. Weave each source int
 the text with its platform and date, as Cal does. Cal says to show no data gap
 warnings and to include fewer findings rather than pad the report. That holds for
 the chat report.
+
+When no person is in a chat to read the report, such as a headless or delegated
+run, write the report to a private task file and name it in the report-back.
 
 Then write the findings into the template slots below. The ICP file is different
 from the chat report. Allison approved labeling anything unmeasured UNKNOWN or
@@ -218,7 +236,9 @@ the date shown. Research dates use the actual run date.
 
 Unmeasured means UNKNOWN. Use the file's own flag form, for example
 [UNKNOWN: what is not known | Who can answer: name]. Never write a number that a
-source did not give.
+source did not give. A flag the file already carries in another form, such as
+MISSING, keeps its form. Reword a flag only when a logged decision or a cited
+source answers it, and keep the earlier flag text and its date beside the change.
 
 - Severity, 1 to 10. Written only when a cited source or Allison supplied the
   measure. The skill never computes one. Otherwise it stays UNKNOWN.
