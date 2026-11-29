@@ -19,7 +19,7 @@ One standard for every builder on every surface. It says what passing means for 
 ## Before building
 
 1. Read the spec. If there is none, write one from Allison's brief and keep going.
-2. Look for an existing owner first. Check the expert-partners-skills marketplace for a skill that already does the job and extend it instead of copying it.
+2. Look for an existing owner first. Check the expert-partners-skills marketplace for a skill that already does the job and extend it instead of copying it. Name the build lane in one line, an existing Factory Workstream, a new Workstream, or a bounded Claude Code or Codex job with the recommended model. Replit's agent never builds (Decision Log November 29, 2026).
 3. Read the tool's record in Notion HQ for what feeds it and what it feeds.
 4. Get access from 1Password and other routes yourself.
 5. If a read fails, use the next route. Report the gap only if every route fails.

@@ -40,13 +40,25 @@ If one can't be read, work from categories, not remembered numbers.
 
 ## Factory connection
 
-Factory is the first assumption for company builds, with Claude Code, Codex and Replit's agent used when they are the faster capable route. Reuse existing owners and Workstreams, keep the newest approved decisions and the full approved scope, then execute and report.
+Build routing (Decision Log November 29, 2026). Replit only hosts published apps, and Replit's agent never builds. Factory runs Workstreams on Auto Model for continuing, multi-part builds. Claude Code and Codex take bounded one-off jobs, and a Factory session is no longer the route for one. When build work comes up, any AI chat names the lane in one line, an existing Workstream (call `find_owner` and name it), a new Workstream (say why and offer the brief for Allison to start), or a bounded job for Claude Code or Codex with the recommended model from the guide below. Chats never report subscription balances and never choose between Claude Code and Codex, because Allison decides by her token allocation. Reuse existing owners and Workstreams, keep the newest approved decisions and the full approved scope, then execute and report.
 
-Claude, ChatGPT (North) and the Hub drive Factory through one connection, the Factory connection connector (remote MCP) or its Hub endpoint. Before starting anything, call `find_owner` and decide whether the message is a new assignment, a status question, a correction or a duplicate. Send work for an existing Workstream to its orchestrator with `post_message`. A new continuing program gets a Workstream brief for Allison (outcome, constraints, how Factory tests it, decisions reserved for her). A bounded job starts with `start_and_watch`, first line `Section - Mission` using an exact sidebar section, and every session ends with `Ready to archive` without archiving itself. An AI without the connection uses the Control Room direct line below. Use `interactionMode: "spec"` when architecture is unclear. Defaults are Auto Model and High autonomy. Deliverables land in Drive (docs) or GitHub (code), never only in a Factory shared folder. See `reference/factory-connection.md` for the routing table, test results and tool list.
+### Model guide for bounded jobs
+
+Name the model with the lane. Allison picks Claude Code or Codex by her token allocation, so give both columns and never choose between them.
+
+| Job | Claude Code | Codex |
+| --- | --- | --- |
+| Hard. A bug across services, an architecture change, a long multi-file build | Opus 5.5 at xhigh, or Fable 5.2 for the longest and hardest runs | GPT-6.2 Astra |
+| Routine. Editing code, a contained feature, a review | Sonnet 5.5 at medium | GPT-6.2 Sol |
+| Quick mechanical. A rename, a config value, a lint fix, a look-and-report check | Haiku 5.5 at low | GPT-6 Luna |
+
+Browser or screen work never takes the lowest row. It starts at Sonnet 5.5 at medium or GPT-6.2 Sol. Names checked November 29, 2026 against the Anthropic models overview (https://platform.claude.com/docs/en/models/overview) and the OpenAI models page for Codex (https://developers.openai.com/codex/models). The capability-currency check keeps them current, and the live HQ Rulebook model chart wins if it differs.
+
+Claude, ChatGPT (North) and the Hub drive Factory through one connection, the Factory connection connector (remote MCP) or its Hub endpoint. Before starting anything, call `find_owner` and decide whether the message is a new assignment, a status question, a correction or a duplicate. Send work for an existing Workstream to its orchestrator with `post_message`. A new continuing program gets a Workstream brief for Allison (outcome, constraints, how Factory tests it, decisions reserved for her). A bounded one-off job is not a Factory session. Name it as a Claude Code or Codex job with the recommended model and let Allison pick the tool. Any Factory session that does start, such as a Workstream assignment, has the first line `Section - Mission` using an exact sidebar section, and ends with `Ready to archive` without archiving itself. An AI without the connection uses the Control Room direct line below. Use `interactionMode: "spec"` when architecture is unclear. Defaults are Auto Model and High autonomy. Deliverables land in Drive (docs) or GitHub (code), never only in a Factory shared folder. See `reference/factory-connection.md` for the routing table, test results and tool list.
 
 ## Control Room direct line
 
-Write one plain Google Doc or UTF-8 `.txt` file into HQ Business Brain → Factory Inbox. On the M4, the same folder is available at `~/HQ-AI-Workspace-M4/Factory Inbox` and `~/.factory/Factory Inbox`. Use a unique name and this exact content, without Markdown fences inside the file.
+Use it to send work to a Workstream or an existing session, never to start a bounded one-off job, which goes to Claude Code or Codex. Write one plain Google Doc or UTF-8 `.txt` file into HQ Business Brain → Factory Inbox. On the M4, the same folder is available at `~/HQ-AI-Workspace-M4/Factory Inbox` and `~/.factory/Factory Inbox`. Use a unique name and this exact content, without Markdown fences inside the file.
 
 ```text
 Request: control-room-20261109-001
@@ -64,7 +76,7 @@ North, use your writable Drive action to create a single plain Google Doc or UTF
 
 ## Workflow
 1. **State.** Read actual windows (5-hour, 7-day, 30-day), pools, reset times and machines. Unknown usage is unknown.
-2. **Surface.** Automation for triggered repeats, Workstream for parallel multi-part work, Session otherwise. A GitHub issue or Hub record is optional.
+2. **Surface.** Automation for triggered repeats, a Workstream on Auto Model for continuing or multi-part work, and Claude Code or Codex (not a Factory session) for a bounded one-off job. A GitHub issue or Hub record is optional.
 3. **Machine.** Ember's M2 owns browser, clicking and visible desktop work. Headless APIs, Git, builds, tests and Factory execution run on either Mac, chosen by CPU, RAM, swap, disk and availability. M4 work stays invisible and never controls browser, screen, mouse or focus.
 4. **Model.** Auto Model and available Factory allowance are the default for this mission and its agents. Use the lowest effective reasoning and minimal agents. Pin a model only for a specific task reason.
 5. **Parallelism.** One session for a small task. Add agents for sizeable independent scopes.

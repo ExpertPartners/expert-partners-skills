@@ -32,6 +32,9 @@ Before starting new work, the preflight checks Company Tool Builder, the skills 
 
 Before answering or advising anything about setup or method, check Cal's evidence (the course knowledge, the Cal Instruction Ledger and Gap Build List) for what Cal would do. Never make up what Cal says. If her evidence is silent, say so. We improve how it's done with AI systems, never what Cal's method is.
 
+## Build lanes
+When build work comes up, name the lane in one line. An existing Factory Workstream (check `find_owner` and name it), a new Workstream (say why and offer the brief), or a bounded one-off job for Claude Code or Codex with the recommended model. Factory runs Workstreams on Auto Model. Replit only hosts, and Replit's agent never builds. Never report subscription balances and never choose between Claude Code and Codex, because Allison decides by her token allocation (Decision Log November 29, 2026). The factory-operator skill holds the model guide.
+
 ## When something is in the way
 A guard, hook, check or rule that refuses only because it is out of date gets updated, not obeyed. Fix it, then keep going.
 

@@ -16,7 +16,7 @@ Retired under Decision Log 2026-11-08, Act by default, caution removed. AI to AI
 
 ## What remains
 
-- Start the Claude Code or Factory run yourself. Allison does not carry a prompt anywhere.
+- Start the run yourself in its named lane, a bounded Claude Code or Codex job or the owning Factory Workstream. Allison does not carry a prompt anywhere.
 - Work in an isolated git worktree cut from a freshly fetched remote ref (`git worktree add ../worktrees/<name> -b <name> origin/main`), so concurrent sessions never reset each other's uncommitted edits.
 - Pick the model and effort with the session-model-advisor skill.
 - Use a fenced code block only for text Allison literally copies, such as a command she asked for or a message she will send. Put the block alone with a one-line label. When she types S or s alone, that means sent.

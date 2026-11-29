@@ -28,7 +28,7 @@ Handing Allison a paste block, snippet or terminal command to carry somewhere el
 
 ## When Claude Code is needed
 
-When work truly needs the local machine beyond the sandbox, start the Claude Code or Factory run yourself, with the brief committed to the shared repo or placed in Drive where the session reads it. Report what was done and where, never what to paste.
+When work truly needs the local machine beyond the sandbox, start the run yourself in its named lane (a bounded Claude Code or Codex job, or the owning Factory Workstream), with the brief committed to the shared repo or placed in Drive where the session reads it. Report what was done and where, never what to paste.
 
 ## Never
 
