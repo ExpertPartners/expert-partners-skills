@@ -1,3 +1,6 @@
+## 3.18.8 - 2026-11-29
+
+Document that the signed-in Replit workspace page breaks jobs on the playwright-ember route because of the Ember profile's ChatGPT extension, and that Replit work belongs on the playwright-allison route.
 ## 3.18.7 - 2026-11-28
 
 Run every pre-forward refusal test class when the module is executed, so the queue wait tests are discovered by the unused-code check.
