@@ -423,3 +423,16 @@ and the visited-host feed on every consumer. A terminal helper that bypasses tho
 checks is not an accepted integration.
 
 Describe the route as installed only on the consumers where it actually runs.
+
+## Known site conflicts by profile
+
+Replit workspace in the Ember profile. On the playwright-ember route, loading the
+signed-in https://replit.com/@theallisongaddy/expert-partners-hq workspace makes Chrome
+detach the debugger from the working tab. The tab stays open, so the next call finds the
+page closed and the job fails with "Operation outcome uncertain". The cause was confirmed
+on November 28, 2026. With the Ember profile's ChatGPT extension (version 1.26.1120.11331,
+debugger permission) turned off, the same page passed twice, and it failed three of three
+before. The Allison profile has no ChatGPT extension. Use the playwright-allison route for
+Replit work. The Allison profile is signed into Replit and passed a full open, transition
+and finish check with unboundOwnedPages 0. Other Replit pages, such as the profile page,
+work on the Ember route.
