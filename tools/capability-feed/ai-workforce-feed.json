@@ -1,8 +1,8 @@
 {
   "schema": "expert-partners-ai-workforce/v1",
   "source": "canonical",
-  "generatedAt": "2026-11-28T23:56:22Z",
-  "verifiedAt": "2026-11-28T23:56:22Z",
+  "generatedAt": "2026-11-29T00:21:05Z",
+  "verifiedAt": "2026-11-29T00:21:05Z",
   "records": [
     {
       "id": "real-estate-agent-toolkit",
@@ -9548,10 +9548,10 @@
     },
     {
       "id": "tub-students-competitive-intelligence-analyst-v1",
-      "humanName": "Retired research prompt",
+      "humanName": "TUB Competitive Intelligence Analyst",
       "kind": "skill",
-      "summary": "Retired imported research prompt.",
-      "status": "Retired",
+      "summary": "Senior competitive strategist delivering a live $100K-quality competitive briefing — who's actually competing for your customers RIGHT NOW, what they're doing well, where they're failing, and the exact moves to beat them.",
+      "status": "Unknown",
       "maintainer": "Allison Gaddy",
       "collectionIds": [],
       "categories": [
@@ -9561,38 +9561,56 @@
       "verifiedSurfaces": [],
       "invocationInstructions": [
         "Packaged in the Research Ops plugin, version 0.7.1.",
-        "Do not use for new work."
+        "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
-      "lastVerified": "Not yet verified on any platform. Canonical lifecycle: retired.",
+      "lastVerified": "Not yet verified on any platform. Canonical lifecycle: live.",
       "containsSkillIds": [],
       "relatedIds": [
         "research-ops-plugin"
       ],
-      "accessNote": "Retired. Kept for history only.",
+      "accessNote": "Where this is available has not been verified yet.",
       "technicalDetail": {
         "canonicalSource": "expert-partners-skills/plugins/research-ops/skills/tub-students-competitive-intelligence-analyst-v1/SKILL.md",
-        "lifecycle": "retired",
+        "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
         "packaging": "research-ops plugin v0.7.1 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
+        "100k",
+        "actually",
         "analyst",
+        "beat",
+        "briefing",
+        "competing",
         "competitive",
+        "customers",
+        "delivering",
+        "doing",
+        "exact",
+        "failing",
         "hands",
-        "imported",
         "intelligence",
+        "live",
+        "moves",
+        "now",
         "ops",
-        "prompt",
+        "quality",
         "research",
-        "retired",
+        "right",
+        "senior",
+        "strategist",
         "students",
-        "tub"
+        "them",
+        "they",
+        "tub",
+        "well",
+        "where"
       ],
       "bestFor": [
-        "retired imported research prompt"
+        "competitive intelligence briefing"
       ],
       "useCases": [],
       "askExamples": [],
@@ -9651,10 +9669,10 @@
     },
     {
       "id": "tub-students-geo-seo-ranking-auditor-v1",
-      "humanName": "Retired research prompt",
+      "humanName": "GEO/SEO Ranking Auditor",
       "kind": "skill",
-      "summary": "Retired imported research prompt.",
-      "status": "Retired",
+      "summary": "Full-site GEO/SEO audit that crawls any website and evaluates both traditional Google SEO factors and AI-search (GEO) visibility across ChatGPT, Perplexity, and Google AI Overviews.",
+      "status": "Unknown",
       "maintainer": "Allison Gaddy",
       "collectionIds": [],
       "categories": [
@@ -9664,39 +9682,52 @@
       "verifiedSurfaces": [],
       "invocationInstructions": [
         "Packaged in the Research Ops plugin, version 0.7.1.",
-        "Do not use for new work."
+        "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
-      "lastVerified": "Not yet verified on any platform. Canonical lifecycle: retired.",
+      "lastVerified": "Not yet verified on any platform. Canonical lifecycle: live.",
       "containsSkillIds": [],
       "relatedIds": [
         "research-ops-plugin"
       ],
-      "accessNote": "Retired. Kept for history only.",
+      "accessNote": "Where this is available has not been verified yet.",
       "technicalDetail": {
         "canonicalSource": "expert-partners-skills/plugins/research-ops/skills/tub-students-geo-seo-ranking-auditor-v1/SKILL.md",
-        "lifecycle": "retired",
+        "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
         "packaging": "research-ops plugin v0.7.1 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
+        "across",
+        "audit",
         "auditor",
+        "both",
+        "chatgpt",
+        "crawls",
+        "evaluates",
+        "factors",
+        "full",
         "geo",
+        "google",
         "hands",
-        "imported",
         "ops",
-        "prompt",
+        "overviews",
+        "perplexity",
         "ranking",
         "research",
-        "retired",
+        "search",
         "seo",
+        "site",
         "students",
-        "tub"
+        "traditional",
+        "tub",
+        "visibility",
+        "website"
       ],
       "bestFor": [
-        "retired imported research prompt"
+        "GEO and SEO ranking audit"
       ],
       "useCases": [],
       "askExamples": [],
