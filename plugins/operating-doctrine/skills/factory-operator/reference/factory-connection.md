@@ -8,7 +8,7 @@ One service, three users. The Factory connection is a Cloudflare Worker that wra
 
 ## Routing every request
 
-Decide what the message is before calling anything.
+Decision Log November 29, 2026. Replit only hosts and Replit's agent never builds. Factory runs Workstreams on Auto Model, and Claude Code or Codex take bounded one-off jobs. Decide what the message is before calling anything.
 
 | The message is | Do this |
 | --- | --- |
@@ -16,8 +16,8 @@ Decide what the message is before calling anything.
 | A correction to work already assigned | `find_owner`, then `post_message` to the session that owns it. Start nothing new. |
 | A duplicate (the owner's recent assignments already cover it) | Say who owns it and what it is doing. Start nothing. |
 | A new assignment for a continuing program that has a Workstream | `post_message` to that Workstream's orchestrator. Never start a parallel session. |
-| A new continuing program with no Workstream | Write a Workstream brief for Allison to start (below). |
-| A bounded job | `start_and_watch` (or `create_session` with `firstMessage`), first line `Section - Mission`. |
+| A new continuing program with no Workstream | Write a Workstream brief for Allison to start (below). Workstreams run on Auto Model. |
+| A bounded one-off job | Not a Factory session. Name the lane in one line as a Claude Code or Codex job with the recommended model from the model guide in `SKILL.md`. Allison picks the tool. Never report subscription balances. |
 | A job whose architecture is unclear | Start it with `interactionMode: "spec"` first. |
 
 Always call `find_owner` before starting anything. A match with kind `workstream-or-mission` is a Workstream orchestrator or mission that owns continuing work. Its `recentAssignments` show the latest instructions it received, newest first, so you can tell new work from repeated work.

@@ -17,6 +17,6 @@ subtitle: "spawning new lanes with durable homes"
 
 # Lane Spawn
 
-Retired. Side work no longer needs a hand-off block, an envelope or a copy box. If a detour surfaces, the AI does it, or starts its own Claude Code or Factory session for it, in an isolated worktree, and reports with links.
+Retired. Side work no longer needs a hand-off block, an envelope or a copy box. If a detour surfaces, the AI does it, or names the lane in one line and starts it, an existing Factory Workstream, a new Workstream brief, or a bounded Claude Code or Codex job with the recommended model, in an isolated worktree, and reports with links. Replit's agent is never a lane (Decision Log November 29, 2026).
 
 This skill stays so existing references resolve. Decision Log 2026-11-08, Act by default, caution removed, supersedes the lane-spawn rulings.

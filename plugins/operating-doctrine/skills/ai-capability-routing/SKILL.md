@@ -63,13 +63,13 @@ Work these steps in order. Size each one to the job.
    - Persistent specialist with a lasting role, recurring judgment and its own working context. An AI employee, bot or agent.
    - Finding and synthesizing current outside information. A research process.
    - Event-driven, repeatable plumbing with no judgment. Deterministic orchestration in an automation runtime, with no model where none is needed.
-   - Code, repository, integration or infrastructure change. Implementation, handed straight to Claude Code or Factory.
+   - Code, repository, integration or infrastructure change. Implementation. Name the lane in one line, an existing Factory Workstream (found with `find_owner`), a new Workstream with a brief for Allison, or a bounded one-off job for Claude Code or Codex with the recommended model. Replit only hosts and its agent never builds. Never report subscription balances or choose between Claude Code and Codex (Decision Log November 29, 2026, factory-operator holds the model guide).
    - Discovery, navigation, explanation or status. A human view over truth owned elsewhere.
    Platform names are examples to check, never capability guarantees.
 
 5. Compare only what changes the decision. Use the dimensions in [placement and transition](references/placement-and-transition.md) that matter here, such as required access, unattended operation when it is asked for, persistence, collaboration, deployment and update behavior, observable results, reversibility and team usability. When a fact is volatile, such as a plan limit, a sync schedule or a connector, read the vendor's current first-party documentation and record the source and date, as research-before-guessing requires. A fact not checked against a live source is labeled unverified.
 
-6. Recommend one home and one next action, then take it. NEXT is exactly one action. Offer an alternative only when a material tradeoff remains that is a real business call of Allison's, as one question with a recommendation. Name an owner, schedule or producer only when the facts in hand support it; otherwise label it unverified. When an owner check cannot finish, pick the strongest home on the evidence in hand and run the check yourself. Any build it needs goes straight to Claude Code or Factory.
+6. Recommend one home and one next action, then take it. NEXT is exactly one action. Offer an alternative only when a material tradeoff remains that is a real business call of Allison's, as one question with a recommendation. Name an owner, schedule or producer only when the facts in hand support it; otherwise label it unverified. When an owner check cannot finish, pick the strongest home on the evidence in hand and run the check yourself. Any build it needs goes to its named lane, a Factory Workstream or a bounded Claude Code or Codex job.
 
 Use this shape when it helps.
 

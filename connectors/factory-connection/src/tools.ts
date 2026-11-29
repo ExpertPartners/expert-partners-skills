@@ -259,7 +259,7 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: "create_session",
 		description:
-			"Start a Factory session on a named Mac with full settings. Defaults are Auto Model and High autonomy. Name bounded jobs 'Section - Mission' and put that name as the first line of firstMessage. Optional firstMessage sends the work right away.",
+			"Start a Factory session on a named Mac with full settings. Defaults are Auto Model and High autonomy. Bounded one-off jobs go to Claude Code or Codex, not here. Name every session 'Section - Mission' and put that name as the first line of firstMessage. Optional firstMessage sends the work right away.",
 		schema: z.object({
 			machine,
 			cwd: z.string().optional().describe("Working directory on that Mac"),
