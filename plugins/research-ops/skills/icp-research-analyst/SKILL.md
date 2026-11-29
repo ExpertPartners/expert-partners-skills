@@ -1,6 +1,6 @@
 ---
 name: icp-research-analyst
-description: "Voice of customer research that fills the brand's ICP file. Reads the buyer description and the brand's own words from its Business Brain instead of asking the five intake questions, asks only what is genuinely missing, shows a confirmation before any research starts, then researches what real customers say in forums, reviews and comments, filters for the ideal customer, drops weak findings, and writes the results into the brain's ICP template with exact source and date. Anything unmeasured is labeled UNKNOWN and no number is ever invented. Use for ICP research, pain point research, customer research, voice of customer, buyer language, what are our customers saying, or filling the ICP file. Competitor research is a separate job."
+description: "Voice of customer research that fills the brand's ICP file. Reads the buyer description and the brand's own words from its Business Brain instead of asking the five intake questions, asks only what is genuinely missing, shows a confirmation before any research starts, then researches what real customers say in forums, reviews and comments, filters for the ideal customer, drops weak findings, delivers Cal's eight section report, and writes the findings into the brain's ICP template with exact source and date. Anything unmeasured is labeled UNKNOWN and no number is ever invented. Use for ICP research, pain point research, customer research, voice of customer, buyer language, what are our customers saying, or filling the ICP file. Competitor research is a separate job."
 classification: public
 tier: plugin
 zone: hands
@@ -23,7 +23,9 @@ scoring, and an ideal customer filter. Two improvements sit on top, approved by
 Allison (Decision Log, November 28, 2026): read the brain instead of re-asking
 the five questions, and write into the template with exact source and date, no
 invented numbers. Where this skill and Cal's original differ, those two
-improvements are the reason.
+improvements are the reason. Cal's full prompt is carried as written in
+references/cal-voc-prompt.md. Read it before every run. Cal's eight section
+report is the report, and the template slots are filled from it.
 
 ## 1. Read first
 
@@ -70,7 +72,8 @@ for a missing answer:
    things. If you aren't sure, say so and I'll start from scratch."
 
 If an answer is too vague to research, give one brief nudge with a better
-example, then accept the second answer and move on. Do not lecture.
+example, then accept the second answer and move on. Do not lecture. Cal's nudge
+examples for each question are in references/cal-voc-prompt.md.
 
 Words. Use the brain's own words for the buyer. If the brain marks a label as
 internal only, such as Momentum Creator for Expert Partners, that label stays
@@ -168,7 +171,24 @@ claims, never as customer voice.
   who matches the ideal customer in the ICP file. Noise from people who were never
   the right fit is dropped.
 
-## 7. Write into the template
+## 7. Deliver Cal's report, then write into the template
+
+Deliver Cal's report first, in the chat, in the form the DELIVERABLES section of
+references/cal-voc-prompt.md sets out. That is the eight sections in Cal's
+priority order, every finding with the customer quotes first, then what is
+really underneath it, then YOUR OPPORTUNITY as one directive, and no confidence
+scores. Apply every evidence rule above while researching. Weave each source into
+the text with its platform and date, as Cal does. Cal says to show no data gap
+warnings and to include fewer findings rather than pad the report. That holds for
+the chat report.
+
+Then write the findings into the template slots below. The ICP file is different
+from the chat report. Allison approved labeling anything unmeasured UNKNOWN or
+MISSING there, with the exact source and date on every item. Report sections with
+no template slot stay in the chat report. Those are the delight findings, the
+hidden layer, the pay-more signals, the ranked unmet needs, the opportunity
+brief, the top three moves and go deeper. Filing the whole report is a separate
+step, done with the research-intake skill when Allison asks.
 
 The ICP file already has Cal's slots, so findings go into those slots and nowhere
 else, in place, never as a second file.
@@ -183,6 +203,11 @@ else, in place, never as a second file.
 | Engagement Strategy | Top three communities, how to enter each, content angles, landmines |
 | Hottest Communities | Platform, name, member count, activity level, link, why valuable, top three complaints |
 | Executive Summary | Where customers are, what they say, top pains, readiest segments, language to mirror, best channels |
+
+Fill the slots from the matching parts of the report. The frustrations fill Pain
+Point Analysis. The language bank fills Buyer Language Patterns. The pay-more
+signals and the ranked unmet needs inform Ready-to-Buy Signals where a source
+supports them. The other slots follow the findings and the brain's own ICP text.
 
 If a pain point block lacks the quote and trigger lines, add them in the same
 pattern as its sibling blocks.
@@ -232,5 +257,6 @@ opened and its final status. Do not show quality scores.
 - No legal, tax or compliance advice.
 - Private groups, paywalled and login-only pages are not read unless an
   authorized route already exists, and what was out of reach is named.
-- Anything Cal's original shows that this skill does not carry is not removed on
-  purpose. If something seems missing, say so and bring it as one decision.
+- Cal's text is carried in full in references/cal-voc-prompt.md. Where the skill
+  and that text differ, the two improvements Allison approved and the HQ Rulebook
+  win, and the skill says so where it applies.
