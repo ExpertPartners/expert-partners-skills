@@ -2077,6 +2077,14 @@ class Route:
                 with bounded_saves():
                     return self.recover(job)
             if self.inventory is None:
+                # A reconnected client may never send tools/list on this transport.
+                # Listing opens no Chrome connection, so list once here instead of
+                # leaving every call refused until the client restarts.
+                try:
+                    self.tools()
+                except Exception:
+                    pass
+            if self.inventory is None:
                 return self.refuse_before_forwarding(
                     job,
                     sealed,
