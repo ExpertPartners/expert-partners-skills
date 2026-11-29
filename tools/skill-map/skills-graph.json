@@ -1,7 +1,7 @@
 {
   "schema": "skill-map/v1",
   "generatedFrom": {
-    "eps": "46057ff6d95b8a5c05382888db7d42d50bed59e5"
+    "eps": "4815f794b58dc04306d21a4011aaf020d8a9f2d0"
   },
   "zones": [
     "surfaces",
@@ -85,7 +85,7 @@
       "renderNote": null,
       "layout": {
         "x": 1802,
-        "y": 5010.2,
+        "y": 5024.2,
         "width": 236,
         "height": 63,
         "rectHeight": 48,
@@ -247,7 +247,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5476.2,
+        "y": 5490.2,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -365,7 +365,7 @@
       "renderNote": null,
       "layout": {
         "x": 1783,
-        "y": 5274.2,
+        "y": 5288.2,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -624,7 +624,7 @@
       "renderNote": null,
       "layout": {
         "x": 1773.5,
-        "y": 5563.2,
+        "y": 5577.2,
         "width": 237,
         "height": 77,
         "rectHeight": 62,
@@ -678,7 +678,7 @@
       "renderNote": null,
       "layout": {
         "x": 1811,
-        "y": 4808.2,
+        "y": 4822.2,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -789,7 +789,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 4909.2,
+        "y": 4923.2,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -817,7 +817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 4505.2,
+        "y": 4519.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -947,7 +947,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5765.2,
+        "y": 5779.2,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -1001,7 +1001,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 6054.2,
+        "y": 6068.2,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -1190,7 +1190,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 4707.2,
+        "y": 4721.2,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1499,7 +1499,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 5664.2,
+        "y": 5678.2,
         "width": 244,
         "height": 77,
         "rectHeight": 62,
@@ -1787,7 +1787,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 4606.2,
+        "y": 4620.2,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -1817,7 +1817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1846,
-        "y": 4606.2,
+        "y": 4620.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -2515,7 +2515,7 @@
       "renderNote": null,
       "layout": {
         "x": 1789,
-        "y": 5866.2,
+        "y": 5880.2,
         "width": 206,
         "height": 63,
         "rectHeight": 48,
@@ -2709,7 +2709,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5173.2,
+        "y": 5187.2,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -2869,7 +2869,7 @@
       "renderNote": null,
       "layout": {
         "x": 1794,
-        "y": 4404.2,
+        "y": 4418.2,
         "width": 252,
         "height": 77,
         "rectHeight": 62,
@@ -2920,7 +2920,7 @@
       "renderNote": "single faint anchor, inheritance edges collapsed",
       "layout": {
         "x": 1798,
-        "y": 5375.2,
+        "y": 5389.2,
         "width": 188,
         "height": 77,
         "rectHeight": 62,
@@ -3272,7 +3272,7 @@
       "renderNote": null,
       "layout": {
         "x": 1774,
-        "y": 5953.2,
+        "y": 5967.2,
         "width": 236,
         "height": 77,
         "rectHeight": 62,
@@ -3863,24 +3863,25 @@
       "repo": "eps",
       "tier": "plugin",
       "zone": "hands",
-      "status": "retired",
+      "status": "live",
       "inherits": [
         "operating-doctrine"
       ],
       "calls": [],
       "defersTo": [],
       "brandScope": [],
-      "subtitle": "retired imported research prompt",
+      "subtitle": "competitive intelligence briefing",
       "renderNote": null,
       "layout": {
         "x": 1770,
         "y": 4317.2,
         "width": 300,
-        "height": 63,
-        "rectHeight": 48,
+        "height": 77,
+        "rectHeight": 62,
         "annotationHeight": 15,
         "subtitleLines": [
-          "retired imported research prompt"
+          "competitive intelligence",
+          "briefing"
         ]
       }
     },
@@ -3917,14 +3918,14 @@
       "repo": "eps",
       "tier": "plugin",
       "zone": "hands",
-      "status": "retired",
+      "status": "live",
       "inherits": [
         "operating-doctrine"
       ],
       "calls": [],
       "defersTo": [],
       "brandScope": [],
-      "subtitle": "retired imported research prompt",
+      "subtitle": "GEO and SEO ranking audit",
       "renderNote": null,
       "layout": {
         "x": 1770,
@@ -3934,7 +3935,7 @@
         "rectHeight": 48,
         "annotationHeight": 15,
         "subtitleLines": [
-          "retired imported research prompt"
+          "GEO and SEO ranking audit"
         ]
       }
     },
@@ -4388,11 +4389,11 @@
         },
         {
           "x": 1703,
-          "y": 5702.7
+          "y": 5716.7
         },
         {
           "x": 1770,
-          "y": 5702.7
+          "y": 5716.7
         }
       ]
     },
@@ -4687,11 +4688,11 @@
         },
         {
           "x": 2351,
-          "y": 6149.2
+          "y": 6163.2
         },
         {
           "x": 790,
-          "y": 6149.2
+          "y": 6163.2
         },
         {
           "x": 790,
@@ -5067,11 +5068,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 4644.7
+          "y": 4658.7
         },
         {
           "x": 2090,
-          "y": 4644.7
+          "y": 4658.7
         }
       ]
     },
@@ -5927,7 +5928,7 @@
         "label": "The brain",
         "caption": "the law and the map of the house",
         "x": 1748,
-        "y": 5125.2,
+        "y": 5139.2,
         "width": 288,
         "height": 1014,
         "rooms": []
@@ -6033,7 +6034,7 @@
         "x": 1748,
         "y": 2494.4,
         "width": 588,
-        "height": 2600.8,
+        "height": 2614.8,
         "rooms": []
       },
       {
