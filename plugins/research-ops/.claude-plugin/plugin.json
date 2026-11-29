@@ -1,6 +1,6 @@
 {
   "name": "research-ops",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Research and cataloging skills for capability currency, capability refresh, research intake, bounded public video discovery, and the Notion libraries (skill-cataloger, gpt-cataloger, sop-notion-logger). The ICP research analyst replaces the retired customer research prompt. The competitive intelligence and GEO ranking prompts are restored from the original imports with an HQ addendum naming their gaps.",
   "author": {
     "name": "Allison Gaddy"

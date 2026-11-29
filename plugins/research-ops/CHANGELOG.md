@@ -1,3 +1,6 @@
+## 0.9.1 - 2026-11-29
+
+Write Allison's four method defaults into the icp-research-analyst skill. The Decision Log is read complete, page by page to the end, with the same version on every page. The ideal customer is matched on the criteria the ICP file states, and a post that cannot be matched is dropped, with revenue never inferred. A flag is reworded only when a logged decision or cited source answers it, with the earlier text kept beside it. A finding carried by one platform fails the two independent sources rule. Also name the YouTube date limit, keep quoted batches in the task folder, and say where a headless run writes its report. Found by the independent test of November 28, 2026.
 ## 0.9.0 - 2026-11-29
 
 Restore Cal's full customer research report in the icp-research-analyst skill. Cal's prompt is now carried as written in a reference file, and the skill delivers his eight section report in chat, with the hidden layer, pay-more signals, ranked unmet needs, opportunity brief, top three moves and go deeper, then fills the ICP template slots from it. The two approved improvements still apply to the ICP file, reading the brain instead of re-asking and writing with exact source and date, with unmeasured items labeled UNKNOWN.
