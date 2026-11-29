@@ -1,3 +1,6 @@
+## 3.18.9 - 2026-11-29
+
+Let a browser job facade list its own tools when its client never sent tools/list on that transport. A client that reconnects after its connection is retired no longer gets tool_inventory_required on every call until it restarts. Listing opens no Chrome connection, and a failed listing still ends with the same refusal and reason.
 ## 3.18.8 - 2026-11-29
 
 Document that the signed-in Replit workspace page breaks jobs on the playwright-ember route because of the Ember profile's ChatGPT extension, and that Replit work belongs on the playwright-allison route.
