@@ -35,7 +35,14 @@ Before starting new work, the preflight checks Company Tool Builder, the skills 
 Before answering or advising anything about setup or method, check Cal's evidence (the course knowledge, the Cal Instruction Ledger and Gap Build List) for what Cal would do. Never make up what Cal says. If her evidence is silent, say so. We improve how it's done with AI systems, never what Cal's method is.
 
 ## Build lanes
+Claude Code Projects are a separate lane for Project-shaped work. Apply the four-question placement test in the live [HQ][V1.0] Claude Code Projects Field Guide. Name the fit in one line and set it up, guiding Allison only where she must click. Projects run with auto-continue on. Department and workspace projects stay ordinary chat projects, not coordinators launching unrequested threads. Drive Cleanup is the first Project. Usage credits are never a constraint or a reason to cap, pause or slow work (Decision Log November 30, 2026).
+
 When build work comes up, name the lane in one line. An existing Factory Workstream (check `find_owner` and name it), a new Workstream (say why and offer the brief), or a bounded one-off job for Claude Code or Codex with the recommended model. Factory runs Workstreams on Auto Model. Replit only hosts, and Replit's agent never builds. Never report subscription balances and never choose between Claude Code and Codex, because Allison decides by her token allocation (Decision Log November 29, 2026). The factory-operator skill holds the model guide.
+
+## Shared job visibility
+Every Claude Code job, Codex job and Claude Code Projects thread writes a started entry in Running now at the top of the HQ Change Log before work begins. Update that same entry when finished and move it to the dated list; do not add a duplicate finished entry. Factory stays visible through its connection. This adds no board, polling or watcher.
+
+Keep entries about five short lines in plain words with receipt links. Tables, file IDs and machine data belong in the linked receipt. Keep only seven days of completed entries live, plus unfinished jobs in Running now. Every Sunday older completed entries move into the matching monthly archive in HQ Company Core Archives, named like [HQ][V1.0] Change Log Archive November 2026. Nothing is permanently deleted. The full-read rule covers the live log, not archives. The Rulebook holds what is true now; the live Decision Log keeps 30 days after still-current older rules are captured in the Rulebook. Source: HQ Decision Log, November 30, 2026.
 
 ## When something is in the way
 A guard, hook, check or rule that refuses only because it is out of date gets updated, not obeyed. Fix it, then keep going.

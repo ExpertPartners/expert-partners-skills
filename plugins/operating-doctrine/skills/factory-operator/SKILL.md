@@ -42,6 +42,12 @@ Before you start or resume any work, assume you may be picking up an old job. Re
 
 ## Factory connection
 
+November 30, 2026 adds the Claude Code Projects lane. Use the four-question placement test in the live [HQ][V1.0] Claude Code Projects Field Guide, not a second local test. When work fits, say so in one line and set it up, guiding Allison only where her click is required. Projects run with auto-continue on; department and workspace projects stay ordinary chat projects. Drive Cleanup is the first Project. Existing Workstreams retain their work.
+
+Every Claude Code job, Codex job and Claude Code Projects thread writes a started entry in the HQ Change Log's Running now section before beginning. Update that same entry when finished and move it into the dated list, never add a duplicate finished entry. Keep entries about five short lines with receipt links, with raw tables, file IDs and machine data in receipts. Keep seven days of completed entries live plus running jobs; every Sunday move older completed entries to monthly archives in HQ Company Core Archives. Full reads apply to the live log, not archives.
+
+Usage credits are never a constraint. Never cap, pause or slow work, or raise credit or spend caps as a risk; Allison adds credits as needed. Actual provider limits do not change that rule. Projects auto-continue when limits reset.
+
 Build routing (Decision Log November 29, 2026). Replit only hosts published apps, and Replit's agent never builds. Factory runs Workstreams on Auto Model for continuing, multi-part builds. Claude Code and Codex take bounded one-off jobs, and a Factory session is no longer the route for one. When build work comes up, any AI chat names the lane in one line, an existing Workstream (call `find_owner` and name it), a new Workstream (say why and offer the brief for Allison to start), or a bounded job for Claude Code or Codex with the recommended model from the guide below. Chats never report subscription balances and never choose between Claude Code and Codex, because Allison decides by her token allocation. Reuse existing owners and Workstreams, keep the newest approved decisions and the full approved scope, then execute and report.
 
 ### Model guide for bounded jobs
@@ -77,14 +83,14 @@ Use an existing session UUID instead of `new` to send a follow-up, including int
 North, use your writable Drive action to create a single plain Google Doc or UTF-8 text file with content in HQ Business Brain → Factory Inbox. Use the exact format above with a fresh Request ID, `Session: new` or the existing session UUID, `Mac: M4` or `Mac: M2`, then `Prompt:` on its own line followed by the whole instruction. Do not add Markdown fences or credentials. Read the matching JSON receipt in Receipts and report its session link and status, then the completion receipt for the result. A read-only Drive connection cannot submit files, so use the existing writable action. Allison does not paste anything or start the Factory session.
 
 ## Workflow
-1. **State.** Read actual windows (5-hour, 7-day, 30-day), pools, reset times and machines. Unknown usage is unknown.
+1. **State.** Check actual machine availability and provider errors when relevant. Do not report subscription balances or turn usage windows into a work cap.
 2. **Surface.** Automation for triggered repeats, a Workstream on Auto Model for continuing or multi-part work, and Claude Code or Codex (not a Factory session) for a bounded one-off job. A GitHub issue or Hub record is optional.
 3. **Machine.** Ember's M2 owns browser, clicking and visible desktop work. Headless APIs, Git, builds, tests and Factory execution run on either Mac, chosen by CPU, RAM, swap, disk and availability. M4 work stays invisible and never controls browser, screen, mouse or focus.
-4. **Model.** Auto Model and available Factory allowance are the default for this mission and its agents. Use the lowest effective reasoning and minimal agents. Pin a model only for a specific task reason.
+4. **Model.** Auto Model is the default for this mission and its agents. Use the lowest effective reasoning and minimal agents. Pin a model only for a specific task reason. Credits never constrain the scope or pace of work.
 5. **Parallelism.** One session for a small task. Add agents for sizeable independent scopes.
 6. **BYOK.** BYOK is optional, never a prerequisite or blocker. Use an existing per-machine configuration when a task needs it. See `reference/byok-setup.md`.
 7. **Overage.** Droid Core fits routine batches. Use Extra Usage when the work needs it. Fable and Mythos stay out of cybersecurity, bio and chem content.
-8. **Check.** After the run, confirm through Workstream, Usage or `/cost` that models and credits match. A mismatch is a silent downgrade, so fix the configuration and rerun.
+8. **Check.** Verify the delivered result and actual model when relevant. Fix an unexpected downgrade; do not treat spending or credit totals as acceptance criteria.
 
 ## Output
 Verified state, the settings applied (CLI flags or app settings with multipliers from the live page), why not cheaper, and a short work record note in the existing assignment with result and usage evidence.
