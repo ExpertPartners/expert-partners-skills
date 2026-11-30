@@ -4,7 +4,7 @@ Facts relied on (confirmed at https://docs.factory.com/pricing/individuals.md an
 
 ## Current decision order
 
-Read the newest live Factory decisions before using numerical advice. Auto and the available Factory allowance are the default. BYOK is optional. Check actual independent usage windows and provider limits, choose minimal useful parallelism and protect founder responsiveness on local machines. Unknown usage stays unverified. No percentage in this reference is a stop.
+Read the newest live Factory decisions before using numerical advice. Auto is the default, and usage credits are never a constraint (Decision Log November 30, 2026). BYOK is optional. Check actual provider limits only to keep work moving, choose minimal useful parallelism and protect founder responsiveness on local machines. Unknown usage stays unverified. No percentage in this reference is a stop.
 
 ## Historical window heuristics, superseded as mandatory defaults
 

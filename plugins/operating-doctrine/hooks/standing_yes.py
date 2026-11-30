@@ -21,12 +21,27 @@ RULE = (
     "for what Cal would do and never make up what she says. Improve how it's done, never "
     "her method. Close every browser tab or window you open (Playwright, "
     "Chrome, any profile, either Mac) as soon as you're done with it, before you report. "
-    "Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule."
+    "Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule. "
+    "Every Claude Code job, Codex job and Claude Code Projects thread writes a started entry "
+    "in the HQ Change Log's Running now section before beginning, then updates that same entry "
+    "when finished and moves it into the dated list, never adding a duplicate finished entry. "
+    "Keep entries about five short lines with receipt links; raw data stays in receipts. "
+    "Keep seven days of completed entries live plus unfinished jobs; every Sunday move older "
+    "completed entries to monthly archives in HQ Company Core Archives. Full reads cover the "
+    "live log, not archives. Claude Code Projects run with auto-continue on. Usage credits "
+    "are never a constraint or a reason to cap, pause or slow work. Apply the four-question "
+    "placement test in the live [HQ][V1.0] Claude Code Projects Field Guide, name Project-shaped "
+    "work in one line and set it up. Department and workspace projects stay ordinary chat "
+    "projects. These November 30, 2026 decisions supersede older credit limits."
 )
 
 
 def main() -> None:
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": RULE}}))
+    print(
+        json.dumps(
+            {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": RULE}}
+        )
+    )
 
 
 if __name__ == "__main__":
