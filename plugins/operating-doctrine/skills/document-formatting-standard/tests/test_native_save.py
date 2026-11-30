@@ -590,6 +590,91 @@ class ReviewRegressionTests(unittest.TestCase):
         rows += call("Execute", FORMAT, RECEIPT, "formatter") + [prose(f"Saved [{NAME}]({URL}).")]
         self.assertEqual({}, self.check(rows))
 
+    def progress(self, text, progress=True):
+        note = {"type": "thinking", "signature": "s", "thinking": text}
+        if progress:
+            note["progressUpdate"] = True
+        return message("assistant", [{"type": "thinking", "signature": "s", "thinking": ""}, note])
+
+    def test_visible_progress_note_announces_a_standalone_formatter_call(self):
+        rows = skills() + [
+            self.progress(f"Saving the formatter pass into the existing {NAME} in HQ Operations.")
+        ]
+        self.assertEqual({}, self.check(rows, "PreToolUse", tool_name="Execute", tool_input=FORMAT))
+        rows = skills() + [self.progress(f"I'll write the formatted content to {NAME}.")]
+        self.assertEqual({}, self.check(rows, "PreToolUse", tool_name="Execute", tool_input=FORMAT))
+
+    def test_hidden_thinking_or_destinationless_progress_is_not_an_announcement(self):
+        for note in [
+            self.progress(f"Saving the formatter pass into {NAME}.", progress=False),
+            self.progress("Running the canonical formatter on both documents now."),
+            self.progress("I won't save this to HQ Operations."),
+            self.progress("   "),
+        ]:
+            with self.subTest(note=note["content"][1]):
+                result = self.check(
+                    skills() + [note], "PreToolUse", tool_name="Execute", tool_input=FORMAT
+                )
+                self.assertIn("Announce", json.dumps(result))
+
+    def test_a_progress_note_from_an_earlier_request_does_not_carry_over(self):
+        rows = skills() + [
+            self.progress(f"Saving the formatter pass into {NAME}."),
+            message("user", [{"type": "text", "text": "Now do the next one."}]),
+        ]
+        result = self.check(rows, "PreToolUse", tool_name="Execute", tool_input=FORMAT)
+        self.assertIn("Announce", json.dumps(result))
+
+    def test_a_local_wrapper_cannot_run_the_formatter_around_the_guard(self):
+        announced = skills() + [prose(f"I am saving the formatter pass into {NAME}.")]
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            (base / "run.py").write_text(
+                f"import subprocess\nsubprocess.run(['python3', {hook.FORMATTER!r}, '--name', 'x'])\n"
+            )
+            (base / "run.sh").write_text(FORMAT["command"] + "\n")
+            (base / "load.py").write_text(f"exec(open({str(base / 'run.py')!r}).read())\n")
+            (base / "plain.py").write_text("print('no document work')\n")
+            (base / "direct.py").write_text(
+                "#!/usr/bin/env python3\n" + (base / "run.py").read_text()
+            )
+            for command in [
+                f"python3 {base}/run.py",
+                f"/usr/bin/python3 -u {base}/run.py --flag",
+                "python3 run.py",
+                f"bash {base}/run.sh",
+                f"sh -c 'cd /tmp && python3 {base}/run.py'",
+                f"env A=1 python3 {base}/load.py",
+                f"{base}/direct.py",
+                f"cd {base} && python3 run.py",
+            ]:
+                with self.subTest(command=command):
+                    result = self.check(
+                        announced,
+                        "PreToolUse",
+                        tool_name="Execute",
+                        tool_input={"command": command},
+                        cwd=folder,
+                    )
+                    self.assertIn("standalone", json.dumps(result))
+            for command in [
+                f"python3 {base}/plain.py",
+                f"cat {base}/run.py",
+                f"python3 -m pytest {base}/run.py",
+                f"python3 {hook.FORMATTER} --help",
+            ]:
+                with self.subTest(command=command):
+                    self.assertEqual(
+                        {},
+                        self.check(
+                            [],
+                            "PreToolUse",
+                            tool_name="Execute",
+                            tool_input={"command": command},
+                            cwd=folder,
+                        ),
+                    )
+
     def test_negative_prose_is_not_a_destination_announcement(self):
         for text in [
             "I am not saving this to HQ Operations.",
