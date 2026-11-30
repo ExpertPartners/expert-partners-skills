@@ -1,3 +1,6 @@
+## 3.21.5 - 2026-11-30
+
+The native save guard now recognizes two real announcements it refused in a live session. Visible prose that names the formatter's exact document ID or name, such as "Running the canonical formatter now on the new <Doc> in <folder> (<id>)", announces that destination, unless the sentence is negated. A save verb joined to a "will" clause, such as "I'll restate it now and save the formatter pass to <Doc>", is affirmative. The wrapper check also no longer treats a redirection or process-substitution target, such as the file in `diff <(git show ...) file`, as the program being run.
 ## 3.21.4 - 2026-11-30
 
 Browser automation and Ember browser routing again keep a recorded pending human-handoff tab open until its return or closure condition is met. The November 28 Chrome session cleanup rewrite dropped that exception from the close-before-reporting sentence, which contradicted Rule 2b's pending-tab handoff and failed the native lifecycle contract test. CI now runs that contract test.
