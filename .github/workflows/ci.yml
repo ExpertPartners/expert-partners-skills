@@ -111,6 +111,9 @@ jobs:
       - name: Auditor evidence and snapshot regression tests
         run: python3 -m unittest discover -s tools/factory-access/tests -p 'test_audit*.py' -v
 
+      - name: Native lifecycle skill contract tests
+        run: python3 -m unittest discover -s tools/factory-access/tests -p 'test_native_lifecycle.py' -v
+
       - name: Experience watcher heading tests
         run: python3 -m unittest discover -s tools/experience-watcher/tests -v
 

@@ -193,7 +193,7 @@ If Allison must complete a sign-in that neither the 1Password fill nor single si
 
 Follow the HQ Rulebook's Chrome session cleanup rule and the November 27, 2026 Decision Log.
 
-Close the whole Chrome session you opened as soon as the browser step ends and before reporting. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running.
+Close the whole Chrome session you opened as soon as the browser step ends and before reporting, except a recorded pending human-handoff tab, which stays open only until its return or closure condition is met. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running.
 
 - Keep one working tab per task and reuse it by navigating in place.
 - Close a second tab right after the side-by-side step that needed it.
