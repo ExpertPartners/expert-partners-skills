@@ -14,6 +14,7 @@ import sys
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 
 MARKER = "NATIVE_DOC_VERIFIED "
@@ -540,7 +541,13 @@ class Google:
 
     def request(self, url, method="GET", body=None):
         if method == "GET":
-            scope = "docs" if "docs.googleapis.com" in url else "drive"
+            parsed = urllib.parse.urlsplit(url)
+            require(
+                parsed.scheme == "https"
+                and parsed.hostname in ("docs.googleapis.com", "www.googleapis.com"),
+                "Formatter reads only Google Docs and Drive APIs",
+            )
+            scope = "docs" if parsed.hostname == "docs.googleapis.com" else "drive"
             return self.fetch(url, scope).decode("utf-8", "replace")
         # Writes keep the existing adapter route and its edit guard.
         for attempt in range(len(RETRY_DELAYS) + 1):
