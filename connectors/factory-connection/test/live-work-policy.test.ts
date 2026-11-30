@@ -5,6 +5,7 @@ import { liveWorkPolicy } from "../src/live-work-policy.ts";
 import { workPreflight, type WorkPolicy } from "../src/work-preflight.ts";
 const seed: WorkPolicy = {version:1,source:{url:"https://docs.google.com/spreadsheets/d/test",revision:"old"},items:[]};
 const row = ["closed","https://example.com/decision","testing","https://app.factory.ai/sessions/existing-owner","capability","pending",'["capstone homework"]',false,true,'[]'];
+const with_=(i:number,v:string|boolean)=>{const r=[...row];r[i]=v;return r;};
 function reader(rows: unknown[][], versions = ["2","2"]) {
  return async (path: string) => new Response(JSON.stringify(path.includes("/values/") ? {values:[[],...rows]} : {version:versions.shift()}));
 }
@@ -17,9 +18,19 @@ test("every dispatch reads live ownership, installed state and stable version",a
  const next = await liveWorkPolicy(seed,"unused",reader([changed],["3","3"]));
  assert.equal(workPreflight(next,{action:"replacement_build",capabilityId:"capability"}).code,"CAPABILITY_EXISTS");
 });
+test("several Gap rows for one capability merge when they agree on every authority field",async()=>{
+ const second=[...row];second[6]='["capstone homework","original capstone"]';second[9]='["https://example.com/more"]';second[2]="different wording only";
+ const p=await liveWorkPolicy(seed,"unused",reader([row,second,row]));
+ assert.equal(p.items.length,1);
+ assert.deepEqual(p.items[0]!.aliases,["capstone homework","original capstone"]);
+ assert.deepEqual(p.items[0]!.evidence,["https://example.com/more"]);
+ assert.equal(workPreflight(p,{action:"source_search",capabilityId:"capability"}).code,"SOURCE_RECOVERY_CLOSED");
+});
 test("concurrent writes, incomplete dispositions and unavailable authority cannot fall back to stale policy",async()=>{
  await assert.rejects(liveWorkPolicy(seed,"unused",reader([row],["2","3"])));
- await assert.rejects(liveWorkPolicy(seed,"unused",reader([row,row])));
+ await assert.rejects(liveWorkPolicy(seed,"unused",reader([row,with_(3,"https://app.factory.ai/sessions/another-owner")])),/Conflicting duplicate/);
+ await assert.rejects(liveWorkPolicy(seed,"unused",reader([row,with_(7,true)])),/Conflicting duplicate/);
+ await assert.rejects(liveWorkPolicy(seed,"unused",reader([row,with_(0,"open")])),/Conflicting duplicate/);
  await assert.rejects(liveWorkPolicy(seed,"unused",reader([[...row.slice(0,7),"false",true,"[]"]])));
  await assert.rejects(liveWorkPolicy(seed,"unused",async()=>new Response("unavailable",{status:503})));
 });
