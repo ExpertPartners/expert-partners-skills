@@ -803,7 +803,15 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
         self.assertEqual(out["removed"], [], out)
         return {**{k: v for k, v in out.items() if k != "v"}, "e": refused, "preRemoval": True}
 
-    def failed_cleanup(self, tabs, remove=True, removal_issued=False, pending_since=None, **state):
+    def failed_cleanup(
+        self,
+        tabs,
+        remove=True,
+        removal_issued=False,
+        pending_since=None,
+        vanished_since=None,
+        **state,
+    ):
         body = b.failed_cleanup_js(
             {
                 "old": self.OLD,
@@ -811,6 +819,7 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 "connectorOrigin": b.EXTENSION,
                 "removalIssued": removal_issued,
                 "pendingSince": pending_since,
+                "vanishedSince": vanished_since,
             },
             remove,
         )
@@ -877,13 +886,57 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 {},
                 "saved_owned_tab_missing",
             ),
-            ([], {}, "saved_owned_tab_missing"),
+            # The saved window survives with neither saved tab in it.
+            ([{"id": 20, "windowId": 5, "groupId": -1}], {}, "uncheckpointed_page_arrival"),
         ]
         for tabs, state, expected in cases:
             with self.subTest(expected=expected, tabs=tabs, state=state):
                 out = self.failed_cleanup(tabs, **state)
                 self.assertEqual(out.get("e"), expected)
                 self.assertEqual(out["removed"], [])
+
+    def test_window_vanished_without_route_removal_settles_without_closing(self):
+        # Jobs 6d6d1a7f and 70c7993e: the saved window and both saved tabs were
+        # gone before any route removal, so finish refused forever.
+        older = [{"id": 9, "windowId": 9, "groupId": -1}]
+        maintenance = {"id": 200, "windowId": 20, "groupId": -1}
+        for tabs in ([], older, older + [maintenance]):
+            with self.subTest(tabs=tabs):
+                out = self.failed_cleanup(tabs, vanished_since=10, current=200)
+                self.assertEqual(
+                    out["v"], {"closed": True, "count": 0, "alreadyClosed": True, "vanished": True}
+                )
+                self.assertEqual(out["removed"], [])
+        # Phase one reports the same settlement, so nothing reaches removal.
+        out = self.failed_cleanup(older, remove=False, vanished_since=10, current=200)
+        self.assertTrue(out["v"]["vanished"])
+        self.assertEqual(out["removed"], [])
+        refusals = [
+            # An unexcused tab born after the newest saved tab may be an
+            # orphaned popup that lost its opener link.
+            ([{"id": 11, "windowId": 9, "groupId": -1}], {"vanished_since": 10}),
+            # A surviving descendant of a saved tab.
+            ([{"id": 8, "windowId": 9, "groupId": -1, "openerTabId": 10}], {"vanished_since": 10}),
+        ]
+        for tabs, args in refusals:
+            with self.subTest(tabs=tabs):
+                out = self.failed_cleanup(tabs, current=200, **args)
+                self.assertEqual(out.get("e"), "uncheckpointed_page_arrival")
+                self.assertEqual(out["removed"], [])
+        # Without a saved watermark, or with a pending page creation, it still refuses.
+        self.assertEqual(self.failed_cleanup(older)["e"], "saved_owned_tab_missing")
+        self.assertEqual(
+            self.failed_cleanup(older, pending_since=60, vanished_since=10, current=200)["e"],
+            "saved_owned_tab_missing",
+        )
+
+    def test_vanished_watermark_only_for_settled_inventory_without_removal(self):
+        old = {"newestTabId": 10}
+        self.assertEqual(b.vanished_watermark(old, None, False), 10)
+        self.assertIsNone(b.vanished_watermark(old, 10, False))
+        self.assertIsNone(b.vanished_watermark(old, None, True))
+        self.assertIsNone(b.vanished_watermark({}, None, False))
+        self.assertIsNone(b.vanished_watermark({"newestTabId": True}, None, False))
 
     def test_window_already_closed_by_issued_removal_is_idempotent(self):
         out = self.failed_cleanup([{"id": 50, "windowId": 9, "groupId": -1}], removal_issued=True)
@@ -2658,6 +2711,7 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 "missingSavedIds": [1],
                 "peerIds": [70, 71, 75],
                 "unknownIds": [63],
+                "vanishedIds": [63],
             },
         )
         self.assertNotIn("CANARY", json.dumps(out["v"]) + json.dumps(projected))

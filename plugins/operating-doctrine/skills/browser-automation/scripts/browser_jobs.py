@@ -363,11 +363,12 @@ def failed_cleanup_js(args, remove, diagnose=False):
     """
     return (
         STATE_JS
-        + "return await s.connector.evaluate(async({old,clientName,connectorOrigin,removalIssued,pendingSince,peers,expectedProof,remove,diagnose})=>{"
+        + "return await s.connector.evaluate(async({old,clientName,connectorOrigin,removalIssued,pendingSince,vanishedSince,peers,expectedProof,remove,diagnose})=>{"
         "const exact=(t,name)=>{try{const u=new URL(t.url);return u.protocol+'//'+u.host+u.pathname===connectorOrigin&&JSON.parse(u.searchParams.get('client')).name===name;}catch{return false;}};"
         "const descendantsOf=tabs=>{const d=new Set(old.tabIds);let changed;do{changed=false;for(const t of tabs)if(d.has(t.openerTabId)&&!d.has(t.id)){d.add(t.id);changed=true;}}while(changed);return d;};"
         "const incomplete=tabs=>{const d=descendantsOf(tabs);return tabs.some(t=>(t.windowId===old.windowId||d.has(t.id))&&!old.tabIds.includes(t.id));};"
-        "const self=pendingSince===null?null:(await chrome.tabs.getCurrent()).id;"
+        "const since=pendingSince!==null?pendingSince:vanishedSince;"
+        "const self=since===null?null:(await chrome.tabs.getCurrent()).id;"
         + CONNECTION_STATUS_JS
         # Only Extension 0.6.0 sessions can bind a peer; any other or partial
         # shape leaves every newer tab unknown.
@@ -382,7 +383,7 @@ def failed_cleanup_js(args, remove, diagnose=False):
         # peer's exact connector and single session still hold it. Session
         # membership or a client name alone never excuses a tab, and the
         # names are same-user assertions, not a privilege boundary.
-        "const newer=tabs=>self===null?[]:tabs.filter(t=>t.id>pendingSince&&t.id!==self&&!old.tabIds.includes(t.id)).map(t=>t.id);"
+        "const newer=tabs=>self===null?[]:tabs.filter(t=>t.id>since&&t.id!==self&&!old.tabIds.includes(t.id)).map(t=>t.id);"
         "const excused=(id,tabs,list)=>{if(!list)return false;const owners=peers.filter(p=>p.tabIds.includes(id));if(owners.length!==1)return false;const p=owners[0];"
         "const t=tabs.find(x=>x.id===id),c=tabs.find(x=>x.id===p.connectorId);"
         "if(!t||!c||p.windowId===old.windowId||t.windowId!==p.windowId||c.windowId!==p.windowId||!exact(c,p.clientName))return false;"
@@ -392,26 +393,33 @@ def failed_cleanup_js(args, remove, diagnose=False):
         "const ids=a=>[...a].sort((x,y)=>x-y);"
         "const read=async()=>{const tabs=await chrome.tabs.query({});const list=self===null?null:await sessions();"
         "let status=null;try{status=await connectionStatus();}catch{}"
-        "const fresh=newer(tabs);const peerIds=fresh.filter(id=>excused(id,tabs,list));"
+        "const gone=!tabs.some(t=>t.windowId===old.windowId||old.tabIds.includes(t.id));"
+        "const fresh=pendingSince!==null||gone?newer(tabs):[];const peerIds=fresh.filter(id=>excused(id,tabs,list));"
         # Connector URLs are not hashed, so each connector's exact() verdict
         # and the derived sets are, otherwise a retargeted connector with
         # unchanged IDs would keep the same digest.
         "const own=tabs.find(t=>t.id===old.connectorId);const bits=[own?exact(own,clientName):null,peers.map(p=>{const c=tabs.find(t=>t.id===p.connectorId);return !!c&&exact(c,p.clientName);})];"
-        "const unknownIds=fresh.filter(id=>!peerIds.includes(id));"
-        "const key=JSON.stringify([tabs.map(t=>[t.id,t.windowId,t.groupId,t.openerTabId??null]).sort((a,b)=>a[0]-b[0]),list===null?null:list.map(x=>[x.clientName,ids(x.tabIds)]).sort(),status===null?null:status.map(x=>[x.clientName,ids(x.connectedTabIds||[])]).sort(),bits,ids(peerIds),ids(unknownIds)]);"
+        "const vanishedIds=fresh.filter(id=>!peerIds.includes(id));const unknownIds=pendingSince===null?[]:vanishedIds;"
+        "const key=JSON.stringify([tabs.map(t=>[t.id,t.windowId,t.groupId,t.openerTabId??null]).sort((a,b)=>a[0]-b[0]),list===null?null:list.map(x=>[x.clientName,ids(x.tabIds)]).sort(),status===null?null:status.map(x=>[x.clientName,ids(x.connectedTabIds||[])]).sort(),bits,ids(peerIds),ids(unknownIds),ids(vanishedIds)]);"
         "const proof=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),b=>b.toString(16).padStart(2,'0')).join('');"
-        "return {tabs,status,peerIds,unknownIds,proof};};"
+        "return {tabs,status,peerIds,unknownIds,vanishedIds,proof};};"
         "const r=await read();"
         "const same=(a,b)=>JSON.stringify(ids(a))===JSON.stringify(ids(b));"
-        "const stable=async()=>{const n=await read();if(n.proof!==r.proof||!same(n.peerIds,r.peerIds)||!same(n.unknownIds,r.unknownIds))throw Error('cleanup_proof_changed');};"
+        "const stable=async()=>{const n=await read();if(n.proof!==r.proof||!same(n.peerIds,r.peerIds)||!same(n.unknownIds,r.unknownIds)||!same(n.vanishedIds,r.vanishedIds))throw Error('cleanup_proof_changed');};"
         "const verify=async(check)=>{const before=r.tabs;"
         # Target extras and descendants block before any peer exemption.
         "if(incomplete(before))throw Error('uncheckpointed_page_arrival');"
         "const live=before.filter(t=>old.tabIds.includes(t.id));"
-        # Every saved tab gone is explained only by a removal this route
-        # already issued. Otherwise a popup may have escaped and lost its
-        # opener link when its parent closed.
-        "if(!live.length){if(removalIssued&&!before.some(t=>t.windowId===old.windowId)){if(r.unknownIds.length)throw Error('uncheckpointed_page_arrival');return {alreadyClosed:true};}throw Error('saved_owned_tab_missing');}"
+        # Every saved tab gone with the whole saved window settles when a
+        # removal this route already issued explains it. Without one, the
+        # window was closed by something else, and a popup may have escaped
+        # and lost its opener link when its parent closed. That orphan would
+        # be born after the job's newest saved tab, so the vanished window
+        # settles only when no page creation was pending and every surviving
+        # tab above that watermark is excused by an exact peer receipt.
+        # Nothing is removed and the disposition records the absence.
+        "if(!live.length){if(!before.some(t=>t.windowId===old.windowId)){if(removalIssued){if(r.unknownIds.length)throw Error('uncheckpointed_page_arrival');return {alreadyClosed:true};}"
+        "if(pendingSince===null&&vanishedSince!==null){if(r.vanishedIds.length)throw Error('uncheckpointed_page_arrival');return {alreadyClosed:true,vanished:true};}}throw Error('saved_owned_tab_missing');}"
         # The connector is an extension page that never opens popups, so its
         # absence alone cannot hide an unrecorded descendant. A missing
         # working page can, so that still refuses.
@@ -431,7 +439,7 @@ def failed_cleanup_js(args, remove, diagnose=False):
         "return {diagnostic:true,ready:code===null,code,"
         "targetExtraIds:ids(r.tabs.filter(t=>t.windowId===old.windowId&&!old.tabIds.includes(t.id)).map(t=>t.id)),"
         "descendantIds:ids(r.tabs.filter(t=>d.has(t.id)&&t.windowId!==old.windowId&&!old.tabIds.includes(t.id)).map(t=>t.id)),"
-        "missingSavedIds:ids(old.tabIds.filter(id=>!liveIds.has(id))),peerIds:ids(r.peerIds),unknownIds:ids(r.unknownIds)};}"
+        "missingSavedIds:ids(old.tabIds.filter(id=>!liveIds.has(id))),peerIds:ids(r.peerIds),unknownIds:ids(r.unknownIds),vanishedIds:ids(r.vanishedIds)};}"
         # A dry-run or phase-one digest is never authority by itself; phase
         # two must still observe exactly the same inventory.
         # In the removing phase every refusal before windows.remove is returned,
@@ -440,7 +448,7 @@ def failed_cleanup_js(args, remove, diagnose=False):
         "let v;try{if(expectedProof!==null&&r.proof!==expectedProof)throw Error('cleanup_proof_changed');"
         "v=await verify(stable);if(remove&&!v.alreadyClosed)await stable();}"
         "catch(e){if(remove)return {refused:String(e&&e.message)};throw e;}"
-        "if(v.alreadyClosed)return {closed:true,count:0,alreadyClosed:true};"
+        "if(v.alreadyClosed)return v.vanished?{closed:true,count:0,alreadyClosed:true,vanished:true}:{closed:true,count:0,alreadyClosed:true};"
         "if(!remove)return {ready:true,count:v.live.length,connectorMissing:!v.connector,proof:r.proof,peerIds:ids(r.peerIds)};"
         "await chrome.windows.remove(old.windowId);"
         "const beforeIds=new Set(r.tabs.map(t=>t.id));"
@@ -453,6 +461,7 @@ def failed_cleanup_js(args, remove, diagnose=False):
         + json.dumps(
             {
                 "pendingSince": None,
+                "vanishedSince": None,
                 "peers": [],
                 "expectedProof": None,
                 **args,
@@ -482,6 +491,18 @@ def removal_issued(job):
         for record in job.get("timings", [])
         for stage in record.get("stages", [])
     )
+
+
+def vanished_watermark(old, pending_since, issued):
+    """The newest saved tab ID bounds an orphan of a window closed elsewhere.
+
+    Only a settled inventory with no issued removal uses it; a pending
+    creation keeps its own watermark and an issued removal its own proof.
+    """
+    newest = old.get("newestTabId")
+    if pending_since is not None or issued or type(newest) is not int:
+        return None
+    return newest
 
 
 def failure_stage(error):
@@ -625,6 +646,7 @@ DIAGNOSTIC_ID_FIELDS = (
     "missingSavedIds",
     "peerIds",
     "unknownIds",
+    "vanishedIds",
 )
 
 
@@ -1721,17 +1743,20 @@ class Route:
                 job, "dispose_failed", reason=reason, skip="reconciliation_refused"
             )
             raise
+        vanished_since = vanished_watermark(old, pending_since, removal_issued(job))
+        peer_since = pending_since if pending_since is not None else vanished_since
         # Never save the temporary connection over the original receipt.
         with self.maintenance_connector() as client:
             self.capture_connection_diagnostics(job, "reconcile", client=client, reason=reason)
             self.checkpoint(job)
-            peers, digests = self.peer_sources(job, pending_since)
+            peers, digests = self.peer_sources(job, peer_since)
             args = {
                 "old": old,
                 "clientName": job["client_name"],
                 "connectorOrigin": EXTENSION,
                 "removalIssued": removal_issued(job),
                 "pendingSince": pending_since,
+                "vanishedSince": vanished_since,
                 "peers": peers,
             }
             outcome = code(client, failed_cleanup_js(args, remove=False))
@@ -1754,7 +1779,7 @@ class Route:
                 # Peers checkpoint under this lock, so the receipts that excuse
                 # a tab cannot change while the destructive phase runs.
                 with bounded_receipts_lock(self.root):
-                    again, now = self.peer_sources(job, pending_since)
+                    again, now = self.peer_sources(job, peer_since)
                     if again != peers or any(now[i] != digests[i] for i in used):
                         raise Refusal("peer_proof_changed")
                     # Recorded just before the removing call so a retry after an
@@ -1780,7 +1805,7 @@ class Route:
                             if refused in PRE_REMOVAL_REFUSALS
                             else "cleanup_precheck_failed"
                         )
-                    again, now = self.peer_sources(job, pending_since)
+                    again, now = self.peer_sources(job, peer_since)
                     if outcome.get("closed") is True and (
                         again != peers or any(now[i] != digests[i] for i in used)
                     ):
@@ -1790,7 +1815,9 @@ class Route:
             if outcome.get("closed") is not True:
                 raise Refusal("failed_cleanup_uncertain")
             verify_window_closed(old["windowId"], lambda: window_ids(client))
-            job["window_disposition"] = "closed"
+            job["window_disposition"] = (
+                "absent_not_closed_by_route" if outcome.get("vanished") is True else "closed"
+            )
             job["ownership_pending"] = False
 
     def reconcile_scope(self, job):
@@ -1864,13 +1891,17 @@ class Route:
         }
         try:
             pending_since = self.reconcile_scope(job)
-            peers, _ = self.peer_sources(job, pending_since)
+            vanished_since = vanished_watermark(job["metadata"], pending_since, removal_issued(row))
+            peers, _ = self.peer_sources(
+                job, pending_since if pending_since is not None else vanished_since
+            )
             args = {
                 "old": job["metadata"],
                 "clientName": row.get("client_name"),
                 "connectorOrigin": EXTENSION,
                 "removalIssued": removal_issued(row),
                 "pendingSince": pending_since,
+                "vanishedSince": vanished_since,
                 "peers": peers,
             }
             with self.bootstrap(), self.maintenance_connector() as client:
