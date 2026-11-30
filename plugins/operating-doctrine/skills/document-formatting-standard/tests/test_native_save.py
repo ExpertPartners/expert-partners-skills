@@ -726,6 +726,50 @@ class ReviewRegressionTests(unittest.TestCase):
                 json.dumps(self.check(rows, "PreToolUse", tool_name="Execute", tool_input=value)),
             )
 
+    def test_bench_root_add_announcement_before_a_content_write_is_recognized(self):
+        # Exact visible note from the live Company Test Bench root refusal.
+        doc_id = "syntheticChangeLogDocument0001"
+        note = (
+            "I’ll add the scoped Gas receipt to the existing [\\[HQ\\]\\[V1.0\\] Change Log]"
+            f"(https://docs.google.com/document/d/{doc_id}/edit) in HQ Company Core, then run the "
+            "canonical formatter separately."
+        )
+        write = {
+            "command": "PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'\n"
+            f'doc_id = "{doc_id}"\n'
+            'url = "https://docs.googleapis.com/v1/documents/" + doc_id\n'
+            "call(url + ':batchUpdate', method='POST')\nPY"
+        }
+        steering = message("user", [{"type": "text", "text": "Published the handoff."}])
+        rows = skills() + [steering, prose(note)]
+        self.assertEqual({}, self.check(rows, "PreToolUse", tool_name="Execute", tool_input=write))
+        # The note's verb is "add"; the exact document ID is what binds it to this write.
+        bare = prose(f"Next: the [Change Log](https://docs.google.com/document/d/{doc_id}/edit).")
+        self.assertEqual(
+            {}, self.check(skills() + [bare], "PreToolUse", tool_name="Execute", tool_input=write)
+        )
+        for text in [
+            "I’ll add a test to the suite.",
+            f"I won't touch https://docs.google.com/document/d/{doc_id}/edit today.",
+            "Next: the Change Log in HQ Company Core.",
+        ]:
+            with self.subTest(text=text):
+                result = self.check(
+                    skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=write
+                )
+                self.assertIn("Announce", json.dumps(result))
+        self.assertIn(
+            "Announce",
+            json.dumps(
+                self.check(
+                    skills() + [prose(note), steering],
+                    "PreToolUse",
+                    tool_name="Execute",
+                    tool_input=write,
+                )
+            ),
+        )
+
     def test_redirect_and_process_substitution_targets_are_not_run_programs(self):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "loads.py"

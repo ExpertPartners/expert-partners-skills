@@ -444,11 +444,24 @@ def shell_success(name, body):
 NEGATION = r"(?:not|never|won['’]t|don['’]t|didn['’]t|doesn['’]t|isn['’]t|cannot|can['’]t)"
 
 
-def names_target(text, args):
-    """Visible prose that names the exact formatter target announces that destination."""
-    if not args:
-        return False
-    targets = [args.get("--document-id"), args.get("--name")]
+def write_targets(name, value):
+    """Exact identifiers of what this write changes: formatter target, literal IDs or request IDs."""
+    value = operation(value)
+    if name in ("Execute", "Bash"):
+        command = value.get("command", "")
+        args = formatter_args(command)
+        if args:
+            return [args["--document-id"], args["--name"]]
+        return sorted(
+            token
+            for token in set(re.findall(r"(?<![\w-])[A-Za-z0-9_-]{25,}(?![\w-])", command))
+            if re.search(r"\d", token) and re.search(r"[A-Za-z]", token)
+        )
+    return sorted(request_ids(name, value))
+
+
+def names_target(text, targets):
+    """Visible prose that names the exact write target announces that destination."""
     return any(
         any(isinstance(t, str) and len(t) >= 8 and t in sentence for t in targets)
         and not re.search(rf"\b{NEGATION}\b", sentence, re.I)
@@ -1016,7 +1029,11 @@ def check(event, recheck=None):
                 "Before this document write, invoke the existing Skill procedures: "
                 + ", ".join(sorted(missing))
             )
-        elif not any(announcement(p) or names_target(p, formatter_args(command)) for _, p in prose):
+        elif not any(
+            announcement(p)
+            or names_target(p, write_targets(event["tool_name"], event["tool_input"]))
+            for _, p in prose
+        ):
             reason = "Announce the actual resolved save destination in assistant prose before the document write."
         if reason:
             return {
