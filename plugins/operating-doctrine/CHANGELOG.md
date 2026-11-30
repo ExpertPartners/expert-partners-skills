@@ -1,3 +1,6 @@
+## 3.22.0 - 2026-11-30
+
+Apply the November 30 job visibility and Claude Code Projects rules to operating doctrine, Factory routing, startup context and repository instructions. Jobs log a start and update the same entry on finish, Projects auto-continue, credits never constrain work, and the live Change Log keeps seven days with Sunday monthly archiving.
 ## 3.21.9 - 2026-11-30
 
 The formatter accepts the document's verified live name whether it is plain or carries a brand and version prefix. It still refuses an empty or multi-line name, and any name that does not exactly match the live Drive metadata, before any write.
