@@ -169,6 +169,14 @@ report the existing Doc the same way.
   alone, and contributes expected and verified filing counts to the
   existing daily health check. This skill does not create a scheduler or
   its own health report.
+- The existing Factory sweep runs bundled `scripts/inbox_gate.py` before
+  processing any candidate. Pass JSON on standard input with `inbox_id`,
+  `drive_id`, `held_ids`, the managed Drive Get File response's `file` as
+  `source`, and the complete normalized direct-child `listing`. Preserve the
+  connector's completeness flags; do not assume a failed listing is empty.
+  The helper is read-only and the returned IDs are private runtime data,
+  not Health records. A candidate is not authorization to file: complete
+  ownership, content, duplicate, permission and mover checks still apply.
 - Replace stale project uploads with the live version through the existing
   project owner. Verify the canonical source first. If none exists, file the
   source and verify the live link before removing any project copy.
