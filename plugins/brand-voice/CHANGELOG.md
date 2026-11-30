@@ -1,3 +1,6 @@
+## 0.7.12 - 2026-11-30
+
+Reconcile the brand-guardian detail gate with current-authority audience resolution: the ideal client is read from the company's current Ideal Client file for every brand including Expert Partners instead of a hardcoded profile; ideal-client relevance applies to ideal-client-facing drafts while hiring, partner and internal registers are judged against their resolved intended audience; unavailable current context leaves the dependent judgment unassessed rather than falling back. The README now documents the existing GATE FAIL no-score exception.
 ## 0.7.11 - 2026-11-26
 
 Route AG Personal canon, visual guidance, The Strong Ones, Share the Love and Week Wrap through the separate AG Personal brain scopes. Route only the five shared AG playbook, uniqueness, proof, calibrated voice guide and voice summary sources through AG Personal Core for AG Luxury, preserving its homeowner register, all other Luxury routes and source identities.
