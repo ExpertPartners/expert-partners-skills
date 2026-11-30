@@ -202,7 +202,7 @@ retaining browser data. Never clear cookies, delete a profile or sign out to cle
 The M2 is shared by every project and agent. Leftover tabs slow it down and confuse other
 sessions. Follow the HQ Rulebook's Chrome session cleanup rule and the November 27, 2026 Decision Log.
 
-Close the whole Chrome session you opened as soon as the browser step ends and before reporting. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running.
+Close the whole Chrome session you opened as soon as the browser step ends and before reporting, except a recorded pending human-handoff tab, which stays open only until its return or closure condition is met. This applies to a new instance, window or profile session opened with Playwright, Claude in Chrome or any other route on either Mac. If you used a Chrome session someone already had open, close only the tabs you opened and leave their browser running.
 
 - One working tab per task. Reuse it by navigating in place instead of opening a new tab
   for each page.
