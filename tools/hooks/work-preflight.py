@@ -99,8 +99,10 @@ def check(policy, data):
                 return "CAPABILITY_EXISTS" if resolved[
                     "installed"
                 ] else "EXISTING_BUILD_OWNER", resolved
-            if action == "continue" and resolved and not (
-                resolved["replacementApproved"] and target == resolved["ownerSession"]
+            if (
+                action == "continue"
+                and resolved
+                and not (resolved["replacementApproved"] and target == resolved["ownerSession"])
             ):
                 return "EXISTING_OWNER_CONTINUATION", resolved
     # Folder-scoped reads inspect existing work; unscoped name searches can

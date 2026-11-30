@@ -136,6 +136,7 @@ class WorkPreflightTests(unittest.TestCase):
                     },
                 },
             )
+
         self.assertIsNone(run("continue"))
         self.assertEqual(run("replacement_build")[0], "RECONCILE_FIRST")
 
