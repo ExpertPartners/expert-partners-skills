@@ -63,10 +63,21 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
   if (!row[0]) continue;
   const [recovery, decision, implementation, owner, id, tests, aliases, installed, approved, evidence] = row;
   const session = typeof owner === "string" && owner.match(/^https:\/\/app\.factory\.ai\/sessions\/([\w-]+)$/)?.[1];
-  if (row.length !== 10 || !session || !tests || seen.has(id) || !["closed","open"].includes(recovery)) throw new Error("Incomplete or duplicate owning disposition");
+  if (row.length !== 10 || !session || !tests || !id || !["closed","open"].includes(recovery)) throw new Error("Incomplete owning disposition");
+  const next: WorkPolicy["items"][number] = { id, aliases: JSON.parse(aliases), sourceRecovery: recovery, decisionUrl: decision,
+   ownerSession: session, implementation, installed, replacementApproved: approved, evidence: JSON.parse(evidence) };
+  if (seen.has(id)) {
+   // Several Gap rows can legitimately resolve to one capability (for example three retired files replaced by one rebuilt skill).
+   // Rows that agree on every authority field merge. Any disagreement on owner, recovery, closure, install or approval stays a refusal.
+   const prior = items.find(i => i.id === id)!;
+   if (prior.sourceRecovery !== next.sourceRecovery || prior.decisionUrl !== next.decisionUrl || prior.ownerSession !== next.ownerSession ||
+    prior.installed !== next.installed || prior.replacementApproved !== next.replacementApproved) throw new Error("Conflicting duplicate owning disposition");
+   prior.aliases = [...new Set([...prior.aliases, ...next.aliases])];
+   prior.evidence = [...new Set([...prior.evidence, ...next.evidence])];
+   continue;
+  }
   seen.add(id);
-  items.push({ id, aliases: JSON.parse(aliases), sourceRecovery: recovery, decisionUrl: decision,
-   ownerSession: session, implementation, installed, replacementApproved: approved, evidence: JSON.parse(evidence) });
+  items.push(next);
  }
  // A closed cell without its decision receipt is incomplete authority, not an
  // implicit permission for a later cell edit to reopen it.
