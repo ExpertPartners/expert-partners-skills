@@ -624,7 +624,7 @@ class Controller:
         return (
             f"{head} Keep the approved scope, do not start new workstreams, and do not treat this "
             "as founder approval. If you are waiting on a genuine founder decision or are "
-            f"finished, say so instead of resuming. [{MARKER} {nonce}]"
+            f"finished, say so instead of resuming. Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule. [{MARKER} {nonce}]"
         )
 
     def verify_progress(self, session_id, messages):
