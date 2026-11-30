@@ -21,6 +21,11 @@ OWNER_RETENTION = 30 * 24 * 3600
 NO_ARTIFACTS = "failed_no_artifacts_by_census"
 NO_GENERATION = "failed_no_artifacts_by_generation"
 SWEEP_LOG = "unowned-sweep.log"
+# Decisions the previous sweep already logged. A sweep runs every minute, so
+# rewriting every unchanged hold each run grew the logs by gigabytes a month.
+SWEEP_STATE = "unowned-sweep-state.json"
+SWEEP_STDOUT_LOG = "sweep-cleanup.log"
+SWEEP_LOG_LIMIT = 4 * 1024 * 1024
 # A signed-in session that no browser job owns is never closed by a sweep.
 PROTECTED_HOSTS = ("grok.com", "x.ai")
 
@@ -635,6 +640,60 @@ def sweep_log(root, row):
     return row
 
 
+def decision_key(row):
+    return json.dumps({k: v for k, v in row.items() if k not in ("at", "repeated")}, sort_keys=True)
+
+
+def trim_log(path, limit=SWEEP_LOG_LIMIT, keep=None):
+    """Bound a log in place, so a writer holding it open in append mode still lands in it.
+
+    Lines `keep` accepts survive first, newest last; the result is at most half the limit.
+    """
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size <= limit:
+            return False
+    except OSError:
+        return False
+    fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r+b") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        lines = stream.read().splitlines(keepends=True)
+        kept = [x for x in lines if keep is None or keep(x)]
+        budget, tail = limit // 2, []
+        for line in reversed(kept):
+            budget -= len(line)
+            if budget < 0:
+                break
+            tail.append(line)
+        stream.seek(0)
+        stream.truncate()
+        stream.write(b"".join(reversed(tail)))
+    return True
+
+
+def lasting_decision(line):
+    """Closures and failures stay in the log; repeated holds are what grow it."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(row, dict) and row.get("action") not in ("held", "none")
+
+
+def trim_sweep_stdout(root):
+    """Trim launchd's stdout log only when this process appends to that same file."""
+    path = Path(root).expanduser() / SWEEP_STDOUT_LOG
+    try:
+        out, log = os.fstat(sys.stdout.fileno()), os.lstat(path)
+        appending = fcntl.fcntl(sys.stdout.fileno(), fcntl.F_GETFL) & os.O_APPEND
+    except (OSError, ValueError, AttributeError):
+        return False
+    if (out.st_dev, out.st_ino) != (log.st_dev, log.st_ino) or not appending:
+        return False
+    sys.stdout.flush()
+    return trim_log(path)
+
+
 def protected_hosts(config):
     extra = config.get("protected_hosts") or []
     return tuple(PROTECTED_HOSTS) + tuple(x for x in extra if isinstance(x, str) and x)
@@ -754,10 +813,13 @@ def sweep_unowned(config):
     session or a foreign group is held and logged, never closed. One held job
     holds its whole session, because the exact finish runs per session.
     """
-    from native_tab_ownership import finish as finish_native
-
-    finish_native(config)
     root = Path(config["state_dir"]).expanduser()
+    trim_log(root / SWEEP_LOG, keep=lasting_decision)
+    try:
+        previous = set(json.loads((root / SWEEP_STATE).read_text()))
+    except (OSError, ValueError, TypeError):
+        previous = set()
+    current = set()
     hosts = protected_hosts(config)
     live = live_sessions()
     report = []
@@ -765,19 +827,37 @@ def sweep_unowned(config):
     held_sessions = set()
     census = {}
 
+    def record(row):
+        key = decision_key(row)
+        current.add(key)
+        if key in previous:
+            report.append({"at": time.time(), **row, "repeated": True})
+        else:
+            report.append(sweep_log(root, row))
+
     def hold(reason, job, session=None, window=None):
-        report.append(
-            sweep_log(
-                root,
-                {
-                    "action": "held",
-                    "reason": reason,
-                    "job": job,
-                    "session": session,
-                    "window": window,
-                },
-            )
+        record(
+            {
+                "action": "held",
+                "reason": reason,
+                "job": job,
+                "session": session,
+                "window": window,
+            }
         )
+
+    from native_tab_ownership import finish as finish_native
+
+    try:
+        finish_native(config)
+    except Exception as error:
+        # A locked screen or a busy Chrome refuses the Aqua helper. Skipping the
+        # native pass defers it to the next minute; it must not cancel the
+        # receipt-owned closes below.
+        from aqua_cleanup import AquaRefusal
+
+        detail = str(error) if isinstance(error, AquaRefusal) else type(error).__name__
+        record({"action": "deferred", "reason": "native_finish_unavailable", "detail": detail})
 
     for path in sorted((root / "owners").glob("*.json")):
         try:
@@ -847,7 +927,14 @@ def sweep_unowned(config):
                     hold("session_has_held_job", job_id, session_id, metadata.get("windowId"))
             continue
         windows = {job_id: metadata.get("windowId") for job_id, metadata in jobs}
-        for outcome in sweep(config, session_id):
+        try:
+            outcomes = sweep(config, session_id)
+        except Exception:
+            # One session's refused finish leaves the others to close this run.
+            for job_id, window_id in windows.items():
+                hold("session_finish_unavailable", job_id, session_id, window_id)
+            continue
+        for outcome in outcomes:
             if outcome["job_id"] not in windows:
                 continue
             report.append(
@@ -863,8 +950,55 @@ def sweep_unowned(config):
                 )
             )
     if not report:
-        sweep_log(root, {"action": "none", "reason": "nothing_to_close"})
+        row = {"action": "none", "reason": "nothing_to_close"}
+        current.add(decision_key(row))
+        if decision_key(row) not in previous:
+            sweep_log(root, row)
+    state = root / SWEEP_STATE
+    temporary = state.with_name(state.name + ".tmp")
+    temporary.write_text(json.dumps(sorted(current)))
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, state)
     return report
+
+
+def sweep_unowned_passes(config):
+    """Run every sweep pass even when one fails, and report the failure as a decision."""
+    root = Path(config["state_dir"]).expanduser()
+    report, failed = [], False
+    passes = (
+        ("sweep_unowned", sweep_unowned),
+        ("reap_stale_facades", reap_stale_facades),
+        ("reap_orphan_isolation_tabs", reap_orphan_isolation_tabs),
+    )
+    for name, sweep_pass in passes:
+        try:
+            report += sweep_pass(config)
+        except Exception as error:
+            failed = True
+            report.append(
+                sweep_log(
+                    root,
+                    {
+                        "action": "failed",
+                        "reason": name,
+                        "detail": type(error).__name__,
+                    },
+                )
+            )
+    return report, failed
+
+
+def sweep_summary(report):
+    counts = {}
+    for row in report:
+        key = "%s:%s" % (row.get("action"), row.get("reason"))
+        counts[key] = counts.get(key, 0) + 1
+    return {
+        "at": time.time(),
+        "counts": counts,
+        "changed": [row for row in report if not row.get("repeated")],
+    }
 
 
 def main():
@@ -898,9 +1032,10 @@ def main():
             args.reference,
         )
     elif args.sweep_unowned:
-        report = (
-            sweep_unowned(config) + reap_stale_facades(config) + reap_orphan_isolation_tabs(config)
-        )
+        trim_sweep_stdout(config["state_dir"])
+        report, failed = sweep_unowned_passes(config)
+        print(json.dumps(sweep_summary(report)))
+        return 1 if failed else 0
     elif args.sweep:
         report = sweep(config, args.session)
     else:
