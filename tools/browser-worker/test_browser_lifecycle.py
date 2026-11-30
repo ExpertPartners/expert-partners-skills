@@ -51,7 +51,35 @@ class LifecycleTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 self.assertEqual(lifecycle.main(), 0)
-            self.assertEqual(json.loads(output.getvalue()), rows)
+            summary = json.loads(output.getvalue())
+            self.assertEqual(summary["counts"], {"held:owner_job_running": 1})
+            self.assertEqual(summary["changed"], rows)
+
+    def test_unowned_sweep_cli_runs_every_pass_and_fails_loudly(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "route.json"
+            config.write_text(json.dumps({"state_dir": directory}))
+            closed = [{"action": "closed", "reason": "orphan_isolation_tab", "tab": 3}]
+            with (
+                patch.object(
+                    sys, "argv", ["browser_lifecycle", "--config", str(config), "--sweep-unowned"]
+                ),
+                patch.object(lifecycle, "sweep_unowned", side_effect=RuntimeError("boom")),
+                patch.object(lifecycle, "reap_stale_facades", return_value=[]),
+                patch.object(lifecycle, "reap_orphan_isolation_tabs", return_value=closed),
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(lifecycle.main(), 1)
+            summary = json.loads(output.getvalue())
+            self.assertEqual(
+                summary["counts"],
+                {"failed:sweep_unowned": 1, "closed:orphan_isolation_tab": 1},
+            )
+            logged = (Path(directory) / lifecycle.SWEEP_LOG).read_text()
+            self.assertIn('"reason": "sweep_unowned"', logged)
 
     def setUp(self):
         self.sessions = tempfile.TemporaryDirectory()
@@ -696,6 +724,93 @@ const connector={context:()=>({pages:()=>[connector]}),evaluate:async(fn,arg)=>f
                 "window_census_unavailable",
             ],
         )
+
+    def test_unowned_sweep_logs_each_hold_once_until_it_changes(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.unowned_fixture(root)
+            log = Path(root) / lifecycle.SWEEP_LOG
+            with (
+                patch.object(
+                    lifecycle, "window_tabs", return_value=[{"windowId": 5, "groupId": 7}]
+                ),
+                patch.object(lifecycle, "control", return_value={"ok": True}),
+            ):
+                lifecycle.sweep_unowned({"state_dir": root})
+                first = len(log.read_text().splitlines())
+                again = lifecycle.sweep_unowned({"state_dir": root})
+                # The mocked close never finishes job 1, so only its close repeats.
+                repeated = [json.loads(x) for x in log.read_text().splitlines()[first:]]
+                self.assertEqual([x["action"] for x in repeated], ["closed"])
+                first = len(log.read_text().splitlines())
+                held = [x for x in again if x["action"] == "held"]
+                self.assertTrue(held)
+                self.assertTrue(all(x["repeated"] for x in held))
+                (Path(self.sessions.name) / "running").unlink()
+                changed = lifecycle.sweep_unowned({"state_dir": root})
+            new_rows = [json.loads(x) for x in log.read_text().splitlines()[first:]]
+            self.assertEqual(
+                [(x["job"], x["reason"]) for x in new_rows if x["action"] == "held"],
+                [("2" * 32, "owner_active_without_live_session")],
+            )
+            self.assertEqual(
+                [x["job"] for x in changed if not x.get("repeated") and x["action"] == "held"],
+                ["2" * 32],
+            )
+
+    def test_unowned_sweep_survives_a_refused_native_pass(self):
+        aqua = load("aqua_cleanup")
+        native = load("native_tab_ownership")
+        with tempfile.TemporaryDirectory() as root:
+            self.unowned_fixture(root)
+            with (
+                patch.object(
+                    native,
+                    "finish",
+                    side_effect=[aqua.AquaRefusal("aqua_helper_refused"), []],
+                ),
+                patch.object(
+                    lifecycle, "window_tabs", return_value=[{"windowId": 5, "groupId": 7}]
+                ),
+                patch.object(lifecycle, "control", return_value={"ok": True}) as control,
+            ):
+                report = lifecycle.sweep_unowned({"state_dir": root})
+            self.assertEqual(control.call_args.args[2]["job_id"], "1" * 32)
+            self.assertIn(
+                ("deferred", "native_finish_unavailable", "aqua_helper_refused"),
+                [(x["action"], x["reason"], x.get("detail")) for x in report],
+            )
+
+    def test_unowned_sweep_holds_a_session_whose_finish_is_refused(self):
+        aqua = load("aqua_cleanup")
+        native = load("native_tab_ownership")
+        with tempfile.TemporaryDirectory() as root:
+            self.unowned_fixture(root)
+            with (
+                patch.object(native, "finish", side_effect=aqua.AquaRefusal("aqua_helper_refused")),
+                patch.object(
+                    lifecycle, "window_tabs", return_value=[{"windowId": 5, "groupId": 7}]
+                ),
+                patch.object(lifecycle, "control") as control,
+            ):
+                report = lifecycle.sweep_unowned({"state_dir": root})
+            control.assert_not_called()
+            by_job = {x.get("job"): x["reason"] for x in report}
+            self.assertEqual(by_job["1" * 32], "session_finish_unavailable")
+            self.assertEqual(by_job["2" * 32], "owner_job_running")
+
+    def test_trim_log_keeps_closures_and_bounds_an_open_appender(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "sweep.log"
+            hold = json.dumps({"action": "held", "reason": "x", "job": "y" * 200}) + "\n"
+            closed = json.dumps({"action": "closed", "reason": "finished", "job": "z"}) + "\n"
+            path.write_text(hold * 50 + closed + hold * 50)
+            appender = open(path, "a")
+            self.addCleanup(appender.close)
+            self.assertTrue(lifecycle.trim_log(path, limit=4096, keep=lifecycle.lasting_decision))
+            appender.write("after\n")
+            appender.flush()
+            self.assertEqual(path.read_text(), closed + "after\n")
+            self.assertFalse(lifecycle.trim_log(path, limit=4096))
 
     def test_unowned_sweep_logs_a_run_that_found_nothing(self):
         with tempfile.TemporaryDirectory() as root:
