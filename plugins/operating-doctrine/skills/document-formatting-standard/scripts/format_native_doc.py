@@ -1197,7 +1197,7 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         "Invalid native file identity",
     )
     require(
-        re.fullmatch(r"\[[A-Za-z][A-Za-z-]*\]\[V\d+\.\d+\] .+", name),
+        isinstance(name, str) and name.strip() == name and name and "\n" not in name,
         "Resolve the current canonical document name before formatting",
     )
     require(document_id != rulebook_id, "The formatter never modifies its authority")

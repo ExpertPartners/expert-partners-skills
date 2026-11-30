@@ -995,6 +995,28 @@ class ReviewRegressionTests(unittest.TestCase):
             self.assertNotIsInstance(caught.exception, fmt.RevisionMismatch)
             self.assertIn("after earlier chunks applied", str(caught.exception))
 
+    def test_verified_plain_live_name_is_formatted_like_a_prefixed_name(self):
+        plain = "Synthetic Save"
+
+        class Plain(self.API):
+            def json(self, url, method="GET", body=None):
+                result = super().json(url, method, body)
+                if method == "GET" and "/drive/" in url and "/authority" not in url:
+                    result["name"] = plain
+                return result
+
+        api = Plain()
+        with patch.object(fmt, "verify_native"), patch.object(fmt, "verify_pdf"):
+            receipt = fmt.format_doc(api, "synthetic", "authority", plain, "home")
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(plain, receipt["name"])
+        self.assertTrue(api.writes)
+        for unverified in [NAME, plain + " ", "", " \n", "Synthetic\nSave"]:
+            api = Plain()
+            with self.subTest(name=unverified), self.assertRaises(ValueError):
+                fmt.format_doc(api, "synthetic", "authority", unverified, "home")
+            self.assertEqual([], api.writes)
+
     def test_malformed_receipt_returns_a_structured_block(self):
         raw = json.loads(RECEIPT.split(hook.MARKER)[1])
         for receipt in [{k: v for k, v in raw.items() if k != "url"}, [], {**raw, "parents": None}]:
