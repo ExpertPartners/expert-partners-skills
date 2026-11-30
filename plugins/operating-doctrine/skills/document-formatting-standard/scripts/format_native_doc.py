@@ -11,6 +11,9 @@ from pathlib import Path
 import re
 import shlex
 import sys
+import time
+import unicodedata
+import urllib.error
 import urllib.request
 
 MARKER = "NATIVE_DOC_VERIFIED "
@@ -20,6 +23,12 @@ NATIVE_READ = "mcp__Google_Docs__read_doc"
 NATIVE_WRITE = "mcp__Google_Docs__update_doc"
 NATIVE_META = "mcp__Google_Drive__get_file_metadata"
 NATIVE_PDF = "mcp__Google_Drive__download_file_content"
+# Docs batchUpdate has payload and execution-time limits, and the existing adapter
+# times out after 60 seconds, so large documents are written in bounded chunks.
+MAX_BATCH_REQUESTS = 400
+MAX_BATCH_BYTES = 1_000_000
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+RETRY_DELAYS = (2, 5, 15, 30)
 
 
 def digest(value):
@@ -61,18 +70,37 @@ def policy(text):
     }
 
 
-def paragraphs(doc):
+def body_of(doc):
     tabs = doc.get("tabs", [])
     require(
         not tabs or (len(tabs) == 1 and not tabs[0].get("childTabs")),
         "Multi-tab documents need their owning layout procedure",
     )
-    body = doc.get("body") or tabs[0]["documentTab"]["body"]
-    require(
-        all("paragraph" in x or "sectionBreak" in x for x in body["content"]),
-        "Tables and special layouts need their owning layout procedure",
-    )
-    result = [x for x in body["content"] if "paragraph" in x]
+    return doc.get("body") or tabs[0]["documentTab"]["body"]
+
+
+def walk(content, in_table=False):
+    """Yield (paragraph, in_table) in document order, descending into table cells."""
+    for x in content:
+        if "paragraph" in x:
+            yield x, in_table
+        elif "table" in x:
+            for row in x["table"].get("tableRows", []):
+                for cell in row.get("tableCells", []):
+                    yield from walk(cell.get("content", []), True)
+        else:
+            require(
+                "sectionBreak" in x,
+                "Tables of contents and other special elements need their owning layout procedure",
+            )
+
+
+def table_starts(doc):
+    return {p["startIndex"] for p, inside in walk(body_of(doc)["content"]) if inside}
+
+
+def paragraphs(doc):
+    result = [p for p, _ in walk(body_of(doc)["content"])]
     require(
         all("textRun" in e for x in result for e in x["paragraph"].get("elements", [])),
         "Non-text elements need their owning layout procedure",
@@ -173,11 +201,13 @@ def supported_layout(doc):
     )
     size = style.get("pageSize", {})
     width, height = size.get("width", {}), size.get("height", {})
+    # Letter and A4, in portrait or landscape orientation.
+    known = [(612, 792), (595.276, 841.89)]
     require(
         width.get("unit") == height.get("unit") == "PT"
         and any(
             abs(width.get("magnitude", 0) - w) < 1 and abs(height.get("magnitude", 0) - h) < 1
-            for w, h in [(612, 792), (595.276, 841.89)]
+            for w, h in known + [(h, w) for w, h in known]
         ),
         "Unknown or special page layout needs its owning procedure",
     )
@@ -240,8 +270,20 @@ def preparation(doc, name):
     require(nonempty, "Empty document has no saved content to verify")
     title = title_subject(name)
     requests = []
-    # Delete spacer-only paragraphs backwards, never the mandatory final newline.
-    for item in reversed(items[:-1]):
+    # Delete top-level spacer paragraphs backwards, never the mandatory final newline.
+    # Cells keep their required paragraph, and the Docs API refuses deleting the
+    # newline that borders a table, so paragraphs next to a table stay.
+    top = body_of(doc)["content"]
+    keep = set()
+    for i, element in enumerate(top):
+        if "table" in element:
+            for j in (i - 1, i + 1):
+                if 0 <= j < len(top) and "paragraph" in top[j]:
+                    keep.add(top[j]["startIndex"])
+    last = max(x["startIndex"] for x in top if "paragraph" in x)
+    for item in reversed([x for x in top if "paragraph" in x]):
+        if item["startIndex"] == last or item["startIndex"] in keep:
+            continue
         if not text_of(item).strip():
             requests.append(
                 {
@@ -250,8 +292,14 @@ def preparation(doc, name):
                     }
                 }
             )
-    has_title = nonempty[0]["paragraph"].get("paragraphStyle", {}).get("namedStyleType") == "TITLE"
-    if not has_title and text_of(nonempty[0]).strip() != title:
+    inside = table_starts(doc)
+    has_title = (
+        nonempty[0]["startIndex"] not in inside
+        and nonempty[0]["paragraph"].get("paragraphStyle", {}).get("namedStyleType") == "TITLE"
+    )
+    if nonempty[0]["startIndex"] in inside or (
+        not has_title and text_of(nonempty[0]).strip() != title
+    ):
         requests.append({"insertText": {"location": {"index": 1}, "text": title + "\n"}})
         requests.append(
             {
@@ -267,6 +315,10 @@ def preparation(doc, name):
 
 def style_requests(doc, spec, name):
     items = [x for x in paragraphs(doc) if text_of(x).strip()]
+    require(
+        not items or items[0]["startIndex"] not in table_starts(doc),
+        "The document title must precede any table",
+    )
     result = []
     for index, item in enumerate(items):
         p = item["paragraph"]
@@ -319,13 +371,15 @@ def style_requests(doc, spec, name):
 
 
 def verify_native(doc, spec, name):
+    by_start = {x["startIndex"]: x for x in paragraphs(doc)}
+    styles = doc.get("namedStyles", {}).get("styles", [])
+    if not styles and doc.get("tabs"):
+        styles = doc["tabs"][0].get("documentTab", {}).get("namedStyles", {}).get("styles", [])
     for request in style_requests(doc, spec, name):
         if "updateParagraphStyle" not in request:
             continue
         expected = request["updateParagraphStyle"]
-        item = next(
-            x for x in paragraphs(doc) if x["startIndex"] == expected["range"]["startIndex"]
-        )
+        item = by_start[expected["range"]["startIndex"]]
         actual = item["paragraph"].get("paragraphStyle", {})
         for key, value in expected["paragraphStyle"].items():
             got = actual.get(key)
@@ -337,9 +391,6 @@ def verify_native(doc, spec, name):
                 }
             require(got == value, "Native paragraph style or spacing mismatch")
         named = item["paragraph"].get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
-        styles = doc.get("namedStyles", {}).get("styles", [])
-        if not styles and doc.get("tabs"):
-            styles = doc["tabs"][0].get("documentTab", {}).get("namedStyles", {}).get("styles", [])
         base = {}
         for kind in ["NORMAL_TEXT", named]:
             base.update(
@@ -367,6 +418,14 @@ def verify_native(doc, spec, name):
             )
 
 
+def symbol(char):
+    """Emoji and pictographs render from fallback fonts, often as one private-use glyph."""
+    return ord(char) >= 0x2000 and (
+        unicodedata.category(char) in ("So", "Sk", "Cf", "Co", "Cn", "Mn")
+        or 0xFE00 <= ord(char) <= 0xFE0F
+    )
+
+
 def verify_pdf(pdf, doc, spec):
     # Export is the independent effective-size evidence when native defaults are omitted.
     from pypdf import PdfReader
@@ -380,32 +439,74 @@ def verify_pdf(pdf, doc, spec):
             scale = math.hypot(tm[2] * cm[0] + tm[3] * cm[2], tm[2] * cm[1] + tm[3] * cm[3])
             effective = size * scale * float(page.get("/UserUnit", 1))
             for char in text:
-                if not char.isspace():
+                if not char.isspace() and not symbol(char):
                     actual.append((char, str((font or {}).get("/BaseFont", "")), effective))
 
         page.extract_text(visitor_text=visit)
-    expected = []
+    # Ordered segments: running text must match exactly; a table's cells may be
+    # extracted line by line across columns, so each table matches as a multiset.
+    segments = []
+    inside = table_starts(doc)
     for index, item in enumerate(x for x in paragraphs(doc) if text_of(x).strip()):
         named = item["paragraph"].get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
         require(
             (index != 0 or named == "TITLE") and named in spec["sizes"],
             "Native TITLE or named paragraph style missing",
         )
-        expected.extend((c, spec["sizes"][named]) for c in text_of(item) if not c.isspace())
-    require(
-        "".join(c for c, _, _ in actual) == "".join(c for c, _ in expected),
-        "Native PDF text does not exactly match saved title and body",
-    )
-    require(
-        all(
-            "Poppins" in font
-            and not re.search("bold|italic|oblique", font, re.I)
-            and abs(size - want[1]) < 0.005
-            for (_, font, size), want in zip(actual, expected)
-        ),
-        "Native PDF effective font or size mismatch",
-    )
+        kind = "table" if item["startIndex"] in inside else "text"
+        if not segments or segments[-1][0] != kind:
+            segments.append((kind, []))
+        segments[-1][1].extend(
+            (c, spec["sizes"][named]) for c in text_of(item) if not c.isspace() and not symbol(c)
+        )
+    expected = [pair for _, chars in segments for pair in chars]
     require(bool(expected), "No rendered text verified")
+    require(
+        len(actual) == len(expected),
+        f"Native PDF text length differs from the saved document ({len(actual)} rendered, "
+        f"{len(expected)} saved characters)",
+    )
+    position = 0
+    for kind, chars in segments:
+        rendered = actual[position : position + len(chars)]
+        if kind == "text":
+            for offset, ((char, _, _), (want, _)) in enumerate(zip(rendered, chars)):
+                require(
+                    char == want,
+                    f"Native PDF text does not match the saved document at character {position + offset}",
+                )
+            pairs = zip(rendered, chars)
+        else:
+            require(
+                sorted(c for c, _, _ in rendered) == sorted(c for c, _ in chars),
+                f"Native PDF table text does not match the saved table at character {position}",
+            )
+            pairs = zip(
+                sorted(rendered, key=lambda x: (x[0], x[2])), sorted(chars, key=lambda x: x)
+            )
+        for (char, font, size), (_, want) in pairs:
+            require(
+                ("Poppins" in font or ord(char) >= 0x2000)
+                and not re.search("bold|italic|oblique", font, re.I)
+                and abs(size - want) < 0.005,
+                f"Native PDF effective font or size mismatch for {char!r} ({font or 'unnamed'} "
+                f"{size:.2f}pt, expected Poppins {want}pt)",
+            )
+        position += len(chars)
+
+
+class GoogleError(ValueError):
+    pass
+
+
+def google_failure(what, status, raw):
+    detail = ""
+    try:
+        error = json.loads(raw).get("error", {})
+        detail = error.get("message", "") if isinstance(error, dict) else str(error)
+    except (ValueError, AttributeError):
+        detail = (raw or "")[:300]
+    return GoogleError(f"{what} failed with HTTP {status}: {detail or 'no error detail'}")
 
 
 class Google:
@@ -415,34 +516,105 @@ class Google:
         self.adapter = importlib.util.module_from_spec(module)
         module.loader.exec_module(self.adapter)
         self.subject = subject
+        self.sleep = time.sleep
+
+    def fetch(self, url, scope, timeout=300):
+        """Untruncated read with the adapter's own delegated token.
+
+        The adapter's tool response is capped for chat use, which truncates the
+        Docs JSON of large documents, so complete reads mint a token instead.
+        """
+        for attempt in range(len(RETRY_DELAYS) + 1):
+            token = self.adapter.mint_token(self.subject, self.adapter.SCOPES[scope])
+            request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return response.read()
+            except urllib.error.HTTPError as error:
+                status, raw = error.code, error.read().decode("utf-8", "replace")
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+                status, raw = "network", str(error)
+            if attempt == len(RETRY_DELAYS) or status not in RETRY_STATUSES + ("network",):
+                raise google_failure("Google read " + url.split("?")[0], status, raw)
+            self.sleep(RETRY_DELAYS[attempt])
 
     def request(self, url, method="GET", body=None):
-        result = self.adapter.google_api(
-            {
-                "url": url,
-                "method": method,
-                "body": body,
-                "subject": self.subject,
-                "scopes": ["docs", "drive"],
-            }
-        )
-        require(
-            result.get("status") == 200 and not result.get("truncated"),
-            "Existing Google route failed or returned incomplete content",
-        )
-        return result["response"]
+        if method == "GET":
+            scope = "docs" if "docs.googleapis.com" in url else "drive"
+            return self.fetch(url, scope).decode("utf-8", "replace")
+        # Writes keep the existing adapter route and its edit guard.
+        for attempt in range(len(RETRY_DELAYS) + 1):
+            result = self.adapter.google_api(
+                {
+                    "url": url,
+                    "method": method,
+                    "body": body,
+                    "subject": self.subject,
+                    "scopes": ["docs", "drive"],
+                }
+            )
+            if result.get("error"):
+                raise GoogleError("Existing Google route refused the write: " + result["error"])
+            status = result.get("status")
+            if status == 200:
+                require(
+                    not result.get("truncated"),
+                    "Google write response exceeded the adapter limit; reduce MAX_BATCH_REQUESTS",
+                )
+                return result["response"]
+            if attempt == len(RETRY_DELAYS) or status not in RETRY_STATUSES:
+                raise google_failure(
+                    "Google write " + url.split("?")[0], status, result.get("response")
+                )
+            self.sleep(RETRY_DELAYS[attempt])
 
     def json(self, url, method="GET", body=None):
         return json.loads(self.request(url, method, body))
 
     def pdf(self, document_id):
-        token = self.adapter.mint_token(self.subject, self.adapter.SCOPES["drive"])
-        request = urllib.request.Request(
+        return self.fetch(
             f"https://www.googleapis.com/drive/v3/files/{document_id}/export?mimeType=application%2Fpdf",
-            headers={"Authorization": "Bearer " + token},
+            "drive",
+            timeout=600,
         )
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read()
+
+
+def chunks(requests, max_requests=MAX_BATCH_REQUESTS, max_bytes=MAX_BATCH_BYTES):
+    """Split ordered requests into batches under the count and payload limits."""
+    batch, size = [], 0
+    for request in requests:
+        length = len(json.dumps(request))
+        require(length <= max_bytes, "A single formatting request exceeds the batch payload limit")
+        if batch and (len(batch) >= max_requests or size + length > max_bytes):
+            yield batch
+            batch, size = [], 0
+        batch.append(request)
+        size += length
+    if batch:
+        yield batch
+
+
+def batch_update(api, document_id, revision, requests):
+    """Apply ordered requests in chunks, each guarded by the revision the previous one produced."""
+    url = "https://docs.googleapis.com/v1/documents/" + document_id + ":batchUpdate"
+    parts = list(chunks(requests))
+    for number, part in enumerate(parts, 1):
+        try:
+            reply = api.json(
+                url, "POST", {"writeControl": {"requiredRevisionId": revision}, "requests": part}
+            )
+        except ValueError as error:
+            raise ValueError(
+                f"Formatting write chunk {number} of {len(parts)} failed"
+                + (" after earlier chunks applied" if number > 1 else "")
+                + f": {error}"
+            ) from error
+        revision = (reply.get("writeControl") or {}).get("requiredRevisionId")
+        require(
+            number == len(parts) or (isinstance(revision, str) and revision),
+            f"Formatting write chunk {number} of {len(parts)} returned no revision for the next chunk",
+        )
+    return revision
 
 
 def recheck_receipt(api, receipt):
@@ -1020,7 +1192,6 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         authority["version"] == api.json(base + rulebook_id + fields)["version"],
         "Rulebook changed during read",
     )
-    url = "https://docs.googleapis.com/v1/documents/" + document_id
     doc = read_native(api, document_id)
     projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
     style_requests(doc, spec, name)  # Refuse unsupported layouts before any write.
@@ -1033,20 +1204,9 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         for request in requests
     )
     if requests:
-        api.json(
-            url + ":batchUpdate",
-            "POST",
-            {"writeControl": {"requiredRevisionId": doc["revisionId"]}, "requests": requests},
-        )
+        batch_update(api, document_id, doc["revisionId"], requests)
         doc = read_native(api, document_id)
-    api.json(
-        url + ":batchUpdate",
-        "POST",
-        {
-            "writeControl": {"requiredRevisionId": doc["revisionId"]},
-            "requests": style_requests(doc, spec, name),
-        },
-    )
+    batch_update(api, document_id, doc["revisionId"], style_requests(doc, spec, name))
     saved = read_native(api, document_id)
     require(
         source_projection_integrity("".join(text_of(x) for x in paragraphs(saved)))
@@ -1149,7 +1309,8 @@ def main():
             print(str(error), file=sys.stderr)
             return 1
         print(
-            "Native formatting/readback failed; no verified save receipt. Inspect the exact document before retrying.",
+            f"Native formatting/readback failed: {error or type(error).__name__}. "
+            "No verified save receipt. Fix this cause before retrying the same document.",
             file=sys.stderr,
         )
         return 1

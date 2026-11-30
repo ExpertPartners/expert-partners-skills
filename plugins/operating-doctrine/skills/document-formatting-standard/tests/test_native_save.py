@@ -374,7 +374,7 @@ class FormattingTests(unittest.TestCase):
 
     def test_special_layouts_refuse_before_flattening(self):
         with self.assertRaises(ValueError):
-            fmt.paragraphs({"body": {"content": [{"table": {}}]}})
+            fmt.paragraphs({"body": {"content": [{"tableOfContents": {}}]}})
         with self.assertRaises(ValueError):
             fmt.paragraphs({"tabs": [{}, {}]})
         bulleted = doc(paragraph("Bullet\n"))
