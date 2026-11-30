@@ -114,6 +114,9 @@ jobs:
       - name: Native document save contract tests
         run: python3 -m unittest discover -s plugins/operating-doctrine/skills/document-formatting-standard/tests -v
 
+      - name: Deep Research inbox manifest tests
+        run: python3 -m unittest discover -s plugins/research-ops/skills/research-intake/tests -v
+
   gitleaks:
     name: gitleaks secret scan (full history)
     runs-on: ubuntu-latest
