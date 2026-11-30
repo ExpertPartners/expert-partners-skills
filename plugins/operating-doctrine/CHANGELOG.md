@@ -1,3 +1,6 @@
+## 3.21.1 - 2026-11-30
+
+The unowned browser sweep now logs a hold only when it is new or changed, bounds its two logs in place, and keeps closing windows when the Aqua helper refuses. On the M2 the sweep runs every minute and rewrote about 270 unchanged holds each run, so each log had grown past 120 MB. A refused native finish used to abort the whole run, which skipped the receipt-owned closes, the stale facade retirement and the orphan tab pass. Each pass now runs on its own, a refusal is recorded as a deferred decision, and a failed pass still exits nonzero.
 ## 3.21.0 - 2026-11-30
 
 Every session start and resume path now carries the November 29, 2026 rule that anything starting work first assumes it may be picking up an old job. It reads the HQ Change Log from the newest entry down, checks find_owner, treats logged work as done and continues from where the work is. Changed the standing yes start hook, the factory-operator and operating-doctrine skills, AGENTS.md, the Factory connection instructions and the flight controller resume and nudge message.
