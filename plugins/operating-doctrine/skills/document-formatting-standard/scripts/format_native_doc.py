@@ -30,6 +30,8 @@ MAX_BATCH_REQUESTS = 400
 MAX_BATCH_BYTES = 1_000_000
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 RETRY_DELAYS = (2, 5, 15, 30)
+REVISION_ATTEMPTS = 3
+REVISION_DELAYS = (2, 5)
 
 
 def digest(value):
@@ -500,6 +502,15 @@ class GoogleError(ValueError):
     pass
 
 
+class RevisionMismatch(ValueError):
+    """Another writer moved the document before the first chunk applied, so nothing landed."""
+
+
+def is_revision_mismatch(error):
+    message = str(error)
+    return "HTTP 400" in message and "does not match the latest revision" in message
+
+
 def google_failure(what, status, raw):
     detail = ""
     try:
@@ -601,8 +612,12 @@ def chunks(requests, max_requests=MAX_BATCH_REQUESTS, max_bytes=MAX_BATCH_BYTES)
         yield batch
 
 
-def batch_update(api, document_id, revision, requests):
-    """Apply ordered requests in chunks, each guarded by the revision the previous one produced."""
+def batch_update(api, document_id, revision, requests, earlier_writes=False):
+    """Apply ordered requests in chunks, each guarded by the revision the previous one produced.
+
+    A revision mismatch on the first chunk of the first write raises RevisionMismatch, because
+    nothing has landed and the caller can safely re-read and re-plan. Any later failure fails closed.
+    """
     url = "https://docs.googleapis.com/v1/documents/" + document_id + ":batchUpdate"
     parts = list(chunks(requests))
     for number, part in enumerate(parts, 1):
@@ -611,11 +626,15 @@ def batch_update(api, document_id, revision, requests):
                 url, "POST", {"writeControl": {"requiredRevisionId": revision}, "requests": part}
             )
         except ValueError as error:
-            raise ValueError(
+            applied = number > 1 or earlier_writes
+            message = (
                 f"Formatting write chunk {number} of {len(parts)} failed"
-                + (" after earlier chunks applied" if number > 1 else "")
+                + (" after earlier chunks applied" if applied else "")
                 + f": {error}"
-            ) from error
+            )
+            if not applied and is_revision_mismatch(error):
+                raise RevisionMismatch(message) from error
+            raise ValueError(message) from error
         revision = (reply.get("writeControl") or {}).get("requiredRevisionId")
         require(
             number == len(parts) or (isinstance(revision, str) and revision),
@@ -1199,21 +1218,38 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         authority["version"] == api.json(base + rulebook_id + fields)["version"],
         "Rulebook changed during read",
     )
-    doc = read_native(api, document_id)
-    projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
-    style_requests(doc, spec, name)  # Refuse unsupported layouts before any write.
-    before_links = links_of(doc)
-    before = [text_of(x) for x in paragraphs(doc) if text_of(x).strip()]
-    requests = preparation(doc, name)
-    inserted_title = any(
-        request.get("insertText", {}).get("text") == title_subject(name) + "\n"
-        and request["insertText"].get("location", {}).get("index") == 1
-        for request in requests
-    )
-    if requests:
-        batch_update(api, document_id, doc["revisionId"], requests)
+    for attempt in range(1, REVISION_ATTEMPTS + 1):
         doc = read_native(api, document_id)
-    batch_update(api, document_id, doc["revisionId"], style_requests(doc, spec, name))
+        projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
+        styles = style_requests(doc, spec, name)  # Refuse unsupported layouts before any write.
+        before_links = links_of(doc)
+        before = [text_of(x) for x in paragraphs(doc) if text_of(x).strip()]
+        requests = preparation(doc, name)
+        inserted_title = any(
+            request.get("insertText", {}).get("text") == title_subject(name) + "\n"
+            and request["insertText"].get("location", {}).get("index") == 1
+            for request in requests
+        )
+        try:
+            batch_update(api, document_id, doc["revisionId"], requests or styles)
+            break
+        except RevisionMismatch as error:
+            if attempt == REVISION_ATTEMPTS:
+                raise ValueError(
+                    f"Document kept changing under other writers: the first formatting chunk "
+                    f"hit a newer revision on all {REVISION_ATTEMPTS} attempts, re-reading and "
+                    f"re-planning each time. No formatting was applied. Last cause: {error}"
+                ) from error
+            api.sleep(REVISION_DELAYS[attempt - 1])
+    if requests:
+        doc = read_native(api, document_id)
+        batch_update(
+            api,
+            document_id,
+            doc["revisionId"],
+            style_requests(doc, spec, name),
+            earlier_writes=True,
+        )
     saved = read_native(api, document_id)
     require(
         source_projection_integrity("".join(text_of(x) for x in paragraphs(saved)))

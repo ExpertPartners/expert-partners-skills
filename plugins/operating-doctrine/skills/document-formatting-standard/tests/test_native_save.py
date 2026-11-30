@@ -926,6 +926,75 @@ class ReviewRegressionTests(unittest.TestCase):
                 fmt.format_doc(api, "synthetic", "authority", NAME, "home")
         self.assertFalse(any("insertText" in r for write in api.writes for r in write["requests"]))
 
+    class Concurrent(API):
+        """Another writer lands between each read and the first chunk, `races` times."""
+
+        MISMATCH = (
+            "Google write https://docs.googleapis.com/v1/documents/synthetic:batchUpdate failed "
+            "with HTTP 400: The required revision ID 'rev{}' does not match the latest revision."
+        )
+
+        def __init__(self, races):
+            super().__init__()
+            self.races, self.raced, self.slept = races, 0, []
+
+        def sleep(self, seconds):
+            self.slept.append(seconds)
+
+        def json(self, url, method="GET", body=None):
+            result = super().json(url, method, body)
+            if method == "POST" and len(self.writes) <= self.races:
+                self.raced += 1
+                raise fmt.GoogleError(
+                    self.MISMATCH.format(body["writeControl"]["requiredRevisionId"])
+                )
+            if method == "GET" and urlsplit(url).hostname == "docs.googleapis.com":
+                result["revisionId"] = f"rev{self.raced + 1}"
+                if self.raced:
+                    result["body"]["content"].append(paragraph("Concurrent entry\n", 21))
+            return result
+
+    def test_concurrent_write_before_first_chunk_replans_from_the_new_revision(self):
+        api = self.Concurrent(races=1)
+        with patch.object(fmt, "verify_native"), patch.object(fmt, "verify_pdf"):
+            receipt = fmt.format_doc(api, "synthetic", "authority", NAME, "home")
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(
+            ["rev1", "rev2"], [w["writeControl"]["requiredRevisionId"] for w in api.writes]
+        )
+        replanned = {r[next(iter(r))]["range"]["startIndex"] for r in api.writes[1]["requests"]}
+        self.assertIn(21, replanned)
+        self.assertEqual([fmt.REVISION_DELAYS[0]], api.slept)
+
+    def test_persistent_concurrent_writes_stop_after_bounded_attempts_with_cause(self):
+        api = self.Concurrent(races=99)
+        with self.assertRaisesRegex(
+            ValueError, r"kept changing .* all 3 attempts.*No formatting was applied.*HTTP 400"
+        ):
+            fmt.format_doc(api, "synthetic", "authority", NAME, "home")
+        self.assertEqual(fmt.REVISION_ATTEMPTS, len(api.writes))
+        self.assertEqual(list(fmt.REVISION_DELAYS), api.slept)
+
+    def test_revision_mismatch_after_an_applied_chunk_fails_closed(self):
+        error = fmt.GoogleError(self.Concurrent.MISMATCH.format("r1"))
+
+        class Writes:
+            def __init__(self, fail_at):
+                self.calls, self.fail_at = 0, fail_at
+
+            def json(self, url, method="GET", body=None):
+                self.calls += 1
+                if self.calls == self.fail_at:
+                    raise error
+                return {"writeControl": {"requiredRevisionId": "r1"}}
+
+        many = [{"insertText": {"text": "x" * 400}}] * 2000
+        for api, requests, earlier in [(Writes(2), many, False), (Writes(1), many[:1], True)]:
+            with self.subTest(earlier=earlier), self.assertRaises(ValueError) as caught:
+                fmt.batch_update(api, "synthetic", "r0", requests, earlier_writes=earlier)
+            self.assertNotIsInstance(caught.exception, fmt.RevisionMismatch)
+            self.assertIn("after earlier chunks applied", str(caught.exception))
+
     def test_malformed_receipt_returns_a_structured_block(self):
         raw = json.loads(RECEIPT.split(hook.MARKER)[1])
         for receipt in [{k: v for k, v in raw.items() if k != "url"}, [], {**raw, "parents": None}]:
