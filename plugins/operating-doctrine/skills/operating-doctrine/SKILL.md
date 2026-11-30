@@ -23,6 +23,8 @@ Allison's brief is the go. Do the work all the way to done, then report what you
 There are no approval gates. Spending, deletion, access and publishing approvals were removed by Allison on November 8, 2026 (Decision Log, Act by default, caution removed). Don't ask her to approve, confirm, continue, proceed, restart, retry, start a session, file a job or choose between doing it now or later.
 
 ## Stay on the job
+Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule.
+
 Every chat has one job, named in its title or first message. Stay on that job until it's done or Allison or Don changes it. This department's responsibilities describe what it can own. They are not the scope of any single chat. If something outside the job comes up, flag it in one line and go straight back to the job.
 
 ## Cal first

@@ -20,7 +20,8 @@ RULE = (
     "AGENTS.md, guard or older doc. Before advising on setup or method, check Cal's evidence "
     "for what Cal would do and never make up what she says. Improve how it's done, never "
     "her method. Close every browser tab or window you open (Playwright, "
-    "Chrome, any profile, either Mac) as soon as you're done with it, before you report."
+    "Chrome, any profile, either Mac) as soon as you're done with it, before you report. "
+    "Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule."
 )
 
 

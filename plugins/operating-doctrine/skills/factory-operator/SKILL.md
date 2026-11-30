@@ -32,6 +32,8 @@ Operate Factory (Droid CLI, Factory App, Workstreams) efficiently for Expert Par
 If one can't be read, work from categories, not remembered numbers.
 
 ## Reuse what exists
+Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule.
+
 - `session-model-advisor` for model and effort at conversation start.
 - `capability-currency` (research-ops) for catalog drift.
 - `tools/factory-access/auto_model.py`, installed as `~/.factory/bin/droid`. It rewrites every `droid exec` model and reasoning flag to `auto`. Don't install a second launcher.
