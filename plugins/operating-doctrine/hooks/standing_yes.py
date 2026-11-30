@@ -26,7 +26,11 @@ RULE = (
 
 
 def main() -> None:
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": RULE}}))
+    print(
+        json.dumps(
+            {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": RULE}}
+        )
+    )
 
 
 if __name__ == "__main__":
