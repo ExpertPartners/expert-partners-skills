@@ -675,6 +675,72 @@ class ReviewRegressionTests(unittest.TestCase):
                         ),
                     )
 
+    def test_live_session_announcements_after_a_steering_message_are_recognized(self):
+        # Exact visible notes from the live session that 3.21.3 refused.
+        doc_id = "syntheticAuditDocument0001"
+        name = "[HQ][V1.0] AI Visibility Audit, Cal-way Preflight and Lane Decision"
+        command = {
+            "command": f"python3 {hook.FORMATTER} --adapter /existing/server.py --subject authorized "
+            f"--document-id {doc_id} --rulebook-id authority --name '{name}' --parent-id home"
+        }
+        earlier = self.progress(
+            "Only formatter 3.21.3 is installed, and since no matching doc exists yet in Claude "
+            f'Outputs [HQ-BB], I\'ll create a new one. I\'ll save "{name}" there via the delegated '
+            "Google adapter and apply the canonical formatter.\n\n"
+        )
+        steering = message(
+            "user",
+            [{"type": "text", "text": "Task TASK-8: Record build receipts and report to HR"}],
+        )
+        running = prose(
+            "Running the canonical 3.21.3 formatter now, as one standalone call, on the new "
+            f"{name} in Claude Outputs [HQ-BB] ({doc_id}, parent syntheticParentFolder01). "
+            "One thing to flag first: the content write I just made went through my own script. "
+            "From here on I won't use that pattern."
+        )
+        restated = self.progress(
+            "That last note didn't register since it didn't explicitly say \"save.\" I'll restate "
+            "it now and save the formatter pass to the AI Visibility Audit doc in Claude Outputs [HQ-BB].\n\n"
+        )
+        base = skills() + [earlier, steering]
+        for rows in ([*base, running], [*base, restated]):
+            self.assertEqual(
+                {}, self.check(rows, "PreToolUse", tool_name="Execute", tool_input=command)
+            )
+        # The note from before the steering message still does not carry over.
+        self.assertIn(
+            "Announce",
+            json.dumps(self.check(base, "PreToolUse", tool_name="Execute", tool_input=command)),
+        )
+        # Naming the target only counts for that formatter target, and never when negated.
+        other = {
+            "command": command["command"].replace(doc_id, "otherDocument123").replace(name, "Other")
+        }
+        for rows, value in [
+            ([*base, running], other),
+            ([*base, prose(f"I won't touch {name} in Claude Outputs.")], command),
+            ([*base, prose(f"Looked at {doc_id}; it isn't ready.")], command),
+        ]:
+            self.assertIn(
+                "Announce",
+                json.dumps(self.check(rows, "PreToolUse", tool_name="Execute", tool_input=value)),
+            )
+
+    def test_redirect_and_process_substitution_targets_are_not_run_programs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "loads.py"
+            script.write_text("F = 'format_native_doc.py'\n")
+            for command in [
+                f"diff <(git show HEAD:hooks/native_save.py) {script}",
+                f"cat notes.txt > {script}",
+                f"python3 -m pytest -q 2>&1 < {script}",
+            ]:
+                with self.subTest(command=command):
+                    self.assertFalse(hook.formatter_wrapper(command, folder))
+            for command in [f"(python3 {script})", f"echo x | python3 {script} 2>&1"]:
+                with self.subTest(command=command):
+                    self.assertTrue(hook.formatter_wrapper(command, folder))
+
     def test_negative_prose_is_not_a_destination_announcement(self):
         for text in [
             "I am not saving this to HQ Operations.",
