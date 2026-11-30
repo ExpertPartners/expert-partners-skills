@@ -441,17 +441,31 @@ def shell_success(name, body):
     )
 
 
+NEGATION = r"(?:not|never|won['’]t|don['’]t|didn['’]t|doesn['’]t|isn['’]t|cannot|can['’]t)"
+
+
+def names_target(text, args):
+    """Visible prose that names the exact formatter target announces that destination."""
+    if not args:
+        return False
+    targets = [args.get("--document-id"), args.get("--name")]
+    return any(
+        any(isinstance(t, str) and len(t) >= 8 and t in sentence for t in targets)
+        and not re.search(rf"\b{NEGATION}\b", sentence, re.I)
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
+    )
+
+
 def announcement(text):
     for match in re.finditer(
         r"\b(save|saving|update|updating|file|filing|write|writing)\b", text, re.I
     ):
         before = text[: match.start()]
-        if re.search(
-            r"\b(?:not|never|won['’]t|don['’]t|cannot|can['’]t)\s+(?:\w+\s+){0,2}$", before, re.I
-        ):
+        if re.search(rf"\b{NEGATION}\s+(?:\w+\s+){{0,2}}$", before, re.I):
             continue
+        # "I'll restate it and save ..." is as affirmative as "I'll save ...".
         affirmative = match[1].lower().endswith("ing") or re.search(
-            r"(?:\bwill|['’]ll)\s*$", before, re.I
+            r"(?:\bwill|['’]ll|\bgoing to|\babout to)(?:\s[^.!?\n]*?\band)?\s*$", before, re.I
         )
         if affirmative and re.search(r"\b(in|into|to)\b", text[match.end() :], re.I):
             return True
@@ -484,17 +498,25 @@ def executed_programs(command, depth=0):
     if depth > 3:
         return []
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>()")
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>")
         lexer.whitespace_split = True
         parts = list(lexer)
     except ValueError:
         return []
-    found, segment = [], []
+    found, segment, redirected = [], [], False
     for part in parts + [";"]:
-        if not re.fullmatch(r"[;&|<>()]+", part):
+        if redirected:
+            # A redirection or process-substitution target is not the program being run.
+            redirected = False
+            continue
+        if re.fullmatch(r"[;&|<>]+", part) and re.search(r"[<>]", part):
+            redirected = True
+            continue
+        if not re.fullmatch(r"[;&|]+", part):
             segment.append(part)
             continue
-        words = list(segment)
+        words = [w.lstrip("(").rstrip(")") for w in segment]
+        words = [w for w in words if w]
         segment = []
         while words and (re.fullmatch(r"\w+=.*", words[0]) or Path(words[0]).name in PREFIXES):
             words.pop(0)
@@ -994,7 +1016,7 @@ def check(event, recheck=None):
                 "Before this document write, invoke the existing Skill procedures: "
                 + ", ".join(sorted(missing))
             )
-        elif not any(announcement(p) for _, p in prose):
+        elif not any(announcement(p) or names_target(p, formatter_args(command)) for _, p in prose):
             reason = "Announce the actual resolved save destination in assistant prose before the document write."
         if reason:
             return {
