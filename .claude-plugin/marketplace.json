@@ -8,7 +8,7 @@
     {
       "name": "operating-doctrine",
       "source": "./plugins/operating-doctrine",
-      "version": "3.19.0",
+      "version": "3.20.0",
       "description": "The non-negotiable operating standard. Loads at every session."
     },
     {

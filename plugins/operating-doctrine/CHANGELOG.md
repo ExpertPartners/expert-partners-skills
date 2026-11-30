@@ -1,3 +1,6 @@
+## 3.20.0 - 2026-11-30
+
+The native Doc formatter now handles large documents, tables and landscape pages, and every failure names its cause. Reads and PDF exports bypass the adapter's 200,000-character chat cap that made the HQ Change Log and other large Docs fail with a generic message. Style writes go in revision-chained chunks with retry on transient Google errors. Simple tables and Letter or A4 landscape pages get a supported formatting and verification path, and emoji no longer break the rendered-text check.
 ## 3.19.0 - 2026-11-29
 
 Roll out the November 29, 2026 build routing decision. Replit only hosts and Replit's agent is no longer a build route. Factory runs Workstreams on Auto Model for continuing, multi-part builds, and Claude Code or Codex take bounded one-off jobs instead of Factory sessions. Every AI names the lane in one line, never reports subscription balances and never chooses between Claude Code and Codex. factory-operator gains a model guide for bounded jobs (hard, routine and quick mechanical, for Claude Code and for Codex), checked against the Anthropic and OpenAI model pages. Updated factory-operator, its Factory connection reference, ai-capability-routing, lane-spawn, operating-doctrine, build-standard, cowork-direct-execution and code-block-routing.
