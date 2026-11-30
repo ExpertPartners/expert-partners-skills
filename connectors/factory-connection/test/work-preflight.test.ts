@@ -53,3 +53,10 @@ test("action clauses preserve a registered multiword capability name containing 
  const p={...policy,items:[{...policy.items[0]!,id:"audit",aliases:["business brain document and instruction health check"]}]};
  assert.equal(legacyIntent(p,"Build a business brain document and instruction health check.")?.action,"replacement_build");
 });
+
+test("unlisted work continues in its session, while unlisted builds and searches still reconcile",()=>{
+ const go=workPreflight(policy,{action:"continue",capabilityId:"paypal-payments-setup"},"paypal-session");
+ assert.equal(go.allowed,true); assert.equal(go.code,"UNLISTED_CONTINUATION");
+ assert.equal(workPreflight(policy,{action:"replacement_build",capabilityId:"paypal-payments-setup"}).code,"RECONCILE_FIRST");
+ assert.equal(workPreflight(policy,{action:"source_search",capabilityId:"paypal-payments-setup"}).code,"RECONCILE_FIRST");
+});

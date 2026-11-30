@@ -123,6 +123,23 @@ class BackstopFailOpenTests(unittest.TestCase):
 
 
 class WorkPreflightTests(unittest.TestCase):
+    def test_unlisted_work_continues_but_unlisted_builds_still_reconcile(self):
+        def run(action):
+            return module.check(
+                self.policy,
+                {
+                    "tool_name": "post_message",
+                    "tool_input": {
+                        "workIntent": {"action": action, "capabilityId": "paypal-payments-setup"},
+                        "sessionId": "paypal-session",
+                        "text": "Go now and run the four paused tasks.",
+                    },
+                },
+            )
+
+        self.assertIsNone(run("continue"))
+        self.assertEqual(run("replacement_build")[0], "RECONCILE_FIRST")
+
     def test_conflicting_known_id_and_outcome_cannot_route_to_the_wrong_owner(self):
         self.policy["items"].append(
             {

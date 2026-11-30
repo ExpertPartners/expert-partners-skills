@@ -49,6 +49,9 @@ export function workPreflight(policy: WorkPolicy, intent: WorkIntent, targetSess
   "FOUNDER_RECOMMENDATION", "Carry the specific recommendation and source evidence to Allison through the existing owner.");
  if (ambiguous) return result(false,"AMBIGUOUS_CAPABILITY_OUTCOME","The outcome matches more than one existing disposition. Reconcile those existing records before commissioning or continuing work.");
  if (conflict) return result(false,"CAPABILITY_OUTCOME_CONFLICT","The capability ID and outcome identify different existing work. Route the outcome to its existing owner; do not dispatch this conflicting request.");
+ // Work that is not on the Gap Build List is not a duplicate risk the list can judge (Decision Log, Nov 30: friction that does not protect security is removed).
+ // Continuing it passes; a new build or search for unlisted work still reconciles first.
+ if (!item && intent.action === "continue") return result(true, "UNLISTED_CONTINUATION", "Not on the Gap Build List. Continue in the session this message was sent to.");
  if (!item) return result(false, "RECONCILE_FIRST", "Reconcile current decisions, gap dispositions, installed capability and ownership in the existing records first.");
  if (intent.action === "source_search" && item.sourceRecovery!=="closed" && (item.sourceRecovery==="unverified" || policy.source.decisionAuthority?.status==="unverified"))
   return result(false,"SOURCE_AUTHORITY_UNVERIFIED","Source authority is unverified. Restore the existing decision record before source recovery; approved implementation remains separate.");

@@ -85,7 +85,10 @@ def check(policy, data):
                 return "CAPABILITY_OUTCOME_CONFLICT", matches[0]
             resolved = direct or (matches[0] if matches else None)
             if not resolved:
-                return "RECONCILE_FIRST", fallback
+                # Work that is not on the Gap Build List is not a duplicate risk the list can judge.
+                # Continuing it in an existing session passes; new builds and searches still reconcile first.
+                if action != "continue":
+                    return "RECONCILE_FIRST", fallback
             if action == "source_search":
                 if resolved["sourceRecovery"] == "closed":
                     return "SOURCE_RECOVERY_CLOSED", resolved
@@ -96,8 +99,10 @@ def check(policy, data):
                 return "CAPABILITY_EXISTS" if resolved[
                     "installed"
                 ] else "EXISTING_BUILD_OWNER", resolved
-            if action == "continue" and not (
-                resolved["replacementApproved"] and target == resolved["ownerSession"]
+            if (
+                action == "continue"
+                and resolved
+                and not (resolved["replacementApproved"] and target == resolved["ownerSession"])
             ):
                 return "EXISTING_OWNER_CONTINUATION", resolved
     # Folder-scoped reads inspect existing work; unscoped name searches can
