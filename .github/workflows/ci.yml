@@ -108,6 +108,9 @@ jobs:
       - name: Week Wrap prewrite contract tests
         run: python3 -m unittest discover -s tools/week-wrap/tests -v
 
+      - name: Auditor evidence and snapshot regression tests
+        run: python3 -m unittest discover -s tools/factory-access/tests -p 'test_audit*.py' -v
+
       - name: Experience watcher heading tests
         run: python3 -m unittest discover -s tools/experience-watcher/tests -v
 

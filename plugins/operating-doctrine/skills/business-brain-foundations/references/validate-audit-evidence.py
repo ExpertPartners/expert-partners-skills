@@ -6,12 +6,29 @@ Input is a JSON object with duplicateClaims and pieces arrays. Only confirmed
 duplicate claims and verified content judgments require complete evidence.
 """
 
+import importlib.util
 import json
+from pathlib import Path
 import sys
+
+_spec = importlib.util.spec_from_file_location(
+    "audit_snapshot", Path(__file__).with_name("audit_snapshot.py")
+)
+_snapshot = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_snapshot)
+compare_snapshots = _snapshot.compare_snapshots
 
 
 def validate(evidence):
     errors = []
+    if evidence.get("sourceUnchanged") is True and "sourceSnapshots" not in evidence:
+        errors.append("sourceSnapshots: unchanged requires complete before/after evidence")
+    if "sourceSnapshots" in evidence:
+        comparison = compare_snapshots(evidence["sourceSnapshots"])
+        if evidence.get("sourceUnchanged") is True and comparison["verdict"] != "UNCHANGED":
+            errors.append(
+                "sourceSnapshots: NO UNCHANGED PROOF; retain exact unresolved IDs and errors"
+            )
     for index, finding in enumerate(evidence.get("sharingFindings", [])):
         if finding.get("status") != "editor finding":
             continue
@@ -65,8 +82,12 @@ def validate(evidence):
 
 def main():
     with open(sys.argv[1], encoding="utf-8") as source:
-        errors = validate(json.load(source))
-    print(json.dumps({"valid": not errors, "errors": errors}))
+        evidence = json.load(source)
+    errors = validate(evidence)
+    result = {"valid": not errors, "errors": errors}
+    if "sourceSnapshots" in evidence:
+        result["sourceComparison"] = compare_snapshots(evidence["sourceSnapshots"])
+    print(json.dumps(result))
     return int(bool(errors))
 
 
