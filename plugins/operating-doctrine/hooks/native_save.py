@@ -31,6 +31,17 @@ def text_content(content):
     return ""
 
 
+def visible_progress(item):
+    """A host-rendered progress note is visible prose even though it is stored as thinking."""
+    return (
+        isinstance(item, dict)
+        and item.get("type") == "thinking"
+        and item.get("progressUpdate") is True
+        and isinstance(item.get("thinking"), str)
+        and bool(item["thinking"].strip())
+    )
+
+
 def native_operation(name, value):
     """Normalize direct Codex shell tools, never an orchestrator's JavaScript."""
     if isinstance(value, dict):
@@ -199,6 +210,8 @@ def records(path):
                         raise ValueError("Invalid transcript tool result")
                     meaningful = True
                 elif kind in ("image", "document"):
+                    meaningful = True
+                elif visible_progress(item):
                     meaningful = True
                 elif kind not in ("thinking", "redacted_thinking"):
                     raise ValueError("Unsupported transcript block")
@@ -429,7 +442,9 @@ def shell_success(name, body):
 
 
 def announcement(text):
-    for match in re.finditer(r"\b(save|saving|update|updating|file|filing)\b", text, re.I):
+    for match in re.finditer(
+        r"\b(save|saving|update|updating|file|filing|write|writing)\b", text, re.I
+    ):
         before = text[: match.start()]
         if re.search(
             r"\b(?:not|never|won['’]t|don['’]t|cannot|can['’]t)\s+(?:\w+\s+){0,2}$", before, re.I
@@ -457,6 +472,76 @@ def formatter_args(command):
         return dict(zip(parts[2::2], parts[3::2]))
     except ValueError:
         return None
+
+
+SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
+PREFIXES = ("env", "exec", "command", "nohup", "time", "nice")
+SCRIPT_PATH = re.compile(r"""['"]((?:/|~/|\./|\.\./)[^'"\s]+)['"]""")
+
+
+def executed_programs(command, depth=0):
+    """Local program files a shell command runs: interpreter scripts and direct paths."""
+    if depth > 3:
+        return []
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>()")
+        lexer.whitespace_split = True
+        parts = list(lexer)
+    except ValueError:
+        return []
+    found, segment = [], []
+    for part in parts + [";"]:
+        if not re.fullmatch(r"[;&|<>()]+", part):
+            segment.append(part)
+            continue
+        words = list(segment)
+        segment = []
+        while words and (re.fullmatch(r"\w+=.*", words[0]) or Path(words[0]).name in PREFIXES):
+            words.pop(0)
+        if not words:
+            continue
+        program, arguments = words[0], words[1:]
+        executable = Path(program).name
+        python = re.fullmatch(r"python(?:3(?:\.\d+)?)?", executable)
+        if python or executable in SHELLS or executable in ("node", "deno", "bun"):
+            for index, argument in enumerate(arguments):
+                if argument == "-c":
+                    if executable in SHELLS and index + 1 < len(arguments):
+                        found += executed_programs(arguments[index + 1], depth + 1)
+                    break
+                if argument == "-m" or argument == "-":
+                    break
+                if argument.startswith("-"):
+                    continue
+                found.append(argument)
+                break
+        elif "/" in program:
+            found.append(program)
+    return found
+
+
+def formatter_wrapper(command, cwd=None):
+    """A local script that runs or loads the canonical formatter is not its standalone call."""
+    base = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
+    pending = [(path, 0) for path in executed_programs(command)]
+    seen = set()
+    while pending and len(seen) < 32:
+        raw, depth = pending.pop()
+        try:
+            path = (base / Path(raw).expanduser()).resolve()
+            if path in seen or path == Path(FORMATTER).resolve() or not path.is_file():
+                continue
+            seen.add(path)
+            if path.stat().st_size > 2_000_000:
+                continue
+            body = path.read_text(errors="ignore")
+        except (OSError, ValueError):
+            continue
+        if "format_native_doc" in body:
+            return True
+        if depth < 3:
+            pending += [(x, depth + 1) for x in SCRIPT_PATH.findall(body)]
+    return False
 
 
 def formatter_module():
@@ -540,7 +625,10 @@ def evidence(messages, transcript=None):
         ):
             writes, receipts, prose = [], [], []
         if message.get("role") == "assistant":
-            spoken = text_content([x for x in content if x.get("type") == "text"])
+            spoken = "\n".join(
+                [text_content([x for x in content if x.get("type") == "text"])]
+                + [x["thinking"] for x in content if visible_progress(x)]
+            )
             if spoken.strip() and not message.get("visibility"):
                 prose.append((index, spoken))
         for item in content if isinstance(content, list) else []:
@@ -837,7 +925,25 @@ def check(event, recheck=None):
         and native_formatter_args(event["tool_input"].get("command", ""), transcript)
     ):
         return {}  # Exact host-bound native planning/verification performs no external writes.
-    if kind == "PreToolUse" and not is_write(event["tool_name"], event["tool_input"]):
+    command = (
+        event.get("tool_input", {}).get("command", "")
+        if event.get("tool_name") in ("Bash", "Execute")
+        and isinstance(event.get("tool_input"), dict)
+        else ""
+    )
+    wrapped = (
+        kind == "PreToolUse"
+        and isinstance(command, str)
+        and bool(command)
+        and "format_native_doc.py" not in command
+        and not formatter_inspection(command)
+        and formatter_wrapper(command, event.get("cwd"))
+    )
+    if (
+        kind == "PreToolUse"
+        and not wrapped
+        and not is_write(event["tool_name"], event["tool_input"])
+    ):
         return {}
     if not has_transcript:
         if kind == "PreToolUse" and pending_mac_transcript(event, transcript):
@@ -878,11 +984,10 @@ def check(event, recheck=None):
             else {"continue": False, "stopReason": reason}
         )
     skills, writes, receipts, prose = evidence(messages, transcript)
-    if kind == "PreToolUse" and is_write(event["tool_name"], event["tool_input"]):
+    if kind == "PreToolUse" and (wrapped or is_write(event["tool_name"], event["tool_input"])):
         missing = SKILLS - skills
         reason = ""
-        command = event["tool_input"].get("command", "")
-        if "format_native_doc.py" in command and not formatter_args(command):
+        if wrapped or ("format_native_doc.py" in command and not formatter_args(command)):
             reason = "Run the canonical formatter as one standalone python3 command with its six required arguments."
         elif missing:
             reason = (
