@@ -80,11 +80,12 @@ export const TOOLS: ToolDef[] = [
 			sheet: z.string().min(1).max(100).optional().describe("Spreadsheets only. One exact tab title from the tab list."),
 			expect_version: z.string().regex(/^\d+$/).optional().describe("file.version from the first page. A later page refuses with changed_during_read if the document changed."),
 			expect_content: z.string().regex(/^[0-9a-f]{64}$/).optional().describe("contentSha256 from the first page. A later page refuses with changed_during_read if the text differs, even at the same version."),
+			queries: z.array(z.string().trim().min(2).max(100)).min(1).max(12).optional().describe("Optional case-insensitive literal words/phrases, matched with OR across the entire verified document. Unicode word boundaries prevent matching a name inside another word. Returns all matching whole dated entries or outermost Markdown sections plus preamble, with exact source offsets. No ranking or semantic completeness claim. Only at offset 0, without sheet/row mode. Unstructured, no-match or over-budget sources fall back to ordinary full-read pages. Mandatory full-read rules are unchanged; omit queries and follow every page when required."),
 			start_row: z.number().int().min(1).max(10_000_000).optional().describe("Row mode only, with sheet. First sheet row of a new row read. Not with offset or cursor."),
 			max_rows: z.number().int().min(1).max(MAX_PAGE_ROWS).optional().describe(`Row mode only. Rows fetched per page, default ${DEFAULT_PAGE_ROWS}. A page may cover fewer rows to fit max_chars.`),
 			cursor: z.string().min(1).max(CURSOR_MAX_LENGTH).optional().describe("Row mode only. The cursor from the previous row page, with the same sheet. Not with offset or start_row."),
 		}),
-		run: async (a, r, scopes) => r.read(inScope(scopes, a.scope), a.id, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, a.folder, a.sheet, a.expect_version, a.expect_content),
+		run: async (a, r, scopes) => r.read(inScope(scopes, a.scope), a.id, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, a.folder, a.sheet, a.expect_version, a.expect_content, a.queries),
 	},
 	{
 		name: "decisions",
@@ -117,17 +118,19 @@ export async function runTool(name: string, args: unknown, env: ToolEnv, drive?:
 		if (name === "read") {
 			const a = parsed.data as ReadArgs;
 			const rowMode = a.start_row !== undefined || a.max_rows !== undefined || a.cursor !== undefined;
+			if (a.queries !== undefined && (rowMode || a.sheet !== undefined || (a.offset ?? 0) !== 0))
+				return { ok: false, error: "Invalid arguments", status: 400, detail: "queries needs a document at offset 0, without sheet or row mode." };
 			if (rowMode && (a.offset !== undefined || a.sheet === undefined || (a.cursor !== undefined && a.start_row !== undefined)))
 				return { ok: false, error: "Invalid arguments", status: 400, detail: "Row mode needs sheet, and takes start_row or cursor, never offset." };
 			const pin = pinnedReadFor(principal, a.scope, a.id, a.folder, env.PINNED_FILE_READS);
 			if (pin) {
 				if (a.sheet !== undefined) throw new BrainError("not_a_spreadsheet", "Only a spreadsheet takes a sheet.");
-				return { ok: true, result: await reads.readPinned(a.scope, pin, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, a.expect_version, a.expect_content), status: 200 };
+				return { ok: true, result: await reads.readPinned(a.scope, pin, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, a.expect_version, a.expect_content, a.queries), status: 200 };
 			}
 			const exception = mayReadException(env.ALLOWED_SCOPES, principal, a.scope, a.id, a.folder, env.FILE_READ_EXCEPTIONS);
 			if (rowMode) return { ok: true, result: await rowPage(a, env, reads, principal, exception), status: 200 };
 			if (exception) {
-				const result = await reads.read("ag-personal-core", a.id, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, undefined, a.sheet, a.expect_version, a.expect_content);
+				const result = await reads.read("ag-personal-core", a.id, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, undefined, a.sheet, a.expect_version, a.expect_content, a.queries);
 				if (!mayReadException(env.ALLOWED_SCOPES, principal, a.scope, a.id, a.folder, env.FILE_READ_EXCEPTIONS) || withheldSet(env.WITHHELD_SOURCES, env.WITHHELD_ARCHIVE_ROOTS).has(a.id))
 					throw new BrainError("not_in_scope", "The file is not a readable document in this scope.");
 				return { ok: true, result, status: 200 };
@@ -146,11 +149,11 @@ export async function runTool(name: string, args: unknown, env: ToolEnv, drive?:
 	}
 }
 
-type ReadArgs = { scope: string; id: string; offset?: number; max_chars?: number; folder?: string; sheet?: string; expect_version?: string; expect_content?: string; start_row?: number; max_rows?: number; cursor?: string };
+type ReadArgs = { scope: string; id: string; offset?: number; max_chars?: number; folder?: string; sheet?: string; expect_version?: string; expect_content?: string; start_row?: number; max_rows?: number; cursor?: string; queries?: string[] };
 
 function errorStatus(code: string) {
 	if (code === "scope_not_allowed" || code === "not_in_scope") return 403;
-	if (code === "invalid_cursor" || code === "invalid_row_range" || code === "row_too_large") return 400;
+	if (code === "invalid_cursor" || code === "invalid_row_range" || code === "row_too_large" || code === "invalid_retrieval") return 400;
 	if (code === "cursor_unavailable") return 503;
 	return 502;
 }

@@ -3,6 +3,8 @@
 // around every export, complete reads only. Verified tab text may live briefly in isolate memory only.
 
 // Routing metadata only. The live Departments, Workspaces and Brain Folders map owns scope.
+import { selectPassages } from "./retrieval.ts";
+
 export const BRAIN_FOLDERS = {
 	"hq-core": "1Za4sU2YQ3UP2E-ujxVNtvH-2sQ-zndjw",
 	"hq-hr": "1t3Lr7CezMDnZY1M0ctZPw8U7ea9i0TaY",
@@ -666,9 +668,9 @@ export function createBrainReads(
 	}
 
 	/** Whole document verified, returned in pages so large documents fit an MCP reply. */
-	async function read(scope: BrainScope, id: string, offset = 0, maxChars = DEFAULT_PAGE_CHARS, folder?: string, sheet?: string, expectVersion?: string, expectContent?: string) {
+	async function read(scope: BrainScope, id: string, offset = 0, maxChars = DEFAULT_PAGE_CHARS, folder?: string, sheet?: string, expectVersion?: string, expectContent?: string, queries?: string[]) {
 		const { file, text, readAt, folder: nested } = await readWhole(scope, id, folder, sheet);
-		return { file, scope, ...(nested ? { folder: nested } : {}), ...(sheet !== undefined ? { sheet } : {}), readAt, ...(await page(text, file, offset, maxChars, sheet, expectVersion, expectContent)) };
+		return { file, scope, ...(nested ? { folder: nested } : {}), ...(sheet !== undefined ? { sheet } : {}), readAt, ...(await page(text, file, offset, maxChars, sheet, expectVersion, expectContent, queries)) };
 	}
 	/** Proves the pinned file is still an untrashed readable child of its pinned parent in its pinned drive. Returns its MIME type. */
 	async function pinnedMember(pin: PinnedFile, code: "not_in_scope" | "left_scope"): Promise<string> {
@@ -723,7 +725,7 @@ export function createBrainReads(
 	}
 
 	/** One pinned exact file outside every scope root, with the same complete-read and same-version rules as read. */
-	async function readPinned(exception: string, pin: PinnedFile, offset = 0, maxChars = DEFAULT_PAGE_CHARS, expectVersion?: string, expectContent?: string) {
+	async function readPinned(exception: string, pin: PinnedFile, offset = 0, maxChars = DEFAULT_PAGE_CHARS, expectVersion?: string, expectContent?: string, queries?: string[]) {
 		if (withheld.has(pin.id) || withheld.has(pin.parent)) throw new BrainError("not_in_scope", "The file is not a readable document in this scope.");
 		const mimeType = await pinnedMember(pin, "not_in_scope");
 		const before = await fileVersion(drive, pin.id);
@@ -735,10 +737,10 @@ export function createBrainReads(
 		const after = await fileVersion(drive, pin.id);
 		if (after.version !== before.version) throw new BrainError("changed_during_read", "Document changed during the read. Read again.");
 		await pinnedMember(pin, "left_scope");
-		return { file: before, exception, readAt: now().toISOString(), ...(await page(text, before, offset, maxChars, undefined, expectVersion, expectContent)) };
+		return { file: before, exception, readAt: now().toISOString(), ...(await page(text, before, offset, maxChars, undefined, expectVersion, expectContent, queries)) };
 	}
 
-	async function page(text: string, file: BrainFile, offset: number, maxChars: number, sheet?: string, expectVersion?: string, expectContent?: string) {
+	async function page(text: string, file: BrainFile, offset: number, maxChars: number, sheet?: string, expectVersion?: string, expectContent?: string, queries?: string[]) {
 		// A multi-page read is one authoritative read only when every page saw the same version.
 		if (expectVersion !== undefined && file.version !== expectVersion)
 			throw new BrainError("changed_during_read", "Document changed since the earlier pages. Read again from offset 0.");
@@ -748,6 +750,28 @@ export function createBrainReads(
 		if (expectContent !== undefined && contentSha256 !== expectContent)
 			throw new BrainError("changed_during_read", "Document text differs from the earlier pages even though its version did not. Read again from offset 0.");
 		const size = Math.min(Math.max(1, maxChars), MAX_PAGE_CHARS);
+		let retrieval: object | undefined;
+		if (queries !== undefined) {
+			if (offset !== 0 || sheet !== undefined)
+				throw new BrainError("invalid_retrieval", "Pass queries only for a document at offset 0, without sheet. Omit queries to read every source page.");
+			const selection = selectPassages(text, queries, size);
+			retrieval = {
+				...selection,
+				...(selection.mode === "selected-sections" ? { passages: selection.passages.map(({ start, end, heading }) => ({ start, end, heading })) } : {}),
+				sourceVerifiedComplete: true,
+				dependenciesComplete: false,
+				notice: "Literal selection is not a complete task or authority check. Read relevant dependent sources and resolve precedence from current authority. Mandatory full-read requirements remain in force. Omit queries and read every page when completeness is required or relevant evidence is missing.",
+			};
+			if (selection.mode === "selected-sections") return {
+				totalChars: text.length,
+				contentSha256,
+				offset: 0,
+				nextOffset: null,
+				coverage: "selected-sections",
+				text: selection.passages.map((p) => p.text).join("\n"),
+				retrieval,
+			};
+		}
 		const start = Math.min(Math.max(0, offset), text.length);
 		let end = Math.min(text.length, start + size);
 		let partialRow = false;
@@ -763,6 +787,7 @@ export function createBrainReads(
 			offset: start,
 			nextOffset: end < text.length ? end : null,
 			...(partialRow ? { partialRow: true } : {}),
+			...(retrieval ? { coverage: "full-read-page", retrieval } : {}),
 			text: text.slice(start, end),
 		};
 	}
