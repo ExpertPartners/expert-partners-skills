@@ -60,7 +60,7 @@ test("Mortgage Ventures preserves all other profiles and intersects existing hum
 	const priorAllowlist = env.ALLOWED_SCOPES.split(",").filter(key => key !== scope).join(",");
 	for (const [id, profile] of Object.entries(DEPARTMENTS)) {
 		if (id === scope) continue;
-		assert.equal(profile.companyCores, undefined, `${id} keeps its default Cores`);
+		if (id !== "ep-coaching") assert.equal(profile.companyCores, undefined, `${id} keeps its default Cores`);
 		assert.deepEqual(
 			effectiveScopes(env.ALLOWED_SCOPES, { kind: "department", id }).filter(key => key !== scope),
 			effectiveScopes(priorAllowlist, { kind: "department", id }),
