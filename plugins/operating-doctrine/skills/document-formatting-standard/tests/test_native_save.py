@@ -338,6 +338,55 @@ class FormattingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fmt.policy("No supported current formatting policy")
 
+    def test_heading_3_size_comes_from_the_live_policy(self):
+        self.assertNotIn("HEADING_3", fmt.policy(POLICY)["sizes"])
+        for sizes, want in [
+            ("Title 22, Heading 1 17, Heading 2 13, Heading 3 12, body 11", 12),
+            ("Title 22, Heading 1 17, Heading 2 13, Heading 3 14, and body 11", 14),
+        ]:
+            spec = fmt.policy(
+                POLICY.replace("Title 22, Heading 1 17, Heading 2 13, and body 11", sizes)
+            )
+            self.assertEqual(
+                {
+                    "TITLE": 22,
+                    "HEADING_1": 17,
+                    "HEADING_2": 13,
+                    "HEADING_3": want,
+                    "NORMAL_TEXT": 11,
+                },
+                spec["sizes"],
+            )
+            document = doc(
+                paragraph("Synthetic Save\n", 1, "TITLE"),
+                paragraph("Sub heading\n", 16, "HEADING_3"),
+            )
+            requests = fmt.style_requests(document, spec, NAME)
+            text = [r["updateTextStyle"]["textStyle"] for r in requests if "updateTextStyle" in r]
+            para = [
+                r["updateParagraphStyle"]["paragraphStyle"]
+                for r in requests
+                if "updateParagraphStyle" in r
+            ]
+            self.assertEqual(want, text[1]["fontSize"]["magnitude"])
+            self.assertEqual("HEADING_3", para[1]["namedStyleType"])
+            self.assertEqual(
+                (18, 6), (para[1]["spaceAbove"]["magnitude"], para[1]["spaceBelow"]["magnitude"])
+            )
+            self.assertEqual(
+                {"red": 0.0, "green": 0.0, "blue": 0.0},
+                text[1]["foregroundColor"]["color"]["rgbColor"],
+            )
+        for broken in [
+            "Title 22, Heading 1 17, Heading 2 13, Heading 3, body 11",
+            "Title 22, Heading 1 17, Heading 2 13, and body 11. Heading 3 is twelve",
+            "Title 22, Heading 1 17, Heading 3 12, body 11",
+        ]:
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                fmt.policy(
+                    POLICY.replace("Title 22, Heading 1 17, Heading 2 13, and body 11", broken)
+                )
+
     def test_missing_title_inserts_subject_without_overwriting_text(self):
         original = doc(paragraph("Count is 17.\n"))
         before = copy.deepcopy(original)
@@ -936,8 +985,8 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertEqual({}, self.check(rows, stop_hook_active=True))
 
     def test_first_unsupported_named_style_refuses_before_preparation(self):
-        for named in ["HEADING_3", "SUBTITLE"]:
-            with self.assertRaises(ValueError):
+        for named in ["HEADING_3", "HEADING_4", "SUBTITLE"]:
+            with self.assertRaisesRegex(ValueError, named + " has no live Rulebook size"):
                 fmt.style_requests(
                     doc(paragraph("Existing wording\n", style=named)), fmt.policy(POLICY), NAME
                 )

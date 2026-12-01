@@ -51,7 +51,10 @@ def policy(text):
     section = re.search(r"Document formatting\.(.+?)(?:\r?\n|$)", text)
     require(section, "Live Rulebook Document formatting section missing")
     section = section[1]
-    sizes = re.search(r"Title (\d+), Heading 1 (\d+), Heading 2 (\d+), and body (\d+)", section)
+    sizes = re.search(
+        r"Title (\d+), Heading 1 (\d+), Heading 2 (\d+),(?: Heading 3 (\d+),)? (?:and )?body (\d+)",
+        section,
+    )
     line = re.search(r"Line spacing is (\d+(?:\.\d+)?)", section)
     body = re.search(r"(\d+) points after each body paragraph", section)
     heading = re.search(r"headings take (\d+) points above and (\d+) points below", section)
@@ -63,10 +66,16 @@ def policy(text):
         all([sizes, line, body, heading, bullet, blue]) and "Poppins throughout" in section,
         "Live formatting policy is unsupported; update the parser, never guess values",
     )
+    named = dict(
+        zip(["TITLE", "HEADING_1", "HEADING_2", "HEADING_3", "NORMAL_TEXT"], sizes.groups())
+    )
+    # Heading 3 is optional in the Rulebook; without a stated size its paragraphs refuse.
+    require(
+        named["HEADING_3"] is not None or "Heading 3" not in section,
+        "Live formatting policy names Heading 3 without a parseable size; never guess values",
+    )
     return {
-        "sizes": dict(
-            zip(["TITLE", "HEADING_1", "HEADING_2", "NORMAL_TEXT"], map(int, sizes.groups()))
-        ),
+        "sizes": {k: int(v) for k, v in named.items() if v is not None},
         "line": float(line[1]) * 100,
         "body": int(body[1]),
         "above": int(heading[1]),
