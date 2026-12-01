@@ -43,6 +43,7 @@ export const BRAIN_FOLDERS = {
 	"ep-epic": "1-2N8vju3aIvohmU7hfTsvnCAy-wtSR6m",
 	"ep-authority-engine": "1xyEuB9LZ-64PItecwi6W6jsket9YdJ0i",
 	"ep-mortgage-ventures": "1LaTaLpAdDSuGjNLKDop4egKsicmcgcjx",
+	"ep-coaching": "1Rs_3NqU_nRCRjg1Jj8BdL_63d9pMAopo",
 	"ep-acn": "1-OlQOuM1rVQkG8cyAGxTym_O7S4ySnoK",
 	"ag-strong-ones": "1QK-anvUQ7wYyperKEMs5SpsjIdyUPeZT",
 	"ag-case-studies": "1bBsS9eFbM3iNvwhpVLrkkNBsphn4VkxN",

@@ -47,10 +47,12 @@ export const DEPARTMENTS: Record<string, { label: string; scopes: BrainScope[]; 
 	"ep-authority-engine": { label: "EP Authority Engine workspace", scopes: ["ep-authority-engine", ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	// This exploratory EP workspace is limited to EP/HQ context, not AG business knowledge.
 	"ep-mortgage-ventures": { label: "EP Mortgage Ventures workspace", scopes: ["ep-mortgage-ventures", ...GOVERNANCE] as BrainScope[], exceptions: [], companyCores: ["hq-core", "ep-core"] },
+	// The client coaching delivery workspace is limited to EP/HQ context, not AG business knowledge.
+	"ep-coaching": { label: "EP Coaching workspace", scopes: ["ep-coaching", ...GOVERNANCE] as BrainScope[], exceptions: [], companyCores: ["hq-core", "ep-core"] },
 	"ep-ceo": { label: "EP Chief Executive Officer", scopes: [...wholeBrain("ep-"), ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cgo": { label: "EP Chief Growth Officer", scopes: ["ep-marketing", "ep-events", "hq-library", "hq-library-marketing", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cro": { label: "EP Chief Revenue Officer", scopes: ["ep-sales", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
-	"ep-cco": { label: "EP Chief Client Officer", scopes: ["ep-client-experience", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
+	"ep-cco": { label: "EP Chief Client Officer", scopes: ["ep-client-experience", "ep-coaching", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-coo": { label: "EP Chief Operations Officer", scopes: ["ep-operations", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ag-ceo": { label: "AG Chief Executive Officer", scopes: [...wholeBrain("ag-"), ...GOVERNANCE] as BrainScope[], exceptions: [], fileExceptions: ["ag-shared-brand"] },
 	"ag-cgo": { label: "AG Luxury Chief Growth Officer", scopes: ["ag-marketing", "ag-strong-ones", "ag-show", "hq-library", "hq-library-marketing", ...AG_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [], fileExceptions: ["ag-shared-brand"] },
