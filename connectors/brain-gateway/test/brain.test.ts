@@ -14,9 +14,40 @@ import {
 } from "../src/brain.ts";
 import { driveFetch, parseKey, signAssertion } from "../src/google.ts";
 import { runTool, TOOLS } from "../src/tools.ts";
+import { selectPassages } from "../src/retrieval.ts";
 
 const DOC = "application/vnd.google-apps.document";
 const SCOPES = "hq-core,ep-core,ag-core";
+
+test("literal selection keeps whole entries, preamble, every date and exact source offsets", () => {
+	const source = "Log\r\nNovember 1, 2026. Earlier naming\r\nOld widget name. See the owning source.\r\nNovember 3, 2026. Current naming\r\nWIDGET is now the official name.\r\nNovember 3, 2026. Qualification\r\nWidget names are internal only.\r\nNovember 2, 2026. Unrelated\r\nOther work.\r\n";
+	const selected = selectPassages(source, ["widget"], 1000);
+	assert.equal(selected.mode, "selected-sections");
+	if (selected.mode !== "selected-sections") throw new Error("Expected selection");
+	assert.equal(selected.matchedSections, 3);
+	assert.equal(selected.totalSections, 4);
+	assert.equal(selected.passages[0].text, "Log\r\n");
+	for (const p of selected.passages) assert.equal(p.text, source.slice(p.start, p.end));
+	assert.ok(selected.passages.some((p) => p.text.includes("owning source")));
+	assert.ok(selected.passages.some((p) => p.text.includes("internal only")));
+	assert.ok(!selected.passages.some((p) => p.text.includes("Other work")));
+});
+
+test("retrieval is literal OR, retains outer Markdown context and falls back instead of truncating", () => {
+	const source = "Preamble\n# First\nWidget a.*b\n## Nested\nQualification.\n# Second\nOther topic\n";
+	const selected = selectPassages(source, ["a.*b", "topic"], 1000);
+	assert.equal(selected.mode, "selected-sections");
+	if (selected.mode !== "selected-sections") throw new Error("Expected selection");
+	assert.equal(selected.matchedSections, 2);
+	assert.ok(selected.passages[1].text.includes("Qualification"));
+	assert.equal(selectPassages(source, ["a.+b"], 1000).mode, "full-read-fallback");
+	assert.equal(selectPassages("# First\nImagination.\n# Second\nOther.\n", ["agi"], 1000).mode, "full-read-fallback");
+	const allChars = selected.passages.map((p) => p.text).join("\n").length;
+	assert.equal(selectPassages(source, ["a.*b", "topic"], allChars).mode, "selected-sections");
+	assert.equal(selectPassages(source, ["a.*b", "topic"], allChars - 1).mode, "full-read-fallback");
+	assert.equal(selectPassages("A paragraph\nA qualification", ["paragraph"], 1000).mode, "full-read-fallback");
+	assert.equal(selectPassages("# Title\nIntro\nNovember 1, 2026. Entry\nWidget\nNovember 2, 2026. Entry\nOther\n", ["widget"], 1000).mode, "full-read-fallback");
+});
 
 type F = { id: string; name: string; mimeType: string; modifiedTime: string; version: string };
 const file = (id: string, extra: Partial<F> = {}): F => ({ id, name: `n-${id}`, mimeType: DOC, modifiedTime: "2026-11-20T00:00:00Z", version: "1", ...extra });
@@ -106,6 +137,99 @@ test("read returns the whole verified document in pages", async () => {
 	const last = await reads.read("hq-core", "d1", 200, 100);
 	assert.equal(last.text.length, 50);
 	assert.equal(last.nextOffset, null);
+});
+
+test("read queries verify the full source and distinguish selection from complete knowledge", async () => {
+	const source = "Log\nNovember 1, 2026. Widget\nOld name.\nNovember 2, 2026. Widget\nNew name. Read the linked operating source.\nNovember 2, 2026. Other\nUnrelated.\n";
+	const { drive, calls } = fakeDrive({ pages: [[file("d1")]], bodies: { d1: source } });
+	const result = await runTool("read", { scope: "hq-core", id: "d1", queries: ["widget"] }, { ALLOWED_SCOPES: SCOPES }, drive);
+	assert.equal(result.ok, true);
+	const r = result.result as any;
+	assert.equal(r.coverage, "selected-sections");
+	assert.equal(r.retrieval.sourceVerifiedComplete, true);
+	assert.equal(r.retrieval.dependenciesComplete, false);
+	assert.equal(r.totalChars, source.length);
+	assert.equal(r.contentSha256.length, 64);
+	assert.equal(r.retrieval.matchedSections, 2);
+	assert.match(r.text, /Old name/);
+	assert.match(r.text, /New name.*linked operating source/);
+	assert.doesNotMatch(r.text, /Unrelated/);
+	assert.equal("text" in r.retrieval.passages[0], false, "Do not duplicate source text in response metadata");
+	assert.equal(calls.filter((p) => p.includes("/export")).length, 1);
+	assert.equal(calls.filter((p) => new URL(p, "https://x").searchParams.has("q")).length, 2);
+	const pinned = await runTool("read", { scope: "hq-core", id: "d1", queries: ["widget"], expect_content: "0".repeat(64) }, { ALLOWED_SCOPES: SCOPES }, drive);
+	assert.equal(pinned.ok, false, "Content pin applies before selection");
+});
+
+test("read queries retain qualifications after fenced heading-like examples", async () => {
+	for (const fence of ["```", "~~~", "````"]) {
+		for (const dated of [false, true]) {
+			const heading = dated ? "November 1, 2026. Export rules" : "# Export rules";
+			const example = dated ? "November 2, 2026. Example command" : "# Example command";
+			const next = dated ? "November 3, 2026. Other" : "# Other";
+			const section = `${heading}\nWidget exports are available.\n${fence}sh\n${example}\necho export\n${fence}\nInternal recipients only.\n`;
+			const source = `${section}${next}\nUnrelated.\n`;
+			const { drive } = fakeDrive({ pages: [[file("d1")]], bodies: { d1: source } });
+			const result = await runTool("read", { scope: "hq-core", id: "d1", queries: ["widget"] }, { ALLOWED_SCOPES: SCOPES }, drive);
+			assert.equal(result.ok, true);
+			const r = result.result as any;
+			assert.equal(r.coverage, "selected-sections");
+			assert.equal(r.retrieval.matchedSections, 1);
+			assert.equal(r.text, section);
+		}
+	}
+});
+
+test("read queries fall back safely and full pages assemble unchanged", async () => {
+	const source = "Unstructured widget source with a qualification that must not be separated.";
+	const { drive } = fakeDrive({ pages: [[file("d1")]], bodies: { d1: source } });
+	const reads = createBrainReads(drive);
+	const first = await reads.read("hq-core", "d1", 0, 20, undefined, undefined, undefined, undefined, ["widget"]);
+	assert.equal(first.coverage, "full-read-page");
+	assert.equal((first.retrieval as any).mode, "full-read-fallback");
+	let assembled = first.text;
+	let offset = first.nextOffset;
+	while (offset !== null) {
+		const next = await reads.read("hq-core", "d1", offset, 20, undefined, undefined, first.file.version, first.contentSha256);
+		assembled += next.text;
+		offset = next.nextOffset;
+	}
+	assert.equal(assembled, source);
+	const ordinary = await reads.read("hq-core", "d1");
+	assert.equal("retrieval" in ordinary, false, "Existing calls keep their contract");
+});
+
+test("read queries cannot bypass scopes, withholding, changed versions or membership checks", async () => {
+	const source = "November 1, 2026. Widget\nOld.\nNovember 2, 2026. Widget\nCurrent.\n";
+	for (const [env, principal] of [
+		[{ ALLOWED_SCOPES: "ep-core" }, undefined],
+		[{ ALLOWED_SCOPES: SCOPES, WITHHELD_SOURCES: '["d1"]' }, undefined],
+		[{ ALLOWED_SCOPES: SCOPES }, { kind: "person", email: "unknown@example.com" }],
+		[{ ALLOWED_SCOPES: SCOPES }, { kind: "person", email: "don@expertpartners.com" }],
+	] as const) {
+		const { drive } = fakeDrive({ pages: [[file("d1")]], bodies: { d1: source } });
+		const r = await runTool("read", { scope: principal?.email === "don@expertpartners.com" ? "ag-core" : "hq-core", id: "d1", queries: ["widget"] }, env, drive, principal);
+		assert.equal(r.ok, false);
+		assert.equal(r.status, 403);
+	}
+	for (const fake of [
+		fakeDrive({ pages: [[file("d1")]], bodies: { d1: source }, versions: { d1: ["1", "2"] } }),
+		fakeDrive({ pages: [[file("d1")]], bodies: { d1: source }, listingsAfterRead: [[]] }),
+		fakeDrive({ pages: [[file("d1")]], bodies: { d1: source }, exportInit: () => ({ headers: { "content-range": "bytes 0-1/99" } }) }),
+	]) {
+		const r = await runTool("read", { scope: "hq-core", id: "d1", queries: ["widget"] }, { ALLOWED_SCOPES: SCOPES }, fake.drive);
+		assert.equal(r.ok, false);
+		assert.equal(r.status, 502);
+	}
+});
+
+test("read rejects queries combined with pagination or spreadsheet arguments before Drive calls", async () => {
+	for (const args of [{ offset: 1 }, { sheet: "Tab" }, { start_row: 1 }, { max_rows: 1 }, { cursor: "foreign" }, { queries: [] }, { queries: [" "] }]) {
+		const { drive, calls } = fakeDrive({});
+		const r = await runTool("read", { scope: "hq-core", id: "d1", queries: ["widget"], ...args }, { ALLOWED_SCOPES: SCOPES }, drive);
+		assert.equal(r.status, 400);
+		assert.equal(calls.length, 0);
+	}
 });
 
 test("read refuses files outside the scope, shortcuts and unreadable types", async () => {
