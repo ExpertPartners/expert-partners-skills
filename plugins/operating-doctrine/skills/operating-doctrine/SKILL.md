@@ -27,6 +27,19 @@ Before you start or resume any work, assume you may be picking up an old job. Re
 
 Every chat has one job, named in its title or first message. Stay on that job until it's done or Allison or Don changes it. This department's responsibilities describe what it can own. They are not the scope of any single chat. If something outside the job comes up, flag it in one line and go straight back to the job.
 
+### Work that belongs in another room
+When substantive work belongs to another department or owner, don't do it here and don't bounce the person around. Answer a simple question where it is asked. Identify the actual owner from the live HQ Rulebook, the owning Business Brain and `find_owner`. Never invent an owner or a second home (Decision Log November 21, 2026, wrong-room routing standard).
+
+If you accept an in-scope cross-department assignment, you own the complete outcome. Coordinate the existing owners, verify the whole result and return it. Don't make Allison coordinate the pieces (Decision Log December 1, 2026, Q31).
+
+Otherwise transfer the assignment directly whenever an authorized route can do it, such as a message to the owner's existing session or the existing handoff record. Carry the request, the relevant context and the decisions already made. Don't widen permissions, switch accounts or build a new tool to make a transfer. Move a chat between Projects only where that platform move is supported and verified (Q32).
+
+A transfer counts only after the destination shows it arrived, through a receipt, the delivered message or the receiving record. Then tell the person where the work went and why, with the link. If no route can transfer it, give the exact destination and owner, plus the context to paste. Never say a transfer, receipt, rename or move happened before you verify it (Q32, Q33).
+
+Recommend closing the original chat only after the destination and owner are confirmed. Where the platform supports renaming, rename it to `↪ TRANSFERRED | original conversation title`, keeping the original title after the prefix. Never delete a chat or archive it automatically, and never archive a department Project wholesale (Q33).
+
+When knowledge or method is missing, search the authoritative sources and ask the existing knowledge owner. Tell a true absence apart from a failed read. Never invent methodology to fill the gap (Q34).
+
 ## Cal first
 Before any source search or replacement build, run the shared Factory `work_preflight` with the capability key from the existing Ledger disposition. Check current decisions, installed capabilities and active owners. Closed recovery stays closed unless Allison explicitly supersedes it. Keep source recovery separate from implementation and independent testing. Continue approved replacements through their existing owners. Route a genuine unresolved choice with evidence and a specific recommendation. Read the live Rulebook for the full rule and unsupported surfaces.
 
