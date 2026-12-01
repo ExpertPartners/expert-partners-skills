@@ -1,3 +1,6 @@
+## 3.22.6 - 2026-12-01
+
+browser-automation now tells AI browser jobs to block the Replit app preview frame before opening a Replit workspace editor page. In Ember's profile a frame attached inside that preview made Chrome drop the debugger from the tab within about 7 to 12 seconds, which closed the working page and stopped the Hub release check.
 ## 3.22.5 - 2026-12-01
 
 Native save guard: assistant prose that names the exact versioned destination Doc (for example `[HQ][V1.0] Decision Log`) together with the write going into it (save, update, write, add, insert, append, record) now announces a content write. Generic references, unversioned titles quoted in the content and negated sentences still do not. Formatter calls still bind only to their own `--name` or document ID.
