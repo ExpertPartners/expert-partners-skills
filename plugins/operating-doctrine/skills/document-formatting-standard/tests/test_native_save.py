@@ -1143,6 +1143,81 @@ class ConnectorEvidenceTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertTrue(hook.is_write("Bash", {"command": command}))
 
+    def test_commands_that_only_name_the_formatter_are_not_formatter_calls(self):
+        # Shapes of real calls the guard refused with "six required arguments".
+        cache = "/Users/example/.factory/plugins/cache/marketplace/operating-doctrine"
+        script = "skills/document-formatting-standard/scripts/" + Path(hook.FORMATTER).name
+        commands = [
+            "/opt/homebrew/opt/python@3.14/bin/python3.14 - <<'PY'\n"
+            "import importlib.util,json,pathlib\n"
+            'spec=importlib.util.spec_from_file_location("bridge","/Users/example/.factory/'
+            'session-inbox/bridge.py");b=importlib.util.module_from_spec(spec);'
+            "spec.loader.exec_module(b)\n"
+            'msg="""TASK-8 formatter-only run: REFUSED.\n'
+            f"One standalone canonical 7f3dfc0ad5e2 {Path(hook.FORMATTER).name} call with the six "
+            'required arguments was rejected before execution."""\n'
+            'b.post("/sessions/07242268/messages", json={"text": msg})\nPY',
+            f"ls -la {cache}/ 2>&1; ls {cache}/7f3dfc0ad5e2/{script} 2>&1",
+            "gh pr view 552 -R ExpertPartners/expert-partners-skills --json state,mergeCommit "
+            "--jq '{state,merge:.mergeCommit.oid}'; "
+            f"shasum -a 256 {cache}/*/{script} | tail -3",
+            f"ls -la {cache}/ && shasum -a 256 {cache}/6e0659d8c9c7/{script}",
+            f"python3 -c \"import hashlib; p='{cache}/186bf8aa435c/{script}'; "
+            "print(hashlib.sha256(open(p,'rb').read()).hexdigest())\"",
+        ]
+        for command in commands:
+            for name in ["Bash", "Execute"]:
+                with self.subTest(command=command, name=name):
+                    self.assertFalse(hook.is_write(name, {"command": command}))
+                    self.assertEqual(
+                        {},
+                        self.check(
+                            skills(), "PreToolUse", tool_name=name, tool_input={"command": command}
+                        ),
+                    )
+
+    def test_commands_that_run_or_load_the_formatter_are_still_formatter_calls(self):
+        path = hook.FORMATTER
+        commands = [
+            f"python3 - <<'PY'\nimport importlib.util\nF='{path}'\n"
+            "spec=importlib.util.spec_from_file_location('f',F)\n"
+            "m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nPY",
+            f"python3 -c \"import runpy; runpy.run_path('{path}')\"",
+            f"python3 -c \"exec(open('{path}').read())\"",
+            f"python3 -c \"import subprocess; subprocess.run(['python3', '{path}'])\"",
+            f"python3 - <<PY\n$(cat {path})\nPY",
+            f"python3 < {path}",
+            f"cat {path} | python3",
+            f"echo {path} | xargs python3",
+            f"ls {path}\npython3 {path} --document-id x",
+            f"bash -c 'python3 {path} --name x'",
+            f"sh <<'SH'\npython3 {path} --name x\nSH",
+            f"python3 /tmp/other.py {path}",
+            f"python3 -m runpy {path}",
+            f"node -e \"require('child_process').execSync('python3 {path}')\"",
+            f"/tmp/tool {path}",
+            f"cp {path} /tmp/copy.py && python3 /tmp/copy.py",
+        ]
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertTrue(hook.is_write("Bash", {"command": command}))
+                result = self.check(
+                    skills() + [prose(f"I am saving the formatter pass into {NAME}.")],
+                    "PreToolUse",
+                    tool_name="Execute",
+                    tool_input={"command": command},
+                )
+                self.assertIn("six required arguments", json.dumps(result))
+        # The canonical standalone call is still checked, not waived.
+        self.assertIn(
+            "Announce",
+            json.dumps(self.check(skills(), "PreToolUse", tool_name="Execute", tool_input=FORMAT)),
+        )
+        announced = skills() + [prose(f"I am saving the formatter pass into {NAME}.")]
+        self.assertEqual(
+            {}, self.check(announced, "PreToolUse", tool_name="Execute", tool_input=FORMAT)
+        )
+
     def test_metadata_only_and_malformed_conversation_never_establish_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "session.jsonl"
