@@ -1,3 +1,6 @@
+## 3.22.4 - 2026-12-01
+
+Native save guard: a shell command counts as a formatter call only when it runs or loads the canonical formatter. Commands that only name the formatter file (message bodies, here-documents, `ls`, `shasum`, hash reads) are no longer refused with the standalone-formatter message. Running it, loading it from inline code, piping it into an interpreter, and wrapper scripts stay guarded.
 ## 3.22.3 - 2026-12-01
 
 A failed browser job whose connection died during a call, with its window and tabs already gone, can now be settled by finish or the lifecycle sweep once the extension shows its connection is gone and no newer tab exists. Before, such a job stayed failed forever with `saved_owned_tab_missing`. Nothing is closed or replayed when it settles.
