@@ -1,3 +1,6 @@
+## 3.22.15 - 2026-12-01
+
+The wrong-room handoff now carries the request, context, decisions and every one of the person's constraints, including any no transfer, rename, delete or archive limits, and adds no recommendations of its own. The owner lookup reads the live department map plus the owning department's instructions when they're available, reading only the sections needed. The SessionStart short form matches.
 ## 3.22.14 - 2026-12-01
 
 The native save guard no longer treats Claude Code's Stop hook feedback as a new user request. Claude Code stores that feedback as a user row marked as hook output, and Claude desktop also logs an api-request-blob copy of it. Both used to clear the turn's save announcement, so the follow-up formatter call was refused as unannounced. They also cleared the unverified write, so a later Stop could pass without a formatter receipt. A real new user request still clears the announcement.
