@@ -1,3 +1,6 @@
+## 3.22.8 - 2026-12-01
+
+The native Doc formatter reads a Heading 3 size from the live Rulebook's Document formatting sentence, the same way as Title, Heading 1, Heading 2 and body, and styles Heading 3 paragraphs with it. When the Rulebook states no Heading 3 size, Heading 3 paragraphs are still refused by name, and a Heading 3 mention without a readable size refuses the policy.
 ## 3.22.7 - 2026-12-01
 
 The native Doc formatter now formats bulleted and numbered lists instead of refusing them. List items take the body style and list spacing, numbered glyphs render in Poppins at body size, numbering and nesting are verified unchanged, and the PDF check accepts each generated glyph in place. Unsupported heading levels are now named in the refusal.
