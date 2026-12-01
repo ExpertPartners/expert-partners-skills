@@ -923,12 +923,40 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 out = self.failed_cleanup(tabs, current=200, **args)
                 self.assertEqual(out.get("e"), "uncheckpointed_page_arrival")
                 self.assertEqual(out["removed"], [])
-        # Without a saved watermark, or with a pending page creation, it still refuses.
+        # Without a saved watermark it still refuses.
         self.assertEqual(self.failed_cleanup(older)["e"], "saved_owned_tab_missing")
-        self.assertEqual(
-            self.failed_cleanup(older, pending_since=60, vanished_since=10, current=200)["e"],
-            "saved_owned_tab_missing",
-        )
+
+    def test_pending_creation_in_vanished_window_settles_only_when_connection_is_gone(self):
+        # Job c17a8172: its facade died mid-call, the saved window and tabs were
+        # gone, and finish refused forever while the creation stayed pending.
+        older = [{"id": 9, "windowId": 9, "groupId": -1}]
+        peer = {"clientName": "peer", "connectedTabIds": [9]}
+        for tabs in ([], older, older + [{"id": 200, "windowId": 20, "groupId": -1}]):
+            with self.subTest(tabs=tabs):
+                out = self.failed_cleanup(tabs, pending_since=60, current=200, connections=[peer])
+                self.assertEqual(
+                    out["v"], {"closed": True, "count": 0, "alreadyClosed": True, "vanished": True}
+                )
+                self.assertEqual(out["removed"], [])
+        refusals = [
+            # Its own connection is still live, so a page may still arrive.
+            (
+                older,
+                [peer, {"clientName": "fixture", "connectedTabIds": []}],
+                "saved_owned_tab_missing",
+            ),
+            # Status entries without client names cannot prove the connection gone.
+            (older, [{"connectedTabIds": [9]}], "saved_owned_tab_missing"),
+            # Any tab born after the pending watermark may be an orphan.
+            (older + [{"id": 61, "windowId": 9, "groupId": -1}], [peer], "saved_owned_tab_missing"),
+        ]
+        for tabs, connections, expected in refusals:
+            with self.subTest(expected=expected, connections=connections):
+                out = self.failed_cleanup(
+                    tabs, pending_since=60, current=200, connections=connections
+                )
+                self.assertEqual(out.get("e"), expected)
+                self.assertEqual(out["removed"], [])
 
     def test_vanished_watermark_only_for_settled_inventory_without_removal(self):
         old = {"newestTabId": 10}

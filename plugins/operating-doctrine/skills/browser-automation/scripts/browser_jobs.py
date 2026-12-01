@@ -419,7 +419,13 @@ def failed_cleanup_js(args, remove, diagnose=False):
         # tab above that watermark is excused by an exact peer receipt.
         # Nothing is removed and the disposition records the absence.
         "if(!live.length){if(!before.some(t=>t.windowId===old.windowId)){if(removalIssued){if(r.unknownIds.length)throw Error('uncheckpointed_page_arrival');return {alreadyClosed:true};}"
-        "if(pendingSince===null&&vanishedSince!==null){if(r.vanishedIds.length)throw Error('uncheckpointed_page_arrival');return {alreadyClosed:true,vanished:true};}}throw Error('saved_owned_tab_missing');}"
+        "if(pendingSince===null&&vanishedSince!==null){if(r.vanishedIds.length)throw Error('uncheckpointed_page_arrival');return {alreadyClosed:true,vanished:true};}"
+        # A page creation was pending when the job's facade died. It settles
+        # only when the extension reports named sessions and none is this
+        # client's, so no page can still arrive, and no tab at all was born
+        # after the pending watermark, so no orphan can exist. A peer
+        # exemption never settles a missing saved tab.
+        "if(pendingSince!==null&&r.status!==null&&r.status.every(c=>typeof c.clientName==='string')&&!r.status.some(c=>c.clientName===clientName)&&!r.peerIds.length&&!r.vanishedIds.length)return {alreadyClosed:true,vanished:true};}throw Error('saved_owned_tab_missing');}"
         # The connector is an extension page that never opens popups, so its
         # absence alone cannot hide an unrecorded descendant. A missing
         # working page can, so that still refuses.
