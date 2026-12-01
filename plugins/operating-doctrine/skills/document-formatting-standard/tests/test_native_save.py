@@ -985,6 +985,79 @@ class ReviewRegressionTests(unittest.TestCase):
                 )
                 self.assertIn("Announce", json.dumps(result))
 
+    def test_claude_code_stop_feedback_rows_are_not_a_new_request(self):
+        # Rows shaped like the Claude desktop session whose three formatter calls were
+        # refused after its Stop hook asked for them: a user row marked as hook output
+        # plus an api-request-blob copy of the same request.
+        doc_id = "syntheticClaudeDesktopDoc0001"
+        name = "[EP-Product][V1.0] Synthetic Assessment, December 1 2026"
+        write = {
+            "url": f"https://docs.googleapis.com/v1/documents/{doc_id}:batchUpdate",
+            "method": "POST",
+            "body": {"requests": [{"insertText": {"location": {"index": 1}, "text": "Body"}}]},
+        }
+        fmt_call = {
+            "command": f"python3 {hook.FORMATTER} --adapter /existing/server.py "
+            f"--subject authorized --document-id {doc_id} --rulebook-id authority "
+            f"--name '{name}' --parent-id home"
+        }
+        feedback = (
+            "Stop hook feedback:\nThe native document save has no successful "
+            "formatting/readback after its last write."
+        )
+        saved = (
+            f"The assessment is saved as [{name}]"
+            f"(https://docs.google.com/document/d/{doc_id}/edit), in the home folder."
+        )
+        running = (
+            "Running the formatter on the saved document with the existing Google adapter, "
+            "the live Rulebook and the exact document name and parent folder."
+        )
+        blob = (
+            "<system-reminder>\nThe text below is the output of a hook, not a message from "
+            "the user.\n" + feedback + "\n</system-reminder>"
+        )
+
+        def row(kind, msg, **extra):
+            return {"type": kind, "message": msg, **extra}
+
+        def rows(announced=True, then_user=False):
+            out = [row("user", message("user", "Assess the history and save it."))]
+            out += [row(m["role"], m) for m in skills()]
+            written = json.dumps({"documentId": doc_id})
+            out += [
+                row(m["role"], m)
+                for m in call("mcp__google_workspace__google_api", write, written, "write")
+            ]
+            if announced:
+                out.append(row("assistant", prose(saved)))
+            out.append(
+                row("user", message("user", feedback), isMeta=True, rowSource="hook", hookText=True)
+            )
+            out.append(row("api-request-blob", message("user", blob)))
+            out.append(row("api-request-blob", message("system", "Stop hook blocking error.")))
+            if then_user:
+                out.append(row("user", message("user", "Now do the next one.")))
+            out.append(row("assistant", prose(running)))
+            return out
+
+        def run(transcript, kind, **extra):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "session.jsonl"
+                path.write_text("".join(json.dumps(x) + "\n" for x in transcript))
+                event = {"hook_event_name": kind, "transcript_path": str(path), **extra}
+                return hook.check(event, recheck=lambda receipt, args: None)
+
+        self.assertEqual({}, run(rows(), "PreToolUse", tool_name="Bash", tool_input=fmt_call))
+        # The hook row must not clear the unverified write either.
+        stop = run(rows(), "Stop")
+        self.assertEqual("block", stop["decision"])
+        self.assertIn("no successful formatting/readback", stop["reason"])
+        # The announcement requirement itself stays.
+        for transcript in (rows(announced=False), rows(then_user=True)):
+            result = run(transcript, "PreToolUse", tool_name="Bash", tool_input=fmt_call)
+            self.assertIn("Announce", json.dumps(result))
+
     def test_negative_prose_is_not_a_destination_announcement(self):
         for text in [
             "I am not saving this to HQ Operations.",
