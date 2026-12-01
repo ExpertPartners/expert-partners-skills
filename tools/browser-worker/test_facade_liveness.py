@@ -39,7 +39,13 @@ def call(name, arguments):
 r.call=call
 # No real allocation occurs. Shutdown still closes its own control listener.
 r.finish=lambda job: None
-b.serve(r, idle_seconds=float(sys.argv[4]), poll_seconds=0.02)
+idle = None if sys.argv[4] == 'default' else float(sys.argv[4])
+if idle is None:
+    # Run the facade clock 1000x fast so the real default limit, whatever it is, passes.
+    import time as _time, types
+    b.time = types.SimpleNamespace(**{k: getattr(_time, k) for k in dir(_time) if not k.startswith('_')})
+    b.time.monotonic = lambda: _time.monotonic() * 1000
+b.serve(r, **({} if idle is None else {'idle_seconds': idle}), poll_seconds=0.02)
 """
         proc = subprocess.Popen(
             [sys.executable, "-c", script, str(SCRIPTS), root.name, str(hook), str(idle)],
@@ -92,6 +98,22 @@ b.serve(r, idle_seconds=float(sys.argv[4]), poll_seconds=0.02)
         proc.stdin.flush()
         self.assertEqual(proc.wait(timeout=2), 0, proc.stderr.read())
         self.assertEqual(list(root.glob("*.sock")), [])
+
+    def test_default_zero_job_facade_stays_attached_until_eof(self):
+        proc, root = self.launch(idle="default")
+        self.send(proc, "initialize")
+        # Longer than every opt-in idle limit used below; clients never respawn us.
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(timeout=1.5)
+        self.send(proc, "ping")
+        self.send(proc, "tools/call", "start")
+        self.send(proc, "tools/call", "finish")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(timeout=1.0)
+        self.send(proc, "ping")
+        self.assertEqual(list(root.glob("*.sock")), [])
+        proc.stdin.close()
+        self.assertEqual(proc.wait(timeout=2), 0, proc.stderr.read())
 
     def test_zero_job_lingering_tunnel_expires_and_binds_no_socket(self):
         proc, root = self.launch()

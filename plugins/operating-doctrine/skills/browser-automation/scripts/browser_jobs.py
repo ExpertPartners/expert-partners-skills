@@ -2298,7 +2298,11 @@ class Route:
         self.close_control()
 
 
-FACADE_IDLE_SECONDS = 300
+# None keeps a zero-job facade alive until its client closes stdio. MCP clients
+# (Factory, Claude Code, Codex) start stdio servers once per session and do not
+# respawn them, so an idle exit while the client is attached left every later
+# tools/list failing with "Not connected" until a manual /mcp retry.
+FACADE_IDLE_SECONDS = None
 
 
 def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
@@ -2377,7 +2381,11 @@ def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
             with workers_lock:
                 busy = bool(workers)
             if route.idle_without_jobs():
-                if not busy and time.monotonic() - idle_since >= idle_seconds:
+                if (
+                    idle_seconds is not None
+                    and not busy
+                    and time.monotonic() - idle_since >= idle_seconds
+                ):
                     break
             else:
                 idle_since = time.monotonic()

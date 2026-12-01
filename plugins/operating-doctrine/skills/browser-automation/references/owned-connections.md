@@ -125,6 +125,12 @@ listener, scheduler or background dispatch. The caller starts one browser job pe
 task and passes the returned opaque `job_id` on every ordinary browser tool call.
 A missing or unknown handle is refused. There is no shared-current-tab fallback.
 
+The route process lives as long as its client's stdio connection. It exits when
+the client closes stdin or stops reading stdout, never on a timer. MCP clients
+start a stdio server once per session and do not respawn it, so an idle timer
+would leave the session's tools failing with "Not connected" until a manual
+`/mcp` retry. An idle route holds no Chrome connection, control socket or job.
+
 - `browser_job_start` takes a short task name and creates a separate persistent
   MCP connection, Chrome window, extension group and working page.
 - Ordinary browser tools require that job's `job_id`. The current working page is
