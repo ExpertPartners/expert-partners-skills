@@ -1418,6 +1418,34 @@ class ConnectorEvidenceTests(unittest.TestCase):
             {}, self.check(announced, "PreToolUse", tool_name="Execute", tool_input=FORMAT)
         )
 
+    def test_superseded_release_path_is_refused_with_the_current_path(self):
+        script = "skills/document-formatting-standard/scripts/" + Path(hook.FORMATTER).name
+        old = (
+            f"/Users/example/.factory/plugins/cache/market/operating-doctrine/3ce12e18f8bb/{script}"
+        )
+        announced = skills() + [prose(f"I am saving the formatter pass into {NAME}.")]
+        for python in ["python3", "/opt/homebrew/opt/python@3.14/bin/python3.14"]:
+            command = FORMAT["command"].replace(f"python3 {hook.FORMATTER}", f"{python} {old}")
+            with self.subTest(python=python):
+                self.assertTrue(hook.is_write("Execute", {"command": command}))
+                reason = self.check(
+                    announced, "PreToolUse", tool_name="Execute", tool_input={"command": command}
+                )["hookSpecificOutput"]["permissionDecisionReason"]
+                self.assertIn(f"{old} is superseded", reason)
+                self.assertIn(f"currently installed canonical formatter {hook.FORMATTER}", reason)
+        # Paths outside an installed skill keep the generic refusal and name no current path.
+        reason = self.check(
+            announced,
+            "PreToolUse",
+            tool_name="Execute",
+            tool_input={"command": f"python3 /tmp/untrusted/{Path(hook.FORMATTER).name} --name x"},
+        )["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertNotIn("superseded", reason)
+        self.assertIn("six required arguments", reason)
+        self.assertEqual(
+            {}, self.check(announced, "PreToolUse", tool_name="Execute", tool_input=FORMAT)
+        )
+
     def test_metadata_only_and_malformed_conversation_never_establish_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "session.jsonl"
