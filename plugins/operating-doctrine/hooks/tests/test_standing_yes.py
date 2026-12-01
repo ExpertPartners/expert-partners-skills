@@ -48,6 +48,40 @@ class StandingYes(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, rule)
 
+    def test_wrong_room_transfer_reaches_sessions_without_skill_loading(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        rule = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        for required in (
+            "actual owner",
+            "transfer it directly",
+            "exact destination",
+            "only after the destination confirms",
+            "↪ TRANSFERRED | original conversation title",
+            "never delete or auto-archive",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, rule)
+
+    def test_doctrine_skill_carries_the_full_transfer_rule(self):
+        skill = (HOOK.parents[1] / "skills" / "operating-doctrine" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        stay = skill.split("## Stay on the job", 1)[1].split("\n## ", 1)[0]
+        for required in (
+            "### Work that belongs in another room",
+            "you own the complete outcome",
+            "transfer the assignment directly",
+            "Don't widen permissions, switch accounts or build a new tool",
+            "counts only after the destination shows it arrived",
+            "`↪ TRANSFERRED | original conversation title`",
+            "Never delete a chat or archive it automatically",
+            "Never invent methodology",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, stay)
+
 
 if __name__ == "__main__":
     unittest.main()
