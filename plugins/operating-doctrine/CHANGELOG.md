@@ -1,3 +1,6 @@
+## 3.22.9 - 2026-12-01
+
+Stay on the job now covers work that belongs in another room. The AI finds the actual owner, transfers the assignment with its context through an authorized route, and claims the transfer only after the destination confirms it. It then links the receiving work. It retitles the original chat `↪ TRANSFERRED | original conversation title` only where renaming is supported, and never deletes or auto-archives it. The SessionStart rule carries the short form, so sessions get it without loading the skill.
 ## 3.22.8 - 2026-12-01
 
 The native Doc formatter reads a Heading 3 size from the live Rulebook's Document formatting sentence, the same way as Title, Heading 1, Heading 2 and body, and styles Heading 3 paragraphs with it. When the Rulebook states no Heading 3 size, Heading 3 paragraphs are still refused by name, and a Heading 3 mention without a readable size refuses the policy.
