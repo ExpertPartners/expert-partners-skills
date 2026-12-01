@@ -785,6 +785,47 @@ class ReviewRegressionTests(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertTrue(hook.formatter_wrapper(command, folder))
 
+    def test_exact_versioned_doc_name_announces_a_content_insert(self):
+        # Shape of a refused founder decision insert: the destination Doc was named by its
+        # exact versioned name, the verb was "insert"/"add", and the entry body quotes a
+        # Project title.
+        doc_id = "syntheticDecisionLogDocument01"
+        write = {
+            "command": "/opt/homebrew/opt/python@3.14/bin/python3.14 - <<'PY'\n"
+            "import json\n"
+            f'DOC="{doc_id}"\n'
+            'B=["Allison selects Option C, with the dedicated [EP \U0001f680] - Authority Engine '
+            'Workspace."]\n'
+            'u="https://docs.googleapis.com/v1/documents/"+DOC+":batchUpdate"\n'
+            'api("POST",u,{"requests":[{"insertText":{"location":{"index":1},"text":B[0]}}]})\n'
+            "PY"
+        }
+        self.assertTrue(hook.is_write("Execute", write))
+        refused_note = (
+            "\nI've located the target doc, [HQ][V1.0] Decision Log, under HQ Company Core. "
+            "Now running the guarded Q29 insert into it.\n\n"
+        )
+        self.assertEqual(
+            {},
+            self.check(
+                skills() + [prose(refused_note)],
+                "PreToolUse",
+                tool_name="Execute",
+                tool_input=write,
+            ),
+        )
+        for text in [
+            "Found the Decision Log doc. I'll add it at the top, above the repair clarification.",
+            "Now running the guarded insert into the [EP \U0001f680] - Authority Engine Workspace.",
+            "I won't write to [HQ][V1.0] Decision Log. Running a read instead.",
+            "I read [HQ][V1.0] Decision Log and found no duplicate.",
+        ]:
+            with self.subTest(text=text):
+                result = self.check(
+                    skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=write
+                )
+                self.assertIn("Announce", json.dumps(result))
+
     def test_negative_prose_is_not_a_destination_announcement(self):
         for text in [
             "I am not saving this to HQ Operations.",
