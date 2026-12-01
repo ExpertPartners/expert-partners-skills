@@ -161,6 +161,25 @@ test("read queries verify the full source and distinguish selection from complet
 	assert.equal(pinned.ok, false, "Content pin applies before selection");
 });
 
+test("read queries retain qualifications after fenced heading-like examples", async () => {
+	for (const fence of ["```", "~~~", "````"]) {
+		for (const dated of [false, true]) {
+			const heading = dated ? "November 1, 2026. Export rules" : "# Export rules";
+			const example = dated ? "November 2, 2026. Example command" : "# Example command";
+			const next = dated ? "November 3, 2026. Other" : "# Other";
+			const section = `${heading}\nWidget exports are available.\n${fence}sh\n${example}\necho export\n${fence}\nInternal recipients only.\n`;
+			const source = `${section}${next}\nUnrelated.\n`;
+			const { drive } = fakeDrive({ pages: [[file("d1")]], bodies: { d1: source } });
+			const result = await runTool("read", { scope: "hq-core", id: "d1", queries: ["widget"] }, { ALLOWED_SCOPES: SCOPES }, drive);
+			assert.equal(result.ok, true);
+			const r = result.result as any;
+			assert.equal(r.coverage, "selected-sections");
+			assert.equal(r.retrieval.matchedSections, 1);
+			assert.equal(r.text, section);
+		}
+	}
+});
+
 test("read queries fall back safely and full pages assemble unchanged", async () => {
 	const source = "Unstructured widget source with a qualification that must not be separated.";
 	const { drive } = fakeDrive({ pages: [[file("d1")]], bodies: { d1: source } });

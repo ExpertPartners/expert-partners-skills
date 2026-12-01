@@ -9,7 +9,21 @@ const DATED = /^(?:#{1,6}\s+)?(?:(?:January|February|March|April|May|June|July|A
  * Always retain the preamble. All literal matches across the entire source are included.
  */
 export function selectPassages(text: string, queries: string[], maxChars: number) {
-	const lines = [...text.matchAll(/[^\n]*(?:\n|$)/g)].filter((m) => m[0].length);
+	let fence: string | undefined;
+	const lines = [...text.matchAll(/[^\n]*(?:\n|$)/g)].filter((m) => {
+		if (!m[0].length) return false;
+		const marker = m[0].replace(/\r?\n$/, "").match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+		// Example headings stay inside their enclosing section, along with later qualifications.
+		if (fence) {
+			if (marker && marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && !marker[2]!.trim()) fence = undefined;
+			return false;
+		}
+		if (marker) {
+			fence = marker[1];
+			return false;
+		}
+		return true;
+	});
 	const dated = lines.filter((m) => DATED.test(m[0].trim()));
 	const markdown = lines.filter((m) => /^#{1,6}\s+\S/.test(m[0]));
 	const level = markdown.reduce((min, m) => Math.min(min, m[0].match(/^#+/)![0].length), 7);
