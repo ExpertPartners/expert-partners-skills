@@ -134,11 +134,20 @@ drives Allison's own Chrome on the M4. The `playwright-ember`, `playwright-allis
 
 ### Which profile
 
-Start in Ember's profile with `playwright-ember`. Switch to `playwright-allison` or
+Every AI, in Factory, Claude Code, Codex and Claude projects, starts in Ember's profile with
+`playwright-ember` and the 1Password access already set up there. Switch to `playwright-allison` or
 `playwright-don` when the work has to act as that person, or when a sign-in in Ember's
 profile shows the account belongs to Allison or Don and neither 1Password nor single
 sign-on gets Ember in. Their profiles are already signed in to their own accounts, so try
 that route before reporting a sign-in block. Changes made there show under their name.
+
+`playwright-ember` is the only browser connection that loads on its own. Since Dec 1, 2026
+the client configs on the M2 and the M4 keep `playwright-allison` and `playwright-don` turned
+off, so sessions don't load them or warn about them. When a job needs one, turn it on for
+that job only, with `/mcp` in Factory or Claude Code or `enabled = true` under its entry in
+Codex's `config.toml`, and turn it off again when the job ends. The routes, profiles,
+sign-ins and 1Password items stay in place. The rollback notes are in
+`~/.config/expert-partners/client-route-rollback-20261201/` on each Mac.
 
 Don's profile keeps LastPass, which Don uses, with its site access set to On click. When
 LastPass ran on every page, the working page lost its connection right after any
