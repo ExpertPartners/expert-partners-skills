@@ -17,7 +17,7 @@ const brain = (p: string) => allowed.filter((s) => s.startsWith(p) && !s.endsWit
 
 test("each CEO whole-brain profile reaches every non-private scope of its own brain", () => {
 	assert.deepEqual(brain("hq-").sort(), ["hq-analytics", "hq-audits", "hq-core", "hq-employees", "hq-experience", "hq-finance", "hq-hr", "hq-library", "hq-library-marketing", "hq-operations", "hq-outputs", "hq-partnersync", "hq-skills"]);
-	assert.deepEqual(brain("ep-").sort(), ["ep-acn", "ep-client-experience", "ep-core", "ep-discovery", "ep-epic", "ep-events", "ep-marketing", "ep-operations", "ep-outputs", "ep-sales"]);
+	assert.deepEqual(brain("ep-").sort(), ["ep-acn", "ep-authority-engine", "ep-client-experience", "ep-core", "ep-discovery", "ep-epic", "ep-events", "ep-marketing", "ep-operations", "ep-outputs", "ep-sales"]);
 	assert.deepEqual(brain("ag-").sort(), ["ag-buyers", "ag-case-studies", "ag-client-experience", "ag-core", "ag-course-development", "ag-listings", "ag-marketing", "ag-operations", "ag-outputs", "ag-sales", "ag-show", "ag-strong-ones", "ag-transactions"]);
 	for (const [id, prefix] of Object.entries(CEOS)) {
 		const s = effectiveScopes(ALLOWED, dept(id));
@@ -67,5 +67,5 @@ test("non-CEO departments keep their grants plus their named project home", () =
 	};
 	for (const [id, own] of Object.entries(prior))
 		assert.deepEqual(effectiveScopes(ALLOWED, dept(id)).sort(), [...own, "hq-core", "hq-experience", "ep-core", "ag-core"].sort(), id);
-	assert.equal(Object.keys(DEPARTMENTS).length, 15);
+	assert.equal(Object.keys(DEPARTMENTS).length, 16);
 });

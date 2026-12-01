@@ -41,6 +41,7 @@ export const BRAIN_FOLDERS = {
 	"hq-library-marketing": "1bjwhy6jGjUZBDHtbdXsKRM_q04GTy7PO",
 	"ep-events": "1AVq7ONpjLZxrtppVd5qEussIEPnjZuua",
 	"ep-epic": "1-2N8vju3aIvohmU7hfTsvnCAy-wtSR6m",
+	"ep-authority-engine": "1xyEuB9LZ-64PItecwi6W6jsket9YdJ0i",
 	"ep-acn": "1-OlQOuM1rVQkG8cyAGxTym_O7S4ySnoK",
 	"ag-strong-ones": "1QK-anvUQ7wYyperKEMs5SpsjIdyUPeZT",
 	"ag-case-studies": "1bBsS9eFbM3iNvwhpVLrkkNBsphn4VkxN",

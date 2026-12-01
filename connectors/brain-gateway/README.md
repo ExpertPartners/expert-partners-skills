@@ -99,6 +99,8 @@ Secrets live only in 1Password and in the Worker's Cloudflare secrets. Nothing i
 
 The `ep-epic` workspace scope routes the EPIC home under EP Company Core. Its dedicated workspace profile and EP CEO can read it; Allison and Don retain EP leader access. Unrelated departments gain no EPIC access and Don gains no AG access.
 
+The `ep-authority-engine` workspace scope routes the existing Authority Engine product home under EP Product Discovery. Its dedicated profile and EP CEO can read it, as can Allison and Don under existing EP leader access. It does not grant other EP or AG departments access, authorize client-record access, or grant the separate methodology source folder under EP Marketing. An empty product home is not proof of a complete knowledge base. Registered-root isolation also requires callers formerly traversing this home from `ep-discovery` to use its dedicated scope.
+
 ## Develop and deploy
 
 ```bash
