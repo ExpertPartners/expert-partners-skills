@@ -1,3 +1,6 @@
+## 3.22.5 - 2026-12-01
+
+Native save guard: assistant prose that names the exact versioned destination Doc (for example `[HQ][V1.0] Decision Log`) together with the write going into it (save, update, write, add, insert, append, record) now announces a content write. Generic references, unversioned titles quoted in the content and negated sentences still do not. Formatter calls still bind only to their own `--name` or document ID.
 ## 3.22.4 - 2026-12-01
 
 Native save guard: a shell command counts as a formatter call only when it runs or loads the canonical formatter. Commands that only name the formatter file (message bodies, here-documents, `ls`, `shasum`, hash reads) are no longer refused with the standalone-formatter message. Running it, loading it from inline code, piping it into an interpreter, and wrapper scripts stay guarded.
