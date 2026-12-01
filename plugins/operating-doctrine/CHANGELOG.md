@@ -1,3 +1,6 @@
+## 3.22.3 - 2026-12-01
+
+A failed browser job whose connection died during a call, with its window and tabs already gone, can now be settled by finish or the lifecycle sweep once the extension shows its connection is gone and no newer tab exists. Before, such a job stayed failed forever with `saved_owned_tab_missing`. Nothing is closed or replayed when it settles.
 ## 3.22.2 - 2026-12-01
 
 Ember is the only maintained AI browser route (Decision Log, December 1, 2026). Every AI uses `playwright-ember` with the 1Password access already set up, never switches to another profile on its own, and reports a site Ember can't reach as a gap with the exact error. Client configs on both Macs keep `playwright-allison` and `playwright-don` turned off, which ends the "tools/list failed" warnings for those routes. Their profiles, sign-ins and route files stay in place.
