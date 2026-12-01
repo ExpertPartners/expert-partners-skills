@@ -46,6 +46,6 @@ test("concurrent fixed actors keep isolated principals and scope sets", async ()
 	for (const r of runs) {
 		assert.deepEqual(r.principal, { kind: "department", id: r.id });
 		assert.deepEqual(r.scopes, effectiveScopes(ALLOWED, { kind: "department", id: r.id }));
-		for (const core of COMPANY_CORES) assert.ok(r.scopes.includes(core));
+		for (const core of DEPARTMENTS[r.id]!.companyCores ?? COMPANY_CORES) assert.ok(r.scopes.includes(core));
 	}
 });

@@ -42,9 +42,11 @@ const wholeBrain = (prefix: "hq-" | "ep-" | "ag-"): BrainScope[] =>
  * entry names plus its company's system outputs folder and shared governance. `exceptions` is for named,
  * approved cross-department sources only and stays empty until a decision names the source.
  */
-export const DEPARTMENTS: Record<string, { label: string; scopes: BrainScope[]; exceptions: BrainScope[]; fileExceptions?: string[] }> = {
+export const DEPARTMENTS: Record<string, { label: string; scopes: BrainScope[]; exceptions: BrainScope[]; fileExceptions?: string[]; companyCores?: readonly BrainScope[] }> = {
 	"ep-epic": { label: "EP EPIC and eXp Model workspace", scopes: ["ep-epic", ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-authority-engine": { label: "EP Authority Engine workspace", scopes: ["ep-authority-engine", ...GOVERNANCE] as BrainScope[], exceptions: [] },
+	// This exploratory EP workspace is limited to EP/HQ context, not AG business knowledge.
+	"ep-mortgage-ventures": { label: "EP Mortgage Ventures workspace", scopes: ["ep-mortgage-ventures", ...GOVERNANCE] as BrainScope[], exceptions: [], companyCores: ["hq-core", "ep-core"] },
 	"ep-ceo": { label: "EP Chief Executive Officer", scopes: [...wholeBrain("ep-"), ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cgo": { label: "EP Chief Growth Officer", scopes: ["ep-marketing", "ep-events", "hq-library", "hq-library-marketing", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cro": { label: "EP Chief Revenue Officer", scopes: ["ep-sales", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
@@ -65,7 +67,7 @@ export const DEPARTMENTS: Record<string, { label: string; scopes: BrainScope[]; 
 function departmentScopes(id: string): BrainScope[] {
 	const d = DEPARTMENTS[id];
 	if (!d) throw new BrainError("unknown_department", "That department is not known to this gateway.");
-	return [...new Set([...d.scopes, ...d.exceptions, ...COMPANY_CORES])];
+	return [...new Set([...d.scopes, ...d.exceptions, ...(d.companyCores ?? COMPANY_CORES)])];
 }
 
 /** The scopes this principal may read: the deployed allowlist, intersected with their profile. Never wider than either. */
