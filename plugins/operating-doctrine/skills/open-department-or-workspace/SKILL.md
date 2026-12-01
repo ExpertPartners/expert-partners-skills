@@ -74,7 +74,7 @@ If the connected browser transport has closed, start a fresh client through the 
 
 Verify the application's signed-in identity and organization. Search its current Projects before creating. Create the exact Project name and description with private visibility. Claude's organizational placement is recorded in the map and instructions, not an invented nested-Project feature.
 
-Model full instructions on the closest approved workspace, adapting its purpose and authority rather than copying obsolete save or approval rules. Include these task-specific details.
+Build the instructions with `workspace-instruction-builder`: audit the closest approved workspace's instructions for contradictions, write one canonical source in its fixed section order and render the Claude Project copy from it. Adapt that model's purpose and authority rather than copying obsolete save or approval rules. For a marketing workspace, `custom-instruction-builder` still produces the marketing voice file. Include these task-specific details.
 
 - Identity, owning department, who it serves and what lasting work the brain owns.
 - Work responsibilities, brand boundaries and the chat's one-job rule.
@@ -87,7 +87,7 @@ Model full instructions on the closest approved workspace, adapting its purpose 
 
 For eXp work, verify current figures through My eXp MCP and eXp Hub knowledge tools. Label other material unverified as current eXp policy. Separate source statements, deal assumptions and calculated outputs, and show the formula and split base. Never fabricate figures. Preserve any founder instruction about which company owns its funnels.
 
-Save the instructions, reload the Project, reopen its instruction editor and read the entire saved value. Compare it with the intended text and capture its character count and SHA-256. Use browser-native hashing rather than assuming arbitrary server-side imports work inside an evaluation sandbox. A save button or an API acknowledgement alone is not instruction readback.
+Save the rendered copy, reload the Project, reopen its instruction editor and read the entire saved value. Compare it with the rendering through the builder's verify check and capture its character count and SHA-256. Use browser-native hashing rather than assuming arbitrary server-side imports work inside an evaluation sandbox. A save button or an API acknowledgement alone is not instruction readback.
 
 ## 7. Share with the right person and inspect tools
 
@@ -99,7 +99,7 @@ Capture the Project URL, description, instruction readback, sharing and tool sta
 
 ## 8. Save the instructions in the owning brain
 
-Search the home for the same-subject instruction document. Announce one line, Saving this to [folder] as [name], then save through the authorized Google write route. Create new Google Docs with their actual owning parent and update existing Google Docs in place. Keep the title and version label for an ordinary update.
+Save the canonical instruction source, not a rendered copy, as the owning brain's instruction document. Search the home for the same-subject instruction document. Announce one line, Saving this to [folder] as [name], then save through the authorized Google write route. Create new Google Docs with their actual owning parent and update existing Google Docs in place. Keep the title and version label for an ordinary update.
 
 Apply document-formatting-standard and deliverable-link. Verify native formatting and rendered font sizes through the existing formatter and PDF readback. If an emoji requires a fallback font, use the written seat name in the formatted record and record that presentation normalization alongside the exact UI hash. Never alter a verifier to turn a failure into a pass.
 
