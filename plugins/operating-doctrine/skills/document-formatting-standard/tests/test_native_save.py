@@ -1432,7 +1432,7 @@ class ConnectorEvidenceTests(unittest.TestCase):
                     announced, "PreToolUse", tool_name="Execute", tool_input={"command": command}
                 )["hookSpecificOutput"]["permissionDecisionReason"]
                 self.assertIn(f"{old} is superseded", reason)
-                self.assertIn(f"currently installed canonical formatter {hook.FORMATTER}", reason)
+                self.assertIn(f"Run this session's canonical formatter {hook.FORMATTER}", reason)
         # Paths outside an installed skill keep the generic refusal and name no current path.
         reason = self.check(
             announced,

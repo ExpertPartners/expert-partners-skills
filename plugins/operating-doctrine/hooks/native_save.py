@@ -1265,8 +1265,11 @@ def check(event, recheck=None):
         ):
             stale = not wrapped and superseded_formatter(command)
             reason = (
-                f"The formatter path {stale} is superseded by a newer installed release. "
-                f"Run the currently installed canonical formatter {FORMATTER} as one standalone "
+                # A session keeps the hook it started with, so the other path may be older
+                # or newer; this hook's sibling formatter is the one it verifies.
+                f"The formatter path {stale} is superseded for this session: it belongs to "
+                "another installed release than the one this session's save guard verifies. "
+                f"Run this session's canonical formatter {FORMATTER} as one standalone "
                 "python3 command with its six required arguments."
                 if stale
                 else "Run the canonical formatter as one standalone python3 command with its six required arguments."
