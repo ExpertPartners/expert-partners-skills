@@ -50,7 +50,7 @@ export const DEPARTMENTS: Record<string, { label: string; scopes: BrainScope[]; 
 	// The client coaching delivery workspace is limited to EP/HQ context, not AG business knowledge.
 	"ep-coaching": { label: "EP Coaching workspace", scopes: ["ep-coaching", ...GOVERNANCE] as BrainScope[], exceptions: [], companyCores: ["hq-core", "ep-core"] },
 	"ep-ceo": { label: "EP Chief Executive Officer", scopes: [...wholeBrain("ep-"), ...GOVERNANCE] as BrainScope[], exceptions: [] },
-	"ep-cgo": { label: "EP Chief Growth Officer", scopes: ["ep-marketing", "ep-events", "hq-library", "hq-library-marketing", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
+	"ep-cgo": { label: "EP Chief Growth Officer", scopes: ["ep-marketing", "ep-events", "ep-speaking-presentations", "hq-library", "hq-library-marketing", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cro": { label: "EP Chief Revenue Officer", scopes: ["ep-sales", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-cco": { label: "EP Chief Client Officer", scopes: ["ep-client-experience", "ep-coaching", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
 	"ep-coo": { label: "EP Chief Operations Officer", scopes: ["ep-operations", ...EP_SYSTEM, ...GOVERNANCE] as BrainScope[], exceptions: [] },
