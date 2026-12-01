@@ -1,7 +1,7 @@
 {
   "schema": "skill-map/v1",
   "generatedFrom": {
-    "eps": "afe691341d5e4840692bdfb97d92306522d40ba3"
+    "eps": "19c3c96ee3411e1eac039cefe6b3dff77182ea77"
   },
   "zones": [
     "surfaces",
@@ -57,7 +57,7 @@
       "renderNote": null,
       "layout": {
         "x": 1817,
-        "y": 3133.2,
+        "y": 3221.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -85,7 +85,7 @@
       "renderNote": null,
       "layout": {
         "x": 1802,
-        "y": 5024.2,
+        "y": 5112.4,
         "width": 236,
         "height": 63,
         "rectHeight": 48,
@@ -247,7 +247,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5490.2,
+        "y": 5578.4,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -365,7 +365,7 @@
       "renderNote": null,
       "layout": {
         "x": 1783,
-        "y": 5288.2,
+        "y": 5376.4,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -568,7 +568,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 2542.4,
+        "y": 4203.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -596,7 +596,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 4115.2,
+        "y": 4203.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -624,7 +624,7 @@
       "renderNote": null,
       "layout": {
         "x": 1773.5,
-        "y": 5577.2,
+        "y": 5665.4,
         "width": 237,
         "height": 77,
         "rectHeight": 62,
@@ -650,7 +650,7 @@
       "renderNote": null,
       "layout": {
         "x": 1817,
-        "y": 3321.2,
+        "y": 3409.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -678,7 +678,7 @@
       "renderNote": null,
       "layout": {
         "x": 1811,
-        "y": 4822.2,
+        "y": 4910.4,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -762,7 +762,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 3046.2,
+        "y": 3019.4,
         "width": 212,
         "height": 63,
         "rectHeight": 48,
@@ -789,7 +789,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 4923.2,
+        "y": 5011.4,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -817,7 +817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 4519.2,
+        "y": 4607.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -947,7 +947,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5779.2,
+        "y": 5867.4,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -1001,7 +1001,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 6068.2,
+        "y": 6156.4,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -1190,7 +1190,7 @@
       "renderNote": null,
       "layout": {
         "x": 1814,
-        "y": 4721.2,
+        "y": 4809.4,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1499,7 +1499,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 5678.2,
+        "y": 5766.4,
         "width": 244,
         "height": 77,
         "rectHeight": 62,
@@ -1586,7 +1586,7 @@
       "renderNote": null,
       "layout": {
         "x": 1779.5,
-        "y": 3798.2,
+        "y": 3886.4,
         "width": 281,
         "height": 91,
         "rectHeight": 76,
@@ -1644,7 +1644,7 @@
       "renderNote": null,
       "layout": {
         "x": 1858,
-        "y": 2656.2,
+        "y": 2643.4,
         "width": 212,
         "height": 77,
         "rectHeight": 62,
@@ -1672,7 +1672,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 2643.4,
+        "y": 2555.2,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -1702,7 +1702,7 @@
       "renderNote": null,
       "layout": {
         "x": 1870,
-        "y": 2555.2,
+        "y": 2542.4,
         "width": 200,
         "height": 77,
         "rectHeight": 62,
@@ -1728,7 +1728,7 @@
       "renderNote": null,
       "layout": {
         "x": 1801.5,
-        "y": 3711.2,
+        "y": 3799.4,
         "width": 237,
         "height": 63,
         "rectHeight": 48,
@@ -1787,7 +1787,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 4620.2,
+        "y": 4708.4,
         "width": 218,
         "height": 77,
         "rectHeight": 62,
@@ -1817,7 +1817,7 @@
       "renderNote": null,
       "layout": {
         "x": 1846,
-        "y": 4620.2,
+        "y": 4708.4,
         "width": 224,
         "height": 77,
         "rectHeight": 62,
@@ -1845,7 +1845,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805.5,
-        "y": 3523.2,
+        "y": 3611.4,
         "width": 229,
         "height": 77,
         "rectHeight": 62,
@@ -1871,7 +1871,7 @@
       "renderNote": null,
       "layout": {
         "x": 1805,
-        "y": 3234.2,
+        "y": 3322.4,
         "width": 230,
         "height": 63,
         "rectHeight": 48,
@@ -2060,7 +2060,7 @@
       "renderNote": null,
       "layout": {
         "x": 1802,
-        "y": 3422.2,
+        "y": 3510.4,
         "width": 236,
         "height": 77,
         "rectHeight": 62,
@@ -2515,7 +2515,7 @@
       "renderNote": null,
       "layout": {
         "x": 1789,
-        "y": 5880.2,
+        "y": 5968.4,
         "width": 206,
         "height": 63,
         "rectHeight": 48,
@@ -2651,7 +2651,7 @@
       "renderNote": null,
       "layout": {
         "x": 1809,
-        "y": 3624.2,
+        "y": 3712.4,
         "width": 222,
         "height": 63,
         "rectHeight": 48,
@@ -2709,7 +2709,7 @@
       "renderNote": null,
       "layout": {
         "x": 1777,
-        "y": 5187.2,
+        "y": 5275.4,
         "width": 230,
         "height": 77,
         "rectHeight": 62,
@@ -2791,7 +2791,7 @@
       "renderNote": null,
       "layout": {
         "x": 1794,
-        "y": 3913.2,
+        "y": 4001.4,
         "width": 252,
         "height": 63,
         "rectHeight": 48,
@@ -2869,7 +2869,7 @@
       "renderNote": null,
       "layout": {
         "x": 1794,
-        "y": 4418.2,
+        "y": 4506.4,
         "width": 252,
         "height": 77,
         "rectHeight": 62,
@@ -2920,7 +2920,7 @@
       "renderNote": "single faint anchor, inheritance edges collapsed",
       "layout": {
         "x": 1798,
-        "y": 5389.2,
+        "y": 5477.4,
         "width": 188,
         "height": 77,
         "rectHeight": 62,
@@ -3272,7 +3272,7 @@
       "renderNote": null,
       "layout": {
         "x": 1774,
-        "y": 5967.2,
+        "y": 6055.4,
         "width": 236,
         "height": 77,
         "rectHeight": 62,
@@ -3300,7 +3300,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 4216.2,
+        "y": 4304.4,
         "width": 206,
         "height": 77,
         "rectHeight": 62,
@@ -3557,7 +3557,7 @@
       "renderNote": null,
       "layout": {
         "x": 1808,
-        "y": 2931.2,
+        "y": 3106.4,
         "width": 224,
         "height": 91,
         "rectHeight": 76,
@@ -3702,7 +3702,7 @@
       "renderNote": null,
       "layout": {
         "x": 1852,
-        "y": 4000.2,
+        "y": 4088.4,
         "width": 218,
         "height": 91,
         "rectHeight": 76,
@@ -3874,7 +3874,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 4317.2,
+        "y": 4405.4,
         "width": 300,
         "height": 77,
         "rectHeight": 62,
@@ -3902,7 +3902,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 2844.2,
+        "y": 2831.4,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3929,7 +3929,7 @@
       "renderNote": null,
       "layout": {
         "x": 1770,
-        "y": 2757.2,
+        "y": 2744.4,
         "width": 300,
         "height": 63,
         "rectHeight": 48,
@@ -3956,7 +3956,7 @@
       "renderNote": null,
       "layout": {
         "x": 2090,
-        "y": 4000.2,
+        "y": 4088.4,
         "width": 218,
         "height": 91,
         "rectHeight": 76,
@@ -4172,6 +4172,34 @@
       }
     },
     {
+      "id": "workspace-instruction-builder",
+      "source": "eps:plugins/operating-doctrine/skills/workspace-instruction-builder/SKILL.md",
+      "repo": "eps",
+      "tier": "plugin",
+      "zone": "hands",
+      "status": "live",
+      "inherits": [
+        "operating-doctrine"
+      ],
+      "calls": [],
+      "defersTo": [],
+      "brandScope": [],
+      "subtitle": "one canonical instruction source, rendered per platform",
+      "renderNote": null,
+      "layout": {
+        "x": 1790.5,
+        "y": 2918.4,
+        "width": 259,
+        "height": 77,
+        "rectHeight": 62,
+        "annotationHeight": 15,
+        "subtitleLines": [
+          "one canonical instruction",
+          "source, rendered per platform"
+        ]
+      }
+    },
+    {
       "id": "xavier-offer-builder",
       "source": "eps:plugins/content-engines/skills/xavier-offer-builder/SKILL.md",
       "repo": "eps",
@@ -4320,11 +4348,11 @@
         },
         {
           "x": 1723,
-          "y": 4153.7
+          "y": 4241.9
         },
         {
           "x": 1770,
-          "y": 4153.7
+          "y": 4241.9
         }
       ]
     },
@@ -4389,11 +4417,11 @@
         },
         {
           "x": 1703,
-          "y": 5716.7
+          "y": 5804.9
         },
         {
           "x": 1770,
-          "y": 5716.7
+          "y": 5804.9
         }
       ]
     },
@@ -4412,11 +4440,11 @@
         },
         {
           "x": 1713,
-          "y": 4267.5
+          "y": 4355.7
         },
         {
           "x": 1770,
-          "y": 4267.5
+          "y": 4355.7
         }
       ]
     },
@@ -4649,11 +4677,11 @@
       "points": [
         {
           "x": 2314,
-          "y": 2568
+          "y": 4229
         },
         {
           "x": 2351,
-          "y": 2568
+          "y": 4229
         },
         {
           "x": 2351,
@@ -4680,19 +4708,19 @@
       "points": [
         {
           "x": 2314,
-          "y": 2593.7
+          "y": 4254.7
         },
         {
           "x": 2351,
-          "y": 2593.7
+          "y": 4254.7
         },
         {
           "x": 2351,
-          "y": 6163.2
+          "y": 6251.4
         },
         {
           "x": 790,
-          "y": 6163.2
+          "y": 6251.4
         },
         {
           "x": 790,
@@ -4915,11 +4943,19 @@
       "points": [
         {
           "x": 2070,
-          "y": 2694.7
+          "y": 2681.9
+        },
+        {
+          "x": 2080,
+          "y": 2681.9
+        },
+        {
+          "x": 2080,
+          "y": 2606.5
         },
         {
           "x": 2090,
-          "y": 2694.7
+          "y": 2606.5
         }
       ]
     },
@@ -4942,19 +4978,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 2593.7
-        },
-        {
-          "x": 2080,
-          "y": 2593.7
-        },
-        {
-          "x": 2080,
-          "y": 2669
+          "y": 2580.9
         },
         {
           "x": 2090,
-          "y": 2669
+          "y": 2580.9
         }
       ]
     },
@@ -5068,11 +5096,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 4658.7
+          "y": 4746.9
         },
         {
           "x": 2090,
-          "y": 4658.7
+          "y": 4746.9
         }
       ]
     },
@@ -5341,11 +5369,11 @@
         },
         {
           "x": 1733,
-          "y": 4241.9
+          "y": 4330
         },
         {
           "x": 1770,
-          "y": 4241.9
+          "y": 4330
         }
       ]
     },
@@ -5646,11 +5674,11 @@
       "points": [
         {
           "x": 2070,
-          "y": 4045.7
+          "y": 4133.9
         },
         {
           "x": 2090,
-          "y": 4045.7
+          "y": 4133.9
         }
       ]
     },
@@ -5905,6 +5933,12 @@
       "points": null
     },
     {
+      "from": "workspace-instruction-builder",
+      "to": "operating-doctrine",
+      "type": "inherits",
+      "points": null
+    },
+    {
       "from": "xavier-offer-builder",
       "to": "operating-doctrine",
       "type": "inherits",
@@ -5921,14 +5955,14 @@
   "layout": {
     "engine": "elkjs layered, single INCLUDE_CHILDREN hierarchy over zones and brand rooms, build-time only",
     "width": 2359,
-    "height": 6217,
+    "height": 6260,
     "zones": [
       {
         "id": "brain",
         "label": "The brain",
         "caption": "the law and the map of the house",
         "x": 1748,
-        "y": 5139.2,
+        "y": 5227.4,
         "width": 288,
         "height": 1014,
         "rooms": []
@@ -6034,7 +6068,7 @@
         "x": 1748,
         "y": 2494.4,
         "width": 588,
-        "height": 2614.8,
+        "height": 2703,
         "rooms": []
       },
       {

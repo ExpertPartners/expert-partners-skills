@@ -1,8 +1,8 @@
 {
   "schema": "expert-partners-ai-workforce/v1",
   "source": "canonical",
-  "generatedAt": "2026-12-01T20:40:04Z",
-  "verifiedAt": "2026-12-01T20:40:04Z",
+  "generatedAt": "2026-12-01T21:55:23Z",
+  "verifiedAt": "2026-12-01T21:55:23Z",
   "records": [
     {
       "id": "real-estate-agent-toolkit",
@@ -504,11 +504,11 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged as the operating-doctrine plugin, version 3.22.15, in the expert-partners plugin marketplace.",
-        "Contains 42 skills. Each one activates when a request matches its purpose."
+        "Packaged as the operating-doctrine plugin, version 3.22.16, in the expert-partners plugin marketplace.",
+        "Contains 43 skills. Each one activates when a request matches its purpose."
       ],
       "sourceLinks": [],
-      "lastVerified": "Not yet verified on any platform. Package version 3.22.15.",
+      "lastVerified": "Not yet verified on any platform. Package version 3.22.16.",
       "containsSkillIds": [
         "action-item-closeout",
         "ai-capability-routing",
@@ -551,16 +551,17 @@
         "shadow-board",
         "share-the-love",
         "teach-me",
-        "wordpress-implementation-routing"
+        "wordpress-implementation-routing",
+        "workspace-instruction-builder"
       ],
       "relatedIds": [],
       "accessNote": "Where this is available has not been verified yet.",
       "technicalDetail": {
         "canonicalSource": "expert-partners-skills/plugins/operating-doctrine",
-        "packageVersion": "3.22.15",
+        "packageVersion": "3.22.16",
         "marketplace": "expert-partners",
         "presentedAs": "plugin",
-        "skillCount": "42"
+        "skillCount": "43"
       },
       "keywords": [
         "brain",
@@ -724,7 +725,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -739,7 +740,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -1137,7 +1138,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1158,7 +1159,7 @@
         "lifecycle": "designed",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "build-standard, connection-first-implementation, research-before-guessing, expert-partners-systems-map, code-block-routing, repo-standards"
       },
@@ -1206,7 +1207,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1221,7 +1222,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -1257,7 +1258,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1273,7 +1274,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "session-model-advisor"
       },
@@ -1319,7 +1320,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1334,7 +1335,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "brain",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -1806,7 +1807,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1823,7 +1824,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "ember-browser-routing, connection-first-implementation"
       },
@@ -1866,7 +1867,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1881,7 +1882,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -1918,7 +1919,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1933,7 +1934,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "brain",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -2048,7 +2049,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2063,7 +2064,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -2122,7 +2123,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2137,7 +2138,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -2743,7 +2744,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2758,7 +2759,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "brain",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -2803,7 +2804,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2818,7 +2819,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -2996,7 +2997,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3011,7 +3012,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -3190,7 +3191,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3205,7 +3206,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -3441,7 +3442,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3456,7 +3457,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -3562,7 +3563,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3578,7 +3579,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "deliverable-link"
       },
@@ -3684,7 +3685,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3699,7 +3700,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -3862,7 +3863,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3877,7 +3878,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -4064,7 +4065,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -4079,7 +4080,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -4210,7 +4211,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -4225,7 +4226,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -4278,7 +4279,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -4293,7 +4294,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -5501,7 +5502,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -5517,7 +5518,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "research-intake"
       },
@@ -5563,7 +5564,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Do not use for new work."
       ],
       "sourceLinks": [],
@@ -5578,7 +5579,7 @@
         "lifecycle": "retired",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -5613,7 +5614,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -5628,7 +5629,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -5676,7 +5677,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Do not use for new work."
       ],
       "sourceLinks": [],
@@ -5693,7 +5694,7 @@
         "lifecycle": "retired",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "code-block-routing, pin"
       },
@@ -6903,7 +6904,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6918,7 +6919,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "brain",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -6960,7 +6961,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6976,7 +6977,7 @@
         "lifecycle": "designed",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "repo-standards"
       },
@@ -7319,7 +7320,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7334,7 +7335,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -7452,7 +7453,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7467,7 +7468,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "brain",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)"
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)"
       },
       "keywords": [
         "act",
@@ -7557,7 +7558,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Do not use for new work."
       ],
       "sourceLinks": [],
@@ -7573,7 +7574,7 @@
         "lifecycle": "retired",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "code-block-routing"
       },
@@ -7929,7 +7930,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7944,7 +7945,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8254,7 +8255,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8269,7 +8270,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "brain",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8314,7 +8315,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8329,7 +8330,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8372,7 +8373,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8387,7 +8388,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8628,7 +8629,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8643,7 +8644,7 @@
         "lifecycle": "designed",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8681,7 +8682,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8696,7 +8697,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8737,7 +8738,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Do not use for new work."
       ],
       "sourceLinks": [],
@@ -8754,7 +8755,7 @@
         "lifecycle": "retired",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "code-block-routing, pin"
       },
@@ -8791,7 +8792,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8807,7 +8808,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "share-the-love"
       },
@@ -8847,7 +8848,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8862,7 +8863,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "hands",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8910,7 +8911,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8925,7 +8926,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "brandScope": "ag-personal-brand"
       },
@@ -9358,7 +9359,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9374,7 +9375,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "share-the-love"
       },
@@ -10171,7 +10172,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Operating Doctrine plugin, version 3.22.15.",
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -10186,7 +10187,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "routing",
-        "packaging": "operating-doctrine plugin v3.22.15 (expert-partners marketplace)",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -10222,6 +10223,75 @@
       ],
       "useCases": [
         "Use whenever Allison asks to change, configure, troubleshoot, publish, verify, or operate a WordPress website, especially AG Luxury or AllisonGaddy.com."
+      ],
+      "askExamples": [],
+      "example": false
+    },
+    {
+      "id": "workspace-instruction-builder",
+      "humanName": "Workspace Instruction Builder",
+      "kind": "skill",
+      "summary": "Build or audit one canonical instruction set for any department or workspace, then generate size-checked ChatGPT, Claude, Claude Code, Codex and Factory copies with provenance and readback.",
+      "status": "Unknown",
+      "maintainer": "Allison Gaddy",
+      "collectionIds": [],
+      "categories": [
+        "The hands"
+      ],
+      "portable": "unknown",
+      "verifiedSurfaces": [],
+      "invocationInstructions": [
+        "Packaged in the Operating Doctrine plugin, version 3.22.16.",
+        "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
+      ],
+      "sourceLinks": [],
+      "lastVerified": "Not yet verified on any platform. Canonical lifecycle: live.",
+      "containsSkillIds": [],
+      "relatedIds": [
+        "operating-doctrine-plugin"
+      ],
+      "accessNote": "Where this is available has not been verified yet.",
+      "technicalDetail": {
+        "canonicalSource": "expert-partners-skills/plugins/operating-doctrine/skills/workspace-instruction-builder/SKILL.md",
+        "lifecycle": "live",
+        "tier": "plugin",
+        "zone": "hands",
+        "packaging": "operating-doctrine plugin v3.22.16 (expert-partners marketplace)",
+        "inherits": "operating-doctrine"
+      },
+      "keywords": [
+        "audit",
+        "build",
+        "builder",
+        "canonical",
+        "chatgpt",
+        "checked",
+        "claude",
+        "code",
+        "codex",
+        "copies",
+        "department",
+        "doctrine",
+        "factory",
+        "generate",
+        "hands",
+        "instruction",
+        "operating",
+        "platform",
+        "provenance",
+        "readback",
+        "rendered",
+        "set",
+        "size",
+        "source",
+        "then",
+        "workspace"
+      ],
+      "bestFor": [
+        "one canonical instruction source, rendered per platform"
+      ],
+      "useCases": [
+        "Use when writing, repairing or porting project instructions."
       ],
       "askExamples": [],
       "example": false
