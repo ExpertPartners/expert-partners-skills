@@ -379,8 +379,76 @@ class FormattingTests(unittest.TestCase):
             fmt.paragraphs({"tabs": [{}, {}]})
         bulleted = doc(paragraph("Bullet\n"))
         bulleted["body"]["content"][0]["paragraph"]["bullet"] = {"listId": "list"}
-        with self.assertRaises(ValueError):
-            fmt.paragraphs(bulleted)
+        self.assertEqual(1, len(fmt.paragraphs(bulleted)))
+
+    def listed(self):
+        # The imported shape of a ranked list: level-0 items and their level-1
+        # children live in separate generated lists, followed by a plain note.
+        items = [
+            paragraph("Synthetic Save\n", 1, "TITLE"),
+            paragraph("First ranked\n", 16),
+            paragraph("Child one\n", 29),
+            paragraph("1. Second ranked\n", 39),
+            paragraph("Correction note\n", 56),
+        ]
+        items[1]["paragraph"]["bullet"] = {"listId": "kix.list.1"}
+        items[2]["paragraph"]["bullet"] = {"listId": "kix.list.2", "nestingLevel": 1}
+        items[3]["paragraph"]["bullet"] = {"listId": "kix.list.1"}
+        result = doc(*items)
+        level = {"glyphType": "GLYPH_TYPE_UNSPECIFIED", "startNumber": 1}
+        result["lists"] = {
+            k: {"listProperties": {"nestingLevels": [dict(level), dict(level)]}}
+            for k in ("kix.list.1", "kix.list.2")
+        }
+        return result
+
+    def test_list_items_style_their_glyph_and_take_list_spacing(self):
+        document = self.listed()
+        requests = fmt.style_requests(document, fmt.policy(POLICY), NAME)
+        text = [r["updateTextStyle"] for r in requests if "updateTextStyle" in r]
+        para = [r["updateParagraphStyle"] for r in requests if "updateParagraphStyle" in r]
+        content = document["body"]["content"]
+        # The glyph follows the newline's style, so list ranges include it; others do not.
+        self.assertEqual(
+            [p["endIndex"] - (0 if "bullet" in p["paragraph"] else 1) for p in content],
+            [t["range"]["endIndex"] for t in text],
+        )
+        self.assertEqual(
+            [6, 6, 6, 12, 12], [p["paragraphStyle"]["spaceBelow"]["magnitude"] for p in para]
+        )
+        self.assertTrue(all("indent" not in p["fields"] for p in para))
+
+    def test_list_numbering_and_nesting_changes_are_detected(self):
+        before = self.listed()
+        self.assertEqual(fmt.list_structure(before), fmt.list_structure(copy.deepcopy(before)))
+        for change in [
+            lambda d: d["body"]["content"][2]["paragraph"]["bullet"].update(nestingLevel=0),
+            lambda d: d["body"]["content"][3]["paragraph"]["bullet"].update(listId="kix.list.2"),
+            lambda d: d["body"]["content"][4]["paragraph"].update(bullet={"listId": "kix.list.1"}),
+            lambda d: d["lists"]["kix.list.1"]["listProperties"]["nestingLevels"][0].update(
+                startNumber=3
+            ),
+        ]:
+            after = copy.deepcopy(before)
+            change(after)
+            self.assertNotEqual(fmt.list_structure(before), fmt.list_structure(after))
+        restyled = copy.deepcopy(before)
+        restyled["lists"]["kix.list.1"]["listProperties"]["nestingLevels"][0]["textStyle"] = {
+            "weightedFontFamily": {"fontFamily": "Poppins"}
+        }
+        self.assertEqual(fmt.list_structure(before), fmt.list_structure(restyled))
+        moved = copy.deepcopy(before)
+        moved["body"]["content"][2]["paragraph"]["bullet"]["nestingLevel"] = 0
+        with self.assertRaisesRegex(ValueError, "list numbering or nesting"):
+            fmt.native_preserved(before, moved, NAME)
+
+    def test_list_items_inside_table_cells_refuse(self):
+        cell = paragraph("Cell item\n", 18)
+        cell["paragraph"]["bullet"] = {"listId": "kix.list.1"}
+        table = {"startIndex": 16, "table": {"tableRows": [{"tableCells": [{"content": [cell]}]}]}}
+        document = doc(paragraph("Synthetic Save\n", 1, "TITLE"), table)
+        with self.assertRaisesRegex(ValueError, "List items inside table cells"):
+            fmt.style_requests(document, fmt.policy(POLICY), NAME)
 
     def test_native_spacing_mismatch_fails(self):
         with self.assertRaisesRegex(ValueError, "spacing"):
@@ -462,6 +530,29 @@ class FormattingTests(unittest.TestCase):
                 self.pdf(
                     [("Synthetic Save", "Poppins-Regular", 22), ("Count 23", font, size)], document
                 )
+
+    def test_rendered_list_glyphs_are_verified_in_place(self):
+        document = self.listed()
+        body = [("First ranked", "Poppins-Regular", 11), ("Child one", "Poppins-Regular", 11)]
+        tail = [("Correction note", "Poppins-Regular", 11)]
+        title = [("Synthetic Save", "Poppins-Regular", 22)]
+        second = ("1. Second ranked", "Poppins-Regular", 11)
+        glyph = ("1.", "Poppins-Regular", 11)
+        bullet = ("●", "ArialMT", 11)
+        # Numbered glyphs render as text in the body font; bullet symbols are not text.
+        self.pdf(
+            title + [glyph, body[0], bullet, body[1], ("2.", "Poppins-Regular", 11), second] + tail,
+            document,
+        )
+        self.pdf(title + body + [second] + tail, document)
+        for spans in [
+            title + [("1.", "ArialMT", 11)] + body + [second] + tail,
+            title + [("1.", "Poppins-Regular", 14)] + body + [second] + tail,
+            title + body + [second, ("3.", "Poppins-Regular", 11)] + tail,
+            title + [glyph] + body + [("Second ranked", "Poppins-Regular", 11)] + tail,
+        ]:
+            with self.assertRaises(ValueError):
+                self.pdf(spans, document)
 
     def test_missing_rendered_title_or_wrong_text_fails(self):
         document = doc(paragraph("Synthetic Save\n", style="TITLE"), paragraph("Count 23\n", 16))

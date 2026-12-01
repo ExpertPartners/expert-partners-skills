@@ -32,6 +32,10 @@ RETRY_STATUSES = (429, 500, 502, 503, 504)
 RETRY_DELAYS = (2, 5, 15, 30)
 REVISION_ATTEMPTS = 3
 REVISION_DELAYS = (2, 5)
+# Rendered numbered-list glyphs: counters in decimal, letters or roman numerals with
+# their punctuation, for example "1.", "1.2.", "a)", "(iv)". Bullet symbols are not text.
+GLYPH = re.compile(r"[0-9A-Za-z.()\-]")
+MAX_GLYPH = 12
 
 
 def digest(value):
@@ -108,11 +112,32 @@ def paragraphs(doc):
         all("textRun" in e for x in result for e in x["paragraph"].get("elements", [])),
         "Non-text elements need their owning layout procedure",
     )
-    require(
-        all(not x["paragraph"].get("bullet") for x in result),
-        "Generated list glyphs need their owning layout verification procedure",
-    )
     return result
+
+
+def list_structure(doc, drop_first=False):
+    """List membership, nesting and level definitions that carry numbering and hierarchy."""
+    items = [p for p in paragraphs(doc) if text_of(p).strip()]
+    if drop_first:
+        items = items[1:]
+    membership = [
+        (p["paragraph"]["bullet"]["listId"], p["paragraph"]["bullet"].get("nestingLevel", 0))
+        if p["paragraph"].get("bullet")
+        else None
+        for p in items
+    ]
+    tab = (doc.get("tabs") or [{}])[0].get("documentTab", {})
+    lists = doc.get("lists") or tab.get("lists") or {}
+    # The formatter restyles glyph text, so level text styles are excluded here.
+    levels = {
+        list_id: [
+            {k: v for k, v in level.items() if k != "textStyle"}
+            for level in value.get("listProperties", {}).get("nestingLevels", [])
+        ]
+        for list_id, value in lists.items()
+        if any(m and m[0] == list_id for m in membership)
+    }
+    return {"membership": membership, "levels": levels}
 
 
 def text_of(element):
@@ -322,14 +347,24 @@ def style_requests(doc, spec, name):
         not items or items[0]["startIndex"] not in table_starts(doc),
         "The document title must precede any table",
     )
+    inside = table_starts(doc)
+    require(
+        not any(x["paragraph"].get("bullet") and x["startIndex"] in inside for x in items),
+        "List items inside table cells need their owning layout procedure",
+    )
     result = []
     for index, item in enumerate(items):
         p = item["paragraph"]
         actual_named = p.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
-        require(actual_named in spec["sizes"], "Unsupported named heading or special layout")
+        require(
+            actual_named in spec["sizes"],
+            f"Unsupported named heading or special layout: {actual_named} has no live Rulebook size",
+        )
         named = "TITLE" if index == 0 else actual_named
         require(named in spec["sizes"], "Unsupported named heading or special layout")
         span = {"startIndex": item["startIndex"], "endIndex": item["endIndex"] - 1}
+        # A generated list glyph takes the text style of its paragraph's newline.
+        text_span = dict(span, endIndex=item["endIndex"]) if "bullet" in p else span
         heading = named != "NORMAL_TEXT"
         after = spec["below"] if heading else spec["body"]
         if "bullet" in p:
@@ -367,7 +402,7 @@ def style_requests(doc, spec, name):
                         "fields": ",".join(ps),
                     }
                 },
-                {"updateTextStyle": {"range": span, "textStyle": ts, "fields": ",".join(ts)}},
+                {"updateTextStyle": {"range": text_span, "textStyle": ts, "fields": ",".join(ts)}},
             ]
         )
     return result
@@ -448,6 +483,7 @@ def verify_pdf(pdf, doc, spec):
         page.extract_text(visitor_text=visit)
     # Ordered segments: running text must match exactly; a table's cells may be
     # extracted line by line across columns, so each table matches as a multiset.
+    # A list paragraph may be preceded by its generated glyph, such as "1." or "a)".
     segments = []
     inside = table_starts(doc)
     for index, item in enumerate(x for x in paragraphs(doc) if text_of(x).strip()):
@@ -459,27 +495,60 @@ def verify_pdf(pdf, doc, spec):
         kind = "table" if item["startIndex"] in inside else "text"
         if not segments or segments[-1][0] != kind:
             segments.append((kind, []))
-        segments[-1][1].extend(
-            (c, spec["sizes"][named]) for c in text_of(item) if not c.isspace() and not symbol(c)
+        segments[-1][1].append(
+            (
+                [
+                    (c, spec["sizes"][named])
+                    for c in text_of(item)
+                    if not c.isspace() and not symbol(c)
+                ],
+                spec["sizes"][named] if item["paragraph"].get("bullet") else None,
+            )
         )
-    expected = [pair for _, chars in segments for pair in chars]
-    require(bool(expected), "No rendered text verified")
-    require(
-        len(actual) == len(expected),
-        f"Native PDF text length differs from the saved document ({len(actual)} rendered, "
-        f"{len(expected)} saved characters)",
-    )
+    expected = sum(len(chars) for _, items in segments for chars, _ in items)
+    require(expected, "No rendered text verified")
+    glyphs = 0
     position = 0
-    for kind, chars in segments:
-        rendered = actual[position : position + len(chars)]
+    for kind, items in segments:
         if kind == "text":
-            for offset, ((char, _, _), (want, _)) in enumerate(zip(rendered, chars)):
+            pairs = []
+            for chars, glyph_size in items:
+                skip = 0
+                if glyph_size is not None:
+                    skip = next(
+                        (
+                            k
+                            for k in range(MAX_GLYPH + 1)
+                            if all(
+                                GLYPH.fullmatch(c) for c, _, _ in actual[position : position + k]
+                            )
+                            and len(actual) >= position + k + len(chars)
+                            and all(r[0] == w for r, (w, _) in zip(actual[position + k :], chars))
+                        ),
+                        0,
+                    )
+                    pairs.extend(
+                        zip(actual[position : position + skip], [(None, glyph_size)] * skip)
+                    )
+                    glyphs += skip
+                    position += skip
+                rendered = actual[position : position + len(chars)]
                 require(
-                    char == want,
-                    f"Native PDF text does not match the saved document at character {position + offset}",
+                    len(rendered) == len(chars),
+                    f"Native PDF text length differs from the saved document ({len(actual)} "
+                    f"rendered, {expected} saved characters, {glyphs} list glyph characters)",
                 )
-            pairs = zip(rendered, chars)
+                for offset, ((char, _, _), (want, _)) in enumerate(zip(rendered, chars)):
+                    require(
+                        char == want,
+                        f"Native PDF text does not match the saved document at character "
+                        f"{position + offset}",
+                    )
+                pairs.extend(zip(rendered, chars))
+                position += len(chars)
         else:
+            chars = [pair for chars, _ in items for pair in chars]
+            rendered = actual[position : position + len(chars)]
             require(
                 sorted(c for c, _, _ in rendered) == sorted(c for c, _ in chars),
                 f"Native PDF table text does not match the saved table at character {position}",
@@ -487,6 +556,7 @@ def verify_pdf(pdf, doc, spec):
             pairs = zip(
                 sorted(rendered, key=lambda x: (x[0], x[2])), sorted(chars, key=lambda x: x)
             )
+            position += len(chars)
         for (char, font, size), (_, want) in pairs:
             require(
                 ("Poppins" in font or ord(char) >= 0x2000)
@@ -495,7 +565,11 @@ def verify_pdf(pdf, doc, spec):
                 f"Native PDF effective font or size mismatch for {char!r} ({font or 'unnamed'} "
                 f"{size:.2f}pt, expected Poppins {want}pt)",
             )
-        position += len(chars)
+    require(
+        position == len(actual),
+        f"Native PDF text length differs from the saved document ({len(actual)} rendered, "
+        f"{expected} saved characters, {glyphs} list glyph characters)",
+    )
 
 
 class GoogleError(ValueError):
@@ -895,6 +969,10 @@ def native_preserved(before, after, name, allow_title_insert=False):
         "Native formatting changed existing links",
     )
     require(
+        list_structure(after, drop_first=inserted) == list_structure(before),
+        "Native formatting changed list numbering or nesting",
+    )
+    require(
         source_projection_integrity("".join(text_of(p) for p in paragraphs(before)))
         == source_projection_integrity("".join(text_of(p) for p in paragraphs(after))),
         "Native formatting changed source projections",
@@ -1223,6 +1301,7 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
         styles = style_requests(doc, spec, name)  # Refuse unsupported layouts before any write.
         before_links = links_of(doc)
+        before_lists = list_structure(doc)
         before = [text_of(x) for x in paragraphs(doc) if text_of(x).strip()]
         requests = preparation(doc, name)
         inserted_title = any(
@@ -1264,6 +1343,10 @@ def format_doc(api, document_id, rulebook_id, name, parent):
     require(
         links_of(saved, drop_first=inserted_title) == before_links,
         "Formatting changed existing hyperlinks",
+    )
+    require(
+        list_structure(saved, drop_first=inserted_title) == before_lists,
+        "Formatting changed list numbering or nesting",
     )
     verify_native(saved, spec, name)
     verify_pdf(api.pdf(document_id), saved, spec)
