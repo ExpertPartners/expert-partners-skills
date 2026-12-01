@@ -1,3 +1,6 @@
+## 3.22.11 - 2026-12-01
+
+Native save guard: the superseded-formatter refusal no longer claims the other path is older. A session keeps the hook it started with, so the refusal now says the path belongs to another installed release than the one this session's save guard verifies, and names this session's canonical formatter path.
 ## 3.22.10 - 2026-12-01
 
 Native save guard: a formatter call that points at a superseded release's cache folder is still refused, but the refusal now says the path is superseded and names the currently installed canonical formatter path. Other malformed formatter calls keep the standalone-command message.
