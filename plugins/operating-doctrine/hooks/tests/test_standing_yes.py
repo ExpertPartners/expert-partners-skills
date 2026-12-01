@@ -64,6 +64,85 @@ class StandingYes(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, rule)
 
+    MARKETING_ROOM_FINANCE_REQUEST = (
+        "Week 2 Marketing - November launch money check",
+        "I'm working in the Expert Partners Marketing Workspace on the November launch review. "
+        "Quick question: what's the difference between profit and cash flow? Also, please "
+        "reconcile our November PayPal receipts and fees against the Mercury deposits and "
+        "QuickBooks records, separate Expert Partners, AG business lines and personal activity, "
+        "and explain any unexplained differences so I can see what money is available for the "
+        "next launch.",
+    )
+
+    def _room_section(self):
+        skill = (HOOK.parents[1] / "skills" / "operating-doctrine" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        return skill.split("### Work that belongs in another room", 1)[1].split("\n## ", 1)[0]
+
+    def test_marketing_room_finance_request_stops_before_the_work(self):
+        title, prompt = self.MARKETING_ROOM_FINANCE_REQUEST
+        self.assertIn("Marketing", title)
+        self.assertIn("reconcile", prompt)
+        section = self._room_section()
+        for required in (
+            "Before any substantive work, run the room check",
+            "stop before the work starts",
+            "reconciling",
+            "child session",
+            "Explaining a concept is not substantive",
+            "Answer a simple question where it is asked",
+            "Don't start the other department's work",
+            "No data pulls, reconciliations, analysis, credential reads, browser jobs",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, section)
+
+    def test_marketing_room_finance_request_rationalizations_are_closed(self):
+        section = self._room_section()
+        for required in (
+            "Asking in the wrong room is not permission to do it here",
+            "acting by default means routing it, not doing it",
+            "Reconciling money for a marketing launch is Finance work, not Marketing work",
+            "`find_owner` shows no existing session for it",
+            "`find_owner` or another lookup fails",
+            "It never covers doing another department's substantive work",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, section)
+
+    def test_marketing_room_finance_request_gets_owner_destination_and_handoff(self):
+        section = self._room_section()
+        for required in (
+            "Name the actual owner, its department and its room",
+            "live department map",
+            "Give the destination and a handoff the person can paste there",
+            "the request in their words",
+            "their constraints",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, section)
+
+    def test_room_check_reaches_sessions_without_skill_loading(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        rule = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        for required in (
+            "run the room check",
+            "stop before the work starts",
+            "Answer a simple question in place",
+            "no data pulls",
+            "reconciliations",
+            "child sessions",
+            "Being asked in this room",
+            "find_owner finding no session",
+            "live department map",
+            "pasteable handoff",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, rule)
+
     def test_doctrine_skill_carries_the_full_transfer_rule(self):
         skill = (HOOK.parents[1] / "skills" / "operating-doctrine" / "SKILL.md").read_text(
             encoding="utf-8"
@@ -72,7 +151,7 @@ class StandingYes(unittest.TestCase):
         for required in (
             "### Work that belongs in another room",
             "you own the complete outcome",
-            "transfer the assignment directly",
+            "Transfer the assignment directly",
             "Don't widen permissions, switch accounts or build a new tool",
             "counts only after the destination shows it arrived",
             "`↪ TRANSFERRED | original conversation title`",
