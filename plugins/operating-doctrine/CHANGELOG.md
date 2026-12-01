@@ -1,3 +1,6 @@
+## 3.22.7 - 2026-12-01
+
+The native Doc formatter now formats bulleted and numbered lists instead of refusing them. List items take the body style and list spacing, numbered glyphs render in Poppins at body size, numbering and nesting are verified unchanged, and the PDF check accepts each generated glyph in place. Unsupported heading levels are now named in the refusal.
 ## 3.22.6 - 2026-12-01
 
 browser-automation now tells AI browser jobs to block the Replit app preview frame before opening a Replit workspace editor page. In Ember's profile a frame attached inside that preview made Chrome drop the debugger from the tab within about 7 to 12 seconds, which closed the working page and stopped the Hub release check.
