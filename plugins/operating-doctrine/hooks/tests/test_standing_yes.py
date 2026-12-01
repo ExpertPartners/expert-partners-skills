@@ -118,7 +118,11 @@ class StandingYes(unittest.TestCase):
             "live department map",
             "Give the destination and a handoff the person can paste there",
             "the request in their words",
-            "their constraints",
+            "every one of their constraints",
+            "no transfer, rename, delete or archive",
+            "Add nothing of your own, such as recommendations, skills to use or save steps",
+            "the owning department's instructions",
+            "Read only the sections you need",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, section)
@@ -138,7 +142,12 @@ class StandingYes(unittest.TestCase):
             "Being asked in this room",
             "find_owner finding no session",
             "live department map",
+            "owning department's instructions",
+            "reading only what you need",
             "pasteable handoff",
+            "every constraint the person gave",
+            "no transfer, rename, delete or archive",
+            "add no recommendations of your own",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, rule)
