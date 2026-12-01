@@ -246,6 +246,203 @@ def read_only_source_command(parts):
     return False
 
 
+FORMATTER_NAME = Path(FORMATTER).name
+# Programs that only read or print their arguments: naming the formatter there runs nothing.
+INERT_PROGRAMS = {
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "stat",
+    "test",
+    "file",
+    "du",
+    "echo",
+    "printf",
+    "shasum",
+    "sha1sum",
+    "sha256sum",
+    "md5",
+    "md5sum",
+    "cksum",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "diff",
+    "cmp",
+    "realpath",
+    "readlink",
+    "basename",
+    "dirname",
+    "gh",
+    "git",
+}
+INTERPRETERS = re.compile(r"python(?:3(?:\.\d+)?)?|node|deno|bun|ruby|perl")
+EXECUTORS = {"xargs", "eval", "exec", "source", ".", "parallel", "watch", "find", "fd"}
+# A path to the formatter inside code, as opposed to the bare name in prose.
+FORMATTER_LITERAL = re.compile(
+    r"""(?:['"/]|^)""" + re.escape(FORMATTER_NAME) + r"""(?=['"\s)]|$)""", re.M
+)
+LOADER = re.compile(
+    r"spec_from_file_location|SourceFileLoader|SourcelessFileLoader|runpy|import_module"
+    r"|__import__|\bexec(?:file)?\s*\(|\beval\s*\(|\bcompile\s*\(|subprocess|os\.system"
+    r"|os\.exec|os\.spawn|popen|sys\.path|child_process|require\s*\(|\bimport\s*\("
+)
+HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2")
+
+
+def heredocs(command):
+    """Separate shell text from here-document bodies, kept in operator order."""
+    lines, shell, bodies, index = command.split("\n"), [], [], 0
+    while index < len(lines):
+        line = lines[index]
+        shell.append(line)
+        index += 1
+        for dash, quote, tag in HEREDOC.findall(line.replace("<<<", "   ")):
+            body = []
+            while (
+                index < len(lines) and (lines[index].lstrip("\t") if dash else lines[index]) != tag
+            ):
+                body.append(lines[index])
+                index += 1
+            index += 1
+            bodies.append(("\n".join(body), bool(quote)))
+    return "\n".join(shell), bodies
+
+
+def unquoted_parentheses(text):
+    quote, escaped = None, False
+    for character in text:
+        if escaped:
+            escaped = False
+        elif character == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if character == quote:
+                quote = None
+        elif character in ("'", '"'):
+            quote = character
+        elif character in "()":
+            return True
+    return False
+
+
+def loads_formatter(code, shell, depth):
+    if shell:
+        return formatter_invocation(code, depth + 1)
+    return bool(FORMATTER_LITERAL.search(code) and LOADER.search(code))
+
+
+def formatter_invocation(command, depth=0):
+    """Whether a shell command runs or loads the formatter, not merely names it."""
+    if FORMATTER_NAME not in command:
+        return False
+    if depth > 3:
+        return True
+    text, bodies = heredocs(command)
+    if any(
+        not quoted and FORMATTER_NAME in body and re.search(r"[$`]", body)
+        for body, quoted in bodies
+    ):
+        return True
+    if FORMATTER_NAME in text and (re.search(r"[$`]|[=<>]\(", text) or unquoted_parentheses(text)):
+        return True
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|<>\n")
+        lexer.whitespace = " \t\r"
+        lexer.whitespace_split = True
+        parts = list(lexer)
+    except ValueError:
+        return True
+    segments, segment = [], []
+    for part in parts + [";"]:
+        if re.fullmatch(r"[;&|\n]+", part):
+            if segment:
+                segments.append(segment)
+            segment = []
+        else:
+            segment.append(part)
+    pending = list(bodies)
+    for words in segments:
+        stdin, arguments, redirect = None, [], None
+        for word in words:
+            if redirect is not None:
+                if redirect == "<<<":
+                    stdin = word
+                elif redirect.startswith("<<"):
+                    stdin = pending.pop(0)[0] if pending else ""
+                elif redirect.startswith("<") and FORMATTER_NAME in word:
+                    stdin = FORMATTER
+                redirect = None
+            elif re.fullmatch(r"[<>&]+", word):
+                redirect = word
+            else:
+                arguments.append(word)
+        while arguments and (
+            re.fullmatch(r"\w+=.*", arguments[0]) or Path(arguments[0]).name in PREFIXES
+        ):
+            arguments.pop(0)
+        named = FORMATTER_NAME in " ".join(words)
+        if not arguments:
+            if named:
+                return True
+            continue
+        program, rest = arguments[0], arguments[1:]
+        executable = Path(program).name
+        if executable == FORMATTER_NAME:
+            return True
+        if executable in EXECUTORS:
+            return True
+        shell = executable in SHELLS
+        if shell or INTERPRETERS.fullmatch(executable):
+            inline = None
+            for index, argument in enumerate(rest):
+                if argument in ("-c", "-e", "-E") and index + 1 < len(rest):
+                    if loads_formatter(rest[index + 1], shell, depth):
+                        return True
+                    if FORMATTER_NAME in " ".join(rest[index + 2 :]):
+                        return True
+                    inline = True
+                    break
+                if argument == "-m":
+                    if FORMATTER_NAME in " ".join(rest[index + 1 :]):
+                        return True
+                    inline = True
+                    break
+                if argument == "-":
+                    break
+                if argument.startswith("-"):
+                    continue
+                # A script receiving the formatter path may run it.
+                if Path(argument).name == FORMATTER_NAME or FORMATTER_NAME in " ".join(rest):
+                    return True
+                inline = True
+                break
+            if inline:
+                continue
+            if stdin is None:
+                # Code piped in from another program cannot be inspected here.
+                return True
+            if stdin == FORMATTER or loads_formatter(stdin, shell, depth):
+                return True
+            continue
+        if not named:
+            continue
+        if "/" in program and program not in ("/bin/" + executable, "/usr/bin/" + executable):
+            return True
+        if executable == "sed":
+            if not read_only_source_command(arguments):
+                return True
+            continue
+        if executable == "rg" and any(x.startswith("--pre") for x in rest):
+            return True
+        if executable not in INERT_PROGRAMS:
+            return True
+    return False
+
+
 def formatter_inspection(command):
     # Recognize literal read utilities, not code merely mentioning the helper.
     # Keep substitutions/redirections and every executable formatter guarded.
@@ -301,8 +498,9 @@ def is_write(name, value):
         command = value.get("command", "")
         if formatter_inspection(command):
             return False
+        invocation = formatter_invocation(command)
         if (
-            "format_native_doc.py" not in command
+            not invocation
             and not re.search(
                 r"['\"]Content-Type['\"]\s*:\s*['\"](?:text/html|application/vnd\.google-apps\.document)",
                 command,
@@ -316,7 +514,7 @@ def is_write(name, value):
         ):
             return False
         return bool(
-            ("format_native_doc.py" in command)
+            invocation
             or (
                 (
                     re.search(r"https://docs\.googleapis\.com/v1/documents(?:/|\?|['\"])", command)
@@ -970,8 +1168,8 @@ def check(event, recheck=None):
         kind == "PreToolUse"
         and isinstance(command, str)
         and bool(command)
-        and "format_native_doc.py" not in command
         and not formatter_inspection(command)
+        and not formatter_invocation(command)
         and formatter_wrapper(command, event.get("cwd"))
     )
     if (
@@ -1022,7 +1220,11 @@ def check(event, recheck=None):
     if kind == "PreToolUse" and (wrapped or is_write(event["tool_name"], event["tool_input"])):
         missing = SKILLS - skills
         reason = ""
-        if wrapped or ("format_native_doc.py" in command and not formatter_args(command)):
+        if wrapped or (
+            not formatter_inspection(command)
+            and formatter_invocation(command)
+            and not formatter_args(command)
+        ):
             reason = "Run the canonical formatter as one standalone python3 command with its six required arguments."
         elif missing:
             reason = (
