@@ -667,6 +667,28 @@ def names_target(text, targets):
     )
 
 
+# An exact versioned company document name, e.g. "[HQ][V1.0] Decision Log". Unversioned
+# titles such as a Project name quoted inside the content do not resolve a destination.
+DOCUMENT_NAME = re.compile(r"\[[^\[\]\n]+\](?:\[[^\[\]\n]+\])*\[V\d+(?:\.\d+)+\][ \t]+\S")
+WRITE_VERB = re.compile(
+    r"\b(?:save|saving|update|updating|file|filing|write|writing|add|adding|insert|inserting"
+    r"|append|appending|record|recording)\b",
+    re.I,
+)
+
+
+def names_document(text):
+    """Prose that names the exact versioned destination Doc and the write going into it."""
+    sentences = [
+        s
+        for s in re.split(r"(?<=[.!?])\s+|\n+", text)
+        if not re.search(rf"\b{NEGATION}\b", s, re.I)
+    ]
+    return any(DOCUMENT_NAME.search(s) for s in sentences) and any(
+        WRITE_VERB.search(s) for s in sentences
+    )
+
+
 def announcement(text):
     for match in re.finditer(
         r"\b(save|saving|update|updating|file|filing|write|writing)\b", text, re.I
@@ -1233,6 +1255,8 @@ def check(event, recheck=None):
             )
         elif not any(
             announcement(p)
+            # A formatter call carries its exact --name, so only that name binds it.
+            or (not formatter_args(command) and names_document(p))
             or names_target(p, write_targets(event["tool_name"], event["tool_input"]))
             for _, p in prose
         ):
