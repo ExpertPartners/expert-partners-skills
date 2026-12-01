@@ -168,6 +168,14 @@ def records(path):
                     if call_id not in codex_calls or call_id in codex_completed:
                         continue
                     codex_completed.add(call_id)
+            elif row.get("type") == "api-request-blob":
+                # Claude desktop logs a copy of each API request; the events it repeats
+                # are already rows of their own, and its hook text is not a user request.
+                continue
+            elif row.get("rowSource") == "hook" or row.get("hookText") is True:
+                # Claude Code stores Stop hook feedback as a user row. It is host output,
+                # not a new request that clears the turn's announcement and writes.
+                continue
             elif "message" in row:
                 message = row["message"]
             else:
