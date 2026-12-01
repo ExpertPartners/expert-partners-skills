@@ -117,6 +117,9 @@ jobs:
       - name: Experience watcher heading tests
         run: python3 -m unittest discover -s tools/experience-watcher/tests -v
 
+      - name: Workspace instruction renderer tests
+        run: python3 -m unittest discover -s plugins/operating-doctrine/skills/workspace-instruction-builder/tests -v
+
       - name: Native document save contract tests
         run: python3 -m unittest discover -s plugins/operating-doctrine/skills/document-formatting-standard/tests -v
 
