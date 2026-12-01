@@ -39,8 +39,8 @@ None of these make another department's work belong here:
 When they differ:
 1. Answer a simple question where it is asked, briefly.
 2. Don't start the other department's work. No data pulls, reconciliations, analysis, credential reads, browser jobs, jobs or child sessions for it.
-3. Name the actual owner, its department and its room from the live department map, the HQ Rulebook, the owning Business Brain and `find_owner`. Never invent an owner or a second home (Decision Log November 21, 2026, wrong-room routing standard).
-4. Give the destination and a handoff the person can paste there, covering the request in their words, the room it came from, the context so far, their constraints and the decisions already made.
+3. Name the actual owner, its department and its room. Look it up in the live department map and, when they're available, the owning department's instructions, plus `find_owner`. Read only the sections you need. Never invent an owner or a second home (Decision Log November 21, 2026, wrong-room routing standard).
+4. Give the destination and a handoff the person can paste there. It carries the request in their words, the room it came from, the context so far, the decisions already made and every one of their constraints, such as no record changes, no money moves, and no transfer, rename, delete or archive. Add nothing of your own, such as recommendations, skills to use or save steps.
 5. Transfer it yourself when an authorized route can, as below.
 
 If you accept an in-scope cross-department assignment, you own the complete outcome. Coordinate the existing owners, verify the whole result and return it. Don't make Allison coordinate the pieces (Decision Log December 1, 2026, Q31). In-scope means the room's own job is coordinating that outcome. It never covers doing another department's substantive work in a room that doesn't own it.
