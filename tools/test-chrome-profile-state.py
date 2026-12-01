@@ -51,6 +51,7 @@ class Tests(unittest.TestCase):
             config = {"chrome_data": directory, "profiles": {"Profile 2": "person@example.com"}}
             arguments = module.profile_arguments(config, "Profile 2", "https://example.com/")
             self.assertIn("--profile-directory=Profile 2", arguments)
+            self.assertIn("--silent-debugger-extension-api", arguments)
             self.assertFalse(
                 any("restore" in a or "user-data-dir" in a or "incognito" in a for a in arguments)
             )

@@ -128,6 +128,7 @@ def profile_arguments(config, profile, url=None):
         "-a",
         "/Applications/Google Chrome.app",
         "--args",
+        "--silent-debugger-extension-api",
         "--profile-directory=" + profile,
     ]
     if url:
