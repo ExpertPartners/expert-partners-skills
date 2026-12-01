@@ -84,6 +84,8 @@ test("Coaching adds only its own scope to EP CCO and denies every other identity
 		);
 		if (id !== "ep-mortgage-ventures") assert.equal(profile.companyCores, undefined, `${id} keeps its default Cores`);
 	}
+	assert.deepEqual(effectiveScopes(env.ALLOWED_SCOPES, { kind: "department", id: "ep-cco" }).sort(),
+		["ag-core", "ep-client-experience", "ep-coaching", "ep-core", "ep-outputs", "hq-core", "hq-experience"]);
 	assert.equal(DEPARTMENTS[scope].exceptions.length, 0);
 	assert.equal(DEPARTMENTS[scope].fileExceptions, undefined);
 	const denied = [
