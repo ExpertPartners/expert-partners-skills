@@ -8,7 +8,7 @@ import { runTool } from "../src/tools.ts";
 const all = Object.keys(BRAIN_FOLDERS).filter((s) => s !== "ag-private").join(",");
 const source = { id: "synthetic-source", name: "Synthetic", version: "7", mimeType: "application/vnd.google-apps.document", modifiedTime: "2026-11-27T00:00:00Z" };
 
-test("every fixed token profile lists, discovers and reads every company Core to terminal null", async () => {
+test("every fixed token profile lists, discovers and reads its configured company Cores to terminal null", async () => {
 	for (const id of Object.keys(DEPARTMENTS)) {
 		const token = `synthetic-${id}`;
 		const resolved = await departmentForToken(JSON.stringify({ [await sha256Hex(token)]: id }), token);
@@ -16,7 +16,7 @@ test("every fixed token profile lists, discovers and reads every company Core to
 		const principal = { kind: "department" as const, id: resolved! };
 		const listed = await runTool("list_scopes", {}, { ALLOWED_SCOPES: all }, undefined, principal);
 		assert.ok(listed.ok);
-		for (const scope of COMPANY_CORES) {
+		for (const scope of DEPARTMENTS[id]!.companyCores ?? COMPANY_CORES) {
 			assert.ok((listed.result as any).scopes.some((s: any) => s.scope === scope));
 			const drive = withRoots(async (path: string) => {
 				const url = new URL(path, "https://drive.invalid");
@@ -48,7 +48,7 @@ test("Core grants preserve deployed allowlist, withholding and non-Core boundari
 		const principal = { kind: "department" as const, id };
 		assert.deepEqual(effectiveScopes("", principal), []);
 		for (const scope of Object.keys(BRAIN_FOLDERS)) {
-			if (COMPANY_CORES.includes(scope as any) || d.scopes.includes(scope as any) || d.exceptions.includes(scope as any)) continue;
+			if ((d.companyCores ?? COMPANY_CORES).includes(scope as any) || d.scopes.includes(scope as any) || d.exceptions.includes(scope as any)) continue;
 			for (const tool of ["discover", "read"]) {
 				const denied = await runTool(tool, { scope, id: "not-an-exception" }, { ALLOWED_SCOPES: all }, async () => { throw new Error("Denied call reached Drive"); }, principal);
 				assert.equal(denied.status, 403, `${id} ${tool} ${scope}`);

@@ -101,6 +101,8 @@ The `ep-epic` workspace scope routes the EPIC home under EP Company Core. Its de
 
 The `ep-authority-engine` workspace scope routes the existing Authority Engine product home under EP Product Discovery. Its dedicated profile and EP CEO can read it, as can Allison and Don under existing EP leader access. It does not grant other EP or AG departments access, authorize client-record access, or grant the separate methodology source folder under EP Marketing. An empty product home is not proof of a complete knowledge base. Registered-root isolation also requires callers formerly traversing this home from `ep-discovery` to use its dedicated scope.
 
+The `ep-mortgage-ventures` scope routes its registered product home under EP Product Discovery for exploratory strategic work under EP CEO, not an operating mortgage company. The workspace reads `ep-core`, then `hq-core`, then its dedicated scope. Its profile retains mandatory shared `hq-experience` governance but overrides the default company Cores to EP/HQ only, including when Allison narrows to this workspace. Existing profiles retain their Core grants. Only this workspace, EP CEO, and existing EP human leaders Allison and Don can reach the new scope. No other identity, department, marketing or private scope is granted. Registered-root isolation requires the dedicated scope instead of traversal from `ep-discovery`. Folder permissions and Project settings are separate from this registration.
+
 ## Develop and deploy
 
 ```bash

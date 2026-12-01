@@ -24,7 +24,7 @@ test("Allison leads all three brains, Don leads HQ and EP only, AG is Allison al
 	assert.ok(!d.some((s) => s.startsWith("ag-")));
 	assert.ok(d.includes("hq-finance") && d.includes("ep-sales"), "leader level means the whole HQ and EP brain");
 	assert.ok(d.includes("ep-private"), "Don reads EP Private");
-	assert.equal(d.length, 25, "Don gets all 13 HQ scopes and all 12 EP scopes");
+	assert.equal(d.length, 26, "Don gets all 13 HQ scopes and all 13 EP scopes");
 	assert.ok(d.includes("ep-events") && d.includes("ep-acn") && d.includes("hq-library-marketing"));
 });
 
@@ -40,7 +40,7 @@ test("a profile never widens the deployed allowlist", () => {
 	assert.deepEqual(effectiveScopes(undefined, person("allison@expertpartners.com")), []);
 });
 
-test("every configured department gets all three Cores and exactly its existing non-Core scopes", () => {
+test("every configured department gets its configured Cores and exactly its existing non-Core scopes", () => {
 	for (const [id, d] of Object.entries(DEPARTMENTS)) {
 		for (const s of [...d.scopes, ...d.exceptions]) {
 			assert.ok(s in BRAIN_FOLDERS, `${id} names an unknown scope ${s}`);
@@ -48,7 +48,7 @@ test("every configured department gets all three Cores and exactly its existing 
 		}
 		assert.ok(d.scopes.includes("hq-core") && d.scopes.includes("hq-experience"), `${id} carries shared governance and the AI Experience Director folder`);
 		const actual = effectiveScopes(ALLOWED, dept(id));
-		for (const core of COMPANY_CORES) assert.ok(actual.includes(core), `${id} reads ${core}`);
+		for (const core of d.companyCores ?? COMPANY_CORES) assert.ok(actual.includes(core), `${id} reads ${core}`);
 		assert.deepEqual(actual.filter((s) => !COMPANY_CORES.includes(s)).sort(), [...new Set([...d.scopes, ...d.exceptions])].filter((s) => !COMPANY_CORES.includes(s)).sort(), id);
 		assert.deepEqual(d.exceptions, [], "exceptions stay empty until a decision names the source");
 	}
