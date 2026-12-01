@@ -338,6 +338,25 @@ class FormattingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fmt.policy("No supported current formatting policy")
 
+    def test_live_december_1_sentence_with_citation_parses(self):
+        live = (
+            "Document formatting. Line spacing is 1.5. 12 points after each body paragraph, "
+            "headings take 18 points above and 6 points below. Bullet and numbered items take 6 "
+            "points after, and the last item in a list takes 12 points after. Poppins throughout, "
+            "for every brand and every room, AG Luxury included, at Title 22, Heading 1 17, "
+            "Heading 2 13, Heading 3 12, and body 11 (Decision Log 2026-10-24, Every document made "
+            "in work with Allison uses Poppins, which reaffirms 2026-10-18, Two typography layers; "
+            "Decision Log 2026-12-01, Heading 3 is 12 pt Poppins in every company document). "
+            "Brand Blue #2757CF.\n"
+        )
+        self.assertEqual(
+            {"TITLE": 22, "HEADING_1": 17, "HEADING_2": 13, "HEADING_3": 12, "NORMAL_TEXT": 11},
+            fmt.policy(live)["sizes"],
+        )
+        for broken in ["Heading 3,", "Heading 3 twelve,", "Heading 3 12 pt,"]:
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                fmt.policy(live.replace("Heading 3 12,", broken))
+
     def test_heading_3_size_comes_from_the_live_policy(self):
         self.assertNotIn("HEADING_3", fmt.policy(POLICY)["sizes"])
         for sizes, want in [
