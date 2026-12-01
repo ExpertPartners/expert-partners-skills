@@ -1,3 +1,6 @@
+## 3.22.16 - 2026-12-01
+
+Add workspace-instruction-builder: one canonical instruction source per department or workspace, four-layer authority, contradiction audit, and a renderer that checks structure, duplicate rules, approval-gate and access-widening wording, and generates stamped platform copies within ChatGPT, Claude, Claude Code, Codex and Factory size budgets with readback verification. open-department-or-workspace now builds and verifies its instructions through it.
 ## 3.22.15 - 2026-12-01
 
 The wrong-room handoff now carries the request, context, decisions and every one of the person's constraints, including any no transfer, rename, delete or archive limits, and adds no recommendations of its own. The owner lookup reads the live department map plus the owning department's instructions when they're available, reading only the sections needed. The SessionStart short form matches.
