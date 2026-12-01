@@ -438,7 +438,6 @@ detach the debugger from the working tab. The tab stays open, so the next call f
 page closed and the job fails with "Operation outcome uncertain". The cause was confirmed
 on November 28, 2026. With the Ember profile's ChatGPT extension (version 1.26.1120.11331,
 debugger permission) turned off, the same page passed twice, and it failed three of three
-before. The Allison profile has no ChatGPT extension. Use the playwright-allison route for
-Replit work. The Allison profile is signed into Replit and passed a full open, transition
-and finish check with unboundOwnedPages 0. Other Replit pages, such as the profile page,
-work on the Ember route.
+before. Other Replit pages, such as the profile page, work on the Ember route. Ember is
+the only maintained route (Decision Log, December 1, 2026), so report Replit workspace
+work as a gap with this cause instead of switching profiles.

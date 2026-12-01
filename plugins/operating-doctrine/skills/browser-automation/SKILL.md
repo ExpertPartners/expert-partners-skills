@@ -129,23 +129,29 @@ item or saved account names. A sign-up page or new consent screen is a human ste
 open and tell Allison.
 
 Never ask her which browser to use or whether you are signed in. Do not use the Claude in Chrome extension for this work. It
-drives Allison's own Chrome on the M4. The `playwright-ember`, `playwright-allison` and
-`playwright-don` routes are the only browser tools that reach the M2.
+drives Allison's own Chrome on the M4. `playwright-ember` is the one maintained browser
+route to the M2.
 
 ### Which profile
 
-Start in Ember's profile with `playwright-ember`. Switch to `playwright-allison` or
-`playwright-don` when the work has to act as that person, or when a sign-in in Ember's
-profile shows the account belongs to Allison or Don and neither 1Password nor single
-sign-on gets Ember in. Their profiles are already signed in to their own accounts, so try
-that route before reporting a sign-in block. Changes made there show under their name.
+<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, 2026-12-01 entry "Ember is the sole maintained AI Playwright route" date:2026-12-01 -->
 
-Don's profile keeps LastPass, which Don uses, with its site access set to On click. When
-LastPass ran on every page, the working page lost its connection right after any
-navigation, with "Target page, context or browser has been closed". With On click,
-navigation works (verified Nov 22, 2026). If that error comes back in any profile, check
-whether a password manager or other extension that runs on every page was added or reset
-to run on all sites, and set it to On click.
+Every AI, in Factory, Claude Code, Codex and Claude projects, uses Ember's profile through
+`playwright-ember` and the 1Password access already set up there. It is the only browser
+connection a session loads. Never switch to another profile on your own. If a site or
+account can't be reached through Ember, report it as a gap with the site, the account and
+the exact error, and don't work around it.
+
+Allison's and Don's Chrome profiles and their `playwright-allison` and `playwright-don`
+routes stay in place but are not maintained. Since Dec 1, 2026 the client configs on the M2
+and the M4 keep both turned off, so sessions don't load them or warn about them. The
+rollback notes are in `~/.config/expert-partners/client-route-rollback-20261201/` on each
+Mac.
+
+If the working page loses its connection right after a navigation, with "Target page,
+context or browser has been closed", check whether a password manager or other extension
+that runs on every page was added or reset to run on all sites, and set it to On click.
+This fixed the same error in Don's profile on Nov 22, 2026.
 
 ## Rule 2b. When Allison is watching, pause and let her help
 
@@ -241,7 +247,7 @@ differ, the SOP wins. Verified live Nov 2, 2026, after the Nov 1 M2 rebuild.
 |---|---|
 | Machine | Ember's M2 only. One Mac user, `ember`. There is no `/Users/allison` on the M2 any more |
 | Chrome profiles | Three, all in the one Chrome, each with the Playwright Extension. `Default` is Ember (ember@expertpartners.com, allison@ also added in Google). `Profile 2` is Don (don@expertpartners.com). `Profile 3` is Allison (allison@expertpartners.com). Verified Nov 21, 2026 |
-| Routes | `playwright-ember` reaches `Default` through `/Users/ember/maintenance/chrome-signed-in-mcp.sh`. `playwright-don` reaches `Profile 2` through `chrome-don-mcp.sh`. `playwright-allison` reaches `Profile 3` through `chrome-allison-mcp.sh`. All three run the same job route and close their windows the same way |
+| Routes | `playwright-ember` reaches `Default` through `/Users/ember/maintenance/chrome-signed-in-mcp.sh`. `playwright-don` (`Profile 2`, `chrome-don-mcp.sh`) and `playwright-allison` (`Profile 3`, `chrome-allison-mcp.sh`) stay installed but are not maintained and are turned off in client configs (Decision Log, December 1, 2026) |
 | Shared connector | `/Users/ember/maintenance/chrome-signed-in-mcp.sh` (Playwright MCP 0.0.83, pinned, `--extension`) |
 | Extension tokens | One per profile, in the 1Password Automation vault. Ember is item ID `2i4x6x47noqy4ec475ez3zovpu`, Don is `Playwright MCP Extension Token - Don`, Allison is `Playwright MCP Extension Token - Allison`. Each route reads an owner-only copy in `~/.config/ember/` (`playwright-extension-token`, `-don`, `-allison`), because SSH sessions cannot unlock the Keychain |
 | Job runner | None since the rebuild. `pw-run` is gone |
