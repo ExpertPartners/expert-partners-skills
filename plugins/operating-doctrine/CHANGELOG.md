@@ -1,3 +1,6 @@
+## 3.22.1 - 2026-12-01
+
+Browser job routes stay connected for the whole session. They no longer exit after five idle minutes, which left Factory, Claude Code and Codex sessions with "tools/list failed" or "Not connected" until a manual `/mcp` retry. A route still exits as soon as its client disconnects.
 ## 3.22.0 - 2026-11-30
 
 Apply the November 30 job visibility and Claude Code Projects rules to operating doctrine, Factory routing, startup context and repository instructions. Jobs log a start and update the same entry on finish, Projects auto-continue, credits never constrain work, and the live Change Log keeps seven days with Sunday monthly archiving.
