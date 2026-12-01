@@ -153,6 +153,26 @@ context or browser has been closed", check whether a password manager or other e
 that runs on every page was added or reset to run on all sites, and set it to On click.
 This fixed the same error in Don's profile on Nov 22, 2026.
 
+In a Replit workspace editor page, the open app preview pane loads the app inside a
+`*.replit.dev` frame. In Ember's profile a frame attached inside that preview makes Chrome
+drop the debugger from the tab about 7 to 12 seconds after load, and Playwright reports
+"Target page, context or browser has been closed". The 1Password extension loads into
+every frame there, which matches the known Chrome behavior of detaching when another
+extension's frame appears in a debugged tab. Other replit.com pages are not affected.
+Before the first navigation to a Replit workspace editor page in a job, block the preview
+frame for that page only, in one `browser_run_code_unsafe` call:
+
+```js
+async (page) => {
+  await page.route((url) => url.hostname.endsWith('.replit.dev'), (route) => route.abort('blockedbyclient'));
+  await page.goto('https://replit.com/@<owner>/<app>?tool=deployments');
+}
+```
+
+With the route in place the editor, Publishing pane and Git pane stayed open past 40
+seconds; only the preview pane shows an error. After `browser_job_recover` the job has a new page, so add the route again before
+going back to the editor. Do not use this on the published site or the preview URL itself.
+
 ## Rule 2b. When Allison is watching, pause and let her help
 
 Allison sometimes watches the M2 screen and wants to help get a sign-in through. Pause
