@@ -1,3 +1,6 @@
+## 3.22.14 - 2026-12-01
+
+The native save guard no longer treats Claude Code's Stop hook feedback as a new user request. Claude Code stores that feedback as a user row marked as hook output, and Claude desktop also logs an api-request-blob copy of it. Both used to clear the turn's save announcement, so the follow-up formatter call was refused as unannounced. They also cleared the unverified write, so a later Stop could pass without a formatter receipt. A real new user request still clears the announcement.
 ## 3.22.13 - 2026-12-01
 
 The M2 opener `chrome_profile_state.py` now passes `--silent-debugger-extension-api` when it starts Chrome (PR 578), so a cold start no longer shows the "Playwright Extension started debugging this browser" bar in any profile. The flag only takes effect when the main Chrome process starts, so one clean restart through the owned opener is needed after install.
