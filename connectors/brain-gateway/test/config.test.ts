@@ -17,12 +17,12 @@ test("deployed allowlist includes mapped department homes and ep-private, withou
 		"hq-core", "hq-hr", "hq-employees", "hq-skills", "hq-finance", "hq-operations", "hq-analytics", "hq-audits", "hq-outputs", "hq-partnersync", "hq-library", "hq-experience",
 		"ep-core", "ep-discovery", "ep-marketing", "ep-sales", "ep-client-experience", "ep-operations", "ep-outputs", "ep-private",
 		"ag-core", "ag-marketing", "ag-sales", "ag-listings", "ag-client-experience", "ag-operations", "ag-outputs",
-		"hq-library-marketing", "ep-events", "ep-epic", "ep-authority-engine", "ep-mortgage-ventures", "ep-coaching", "ep-acn", "ag-strong-ones", "ag-case-studies",
+		"hq-library-marketing", "ep-events", "ep-epic", "ep-authority-engine", "ep-mortgage-ventures", "ep-coaching", "ep-speaking-presentations", "ep-acn", "ag-strong-ones", "ag-case-studies",
 		"ag-personal-core", "ag-personal-marketing",
 		"ag-course-development", "ag-buyers", "ag-transactions", "ag-show",
 	];
 	assert.deepEqual(allowedScopes(env.ALLOWED_SCOPES), expected);
-	assert.equal(new Set(allowedScopes(env.ALLOWED_SCOPES)).size, 42);
+	assert.equal(new Set(allowedScopes(env.ALLOWED_SCOPES)).size, 43);
 	for (const denied of ["ag-private", "bogus"])
 		assert.throws(() => assertScope(env.ALLOWED_SCOPES, denied));
 	const listed = await runTool("list_scopes", {}, env, async () => { throw new Error("Listing scopes must not read Drive"); });
