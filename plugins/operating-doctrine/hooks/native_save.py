@@ -721,6 +721,22 @@ def formatter_args(command):
         return None
 
 
+def superseded_formatter(command):
+    """A formatter path from another installed release, which each release replaces."""
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return None
+    if (
+        len(parts) < 2
+        or not re.fullmatch(r"(?:.*/)?python3(?:\.\d+)?", parts[0])
+        or not parts[1].endswith("/skills/document-formatting-standard/scripts/" + FORMATTER_NAME)
+        or Path(parts[1]).expanduser().resolve() == Path(FORMATTER)
+    ):
+        return None
+    return parts[1]
+
+
 SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
 PREFIXES = ("env", "exec", "command", "nohup", "time", "nice")
 SCRIPT_PATH = re.compile(r"""['"]((?:/|~/|\./|\.\./)[^'"\s]+)['"]""")
@@ -1247,7 +1263,14 @@ def check(event, recheck=None):
             and formatter_invocation(command)
             and not formatter_args(command)
         ):
-            reason = "Run the canonical formatter as one standalone python3 command with its six required arguments."
+            stale = not wrapped and superseded_formatter(command)
+            reason = (
+                f"The formatter path {stale} is superseded by a newer installed release. "
+                f"Run the currently installed canonical formatter {FORMATTER} as one standalone "
+                "python3 command with its six required arguments."
+                if stale
+                else "Run the canonical formatter as one standalone python3 command with its six required arguments."
+            )
         elif missing:
             reason = (
                 "Before this document write, invoke the existing Skill procedures: "
