@@ -1,3 +1,6 @@
+## 3.22.20 - 2026-12-02
+
+Give action item closeout an explicit founder-decision ending for unfinished work without requiring a question or next action when work is complete or Allison is exploring.
 ## 3.22.19 - 2026-12-02
 
 workspace-instruction-builder: shared digests, per-platform retrieval pointers, a 7,000-character ChatGPT counterpart cap and a 3,000-character Claude organization cap, plus a resumable batch with shared, department and employee propagation scopes, a reread guard, readback recording and a drift report.
