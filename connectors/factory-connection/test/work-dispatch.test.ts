@@ -21,6 +21,60 @@ test("all three dispatch entry points refuse before any Factory request",async()
   assert.equal(calls,0);
  } finally {globalThis.fetch=previous;}
 });
+
+test("operational handoffs retain details in the recipient thread and separate send from receipt", async () => {
+ const previous = globalThis.fetch;
+ const calls: string[] = [];
+ const reference = "bbd57b9e-a4f7-4b52-9d81-7ea80cacf700";
+ const recordUrl = "https://docs.google.com/document/d/existing-record/edit";
+ const text = "Synthetic repair trace: parser receipt hash 123.";
+ const nextAction = "Verify the repair with the held fixture.";
+ const sessionId = "hub-orchestrator";
+ const args = { sessionId, text, handoff: { reference, recordUrl, nextAction } };
+ let stored = "";
+ let loseResponse = false;
+ globalThis.fetch = async (input, init) => {
+  const url = new URL(input.toString());
+  calls.push(`${init?.method} ${url.pathname}`);
+  if (url.pathname.endsWith("/missing")) return Response.json({ providerDetail: "not for briefing" }, { status: 404 });
+  if (url.pathname.endsWith("/messages") && init?.method === "POST") {
+   stored = JSON.parse(String(init.body)).text;
+   if (loseResponse) throw new Error("Synthetic provider internals");
+   return Response.json({ messageId: "stored-message", providerDetail: "not for briefing" });
+  }
+  if (url.pathname.endsWith("/messages")) return Response.json({ messages: [
+   { id: "stored-message", role: "user", createdAt: 0, content: [{ type: "text", text: stored }] },
+  ] });
+  return Response.json({ sessionId });
+ };
+ try {
+  const success = await runTool("post_message", args, env);
+  assert.deepEqual(success, { ok: true, status: 200, result: {
+   status: "submitted", acknowledgement: "unverified", outcome: "unverified", reference, recordUrl,
+   recipientUrl: `https://app.factory.ai/sessions/${sessionId}`, messageId: "stored-message",
+  } });
+  for (const part of [reference, recordUrl, nextAction, text, "acknowledge", "actual outcome"]) assert.ok(stored.includes(part));
+  const missing = await runTool("post_message", { ...args, sessionId: "missing" }, env);
+  assert.equal(missing.status, 404);
+  assert.equal((missing as any).detail.status, "not_sent");
+  assert.doesNotMatch(JSON.stringify(missing), /providerDetail/);
+  loseResponse = true;
+  calls.length = 0;
+  const uncertain = await runTool("post_message", args, env);
+  assert.equal((uncertain as any).detail.status, "uncertain");
+  assert.doesNotMatch(JSON.stringify(uncertain), /provider internals/);
+  const recovered = await runTool("read_messages", { sessionId }, env);
+  assert.ok((recovered as any).result.messages[0].text.includes(reference));
+  assert.ok((recovered as any).result.messages[0].text.includes(text));
+  assert.equal(calls.filter(call=>call.startsWith("POST ")).length, 1);
+  calls.length = 0;
+  const noRecord = await runTool("post_message", { ...args, handoff: { reference, nextAction } }, env);
+  assert.equal(noRecord.status, 400);
+  const restricted = await runTool("post_message", { ...args, handoff: { ...args.handoff, nextAction: "Find the original capstone homework" } }, env);
+  assert.equal(restricted.status, 409);
+  assert.deepEqual(calls, []);
+ } finally { globalThis.fetch = previous; }
+});
 test("preflight keeps approved work and genuine recommendations usable",async()=>{
  const continued=await runTool("work_preflight",{sessionId:"existing-owner",workIntent:{action:"continue",capabilityId:"closed-source"}},env);
  assert.equal(continued.ok,true); assert.equal((continued as any).result.allowed,true);

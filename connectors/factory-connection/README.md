@@ -12,6 +12,14 @@ One Cloudflare Worker that wraps the Factory Public API for three users.
 
 Both surfaces share one tool registry in `src/tools.ts`, so a tool added once serves all three users. The skill that teaches chats how to use it is `plugins/operating-doctrine/skills/factory-operator` (see its `reference/factory-connection.md`).
 
+### Operational handoffs
+
+Use `find_owner`, then call `post_message` with the accountable owner's exact `sessionId`, the operational detail in `text`, and `handoff: { reference, recordUrl, nextAction }`. Use a UUID tracked in the existing record, and link that Drive or GitHub record without changing its permissions. Existing calls without `handoff` retain their behavior. The Hub HTTP action accepts the same arguments.
+
+The connector verifies the session through Factory, applies the existing policy to both the detail and the next action, and sends the recipient a correlated message and an explicit request to acknowledge it and record the outcome. A successful return means `submitted`, with acknowledgement and outcome both `unverified`. If Factory cannot verify the recipient, no send is attempted. If submission is uncertain, use `read_messages` to reconcile by reference before retrying. A stored user message is evidence of storage, not recipient acknowledgement. Use the existing thread and linked record for acknowledgement, the follow-through action, and outcome. There is no new tracker or automatic resend, and the reference is not an idempotency key.
+
+The tool returns a short receipt, not the technical detail it sent to the recipient. With existing authorization, explicitly use `read_messages`, `get_message`, or the linked record to retrieve detail. The MCP instructions tell clients how to present material results and genuine founder decisions separately. They do not control a client's rendering, native notifications, or unrelated chat and inbox bridges. Adoption must be verified in each existing producer.
+
 ## Tools
 
 All ten Sessions API actions, start-and-watch helpers, what every session is doing, find the owning session or Workstream, Computers, the CI Automations API, webhook automation triggers, Agent Readiness reports and AutoWiki. The full list and the live test results are in the skill reference.
