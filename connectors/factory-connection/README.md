@@ -14,7 +14,9 @@ Both surfaces share one tool registry in `src/tools.ts`, so a tool added once se
 
 ### Operational handoffs
 
-Use `find_owner`, then call `post_message` with the accountable owner's exact `sessionId`, the operational detail in `text`, and `handoff: { reference, recordUrl, nextAction }`. Use a UUID tracked in the existing record, and link that Drive or GitHub record without changing its permissions. Existing calls without `handoff` retain their behavior. The Hub HTTP action accepts the same arguments.
+Use `find_owner`, then call `post_message` with the accountable owner's exact `sessionId`, the operational detail in `text`, and `handoff: { reference, recordUrl, nextAction }`. Use a UUID tracked in the existing record, and link that Drive, GitHub, or Hub founder relay request record without changing its permissions. Existing calls without `handoff` retain their behavior. The Hub HTTP action accepts the same arguments.
+
+For a Hub founder relay request, use exactly `https://hub.expertpartners.com/founder-messages#<request-id>`, where `request-id` is the stored lowercase UUID. Do not add a query, port, or trailing slash. The caller must link the actual request. The connector validates the URL shape without fetching the record or checking its permissions.
 
 The connector verifies the session through Factory, applies the existing policy to both the detail and the next action, and sends the recipient a correlated message and an explicit request to acknowledge it and record the outcome. A successful return means `submitted`, with acknowledgement and outcome both `unverified`. If Factory cannot verify the recipient, no send is attempted. If submission is uncertain, use `read_messages` to reconcile by reference before retrying. A stored user message is evidence of storage, not recipient acknowledgement. Use the existing thread and linked record for acknowledgement, the follow-through action, and outcome. There is no new tracker or automatic resend, and the reference is not an idempotency key.
 

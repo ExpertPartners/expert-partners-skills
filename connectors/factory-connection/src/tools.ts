@@ -97,12 +97,17 @@ const file = z.object({
 
 const operationalHandoff = z.object({
 	reference: z.string().uuid().describe("Unique correlation ID; keep it in the existing record for recovery"),
-	recordUrl: z.string().url().refine(value => {
-		const url = new URL(value);
+	recordUrl: z.string().refine(value => {
+		let url: URL;
+		try { url = new URL(value); } catch { return false; }
+		if (url.hostname === "hub.expertpartners.com") {
+			return /^#[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(url.hash) &&
+				value === `https://hub.expertpartners.com/founder-messages${url.hash}`;
+		}
 		return url.protocol === "https:" && !url.username && !url.password && !url.port &&
 			["docs.google.com", "drive.google.com", "github.com"].includes(url.hostname) &&
 			url.pathname !== "/";
-	}, "Link to an existing Drive or GitHub record"),
+	}, "Link to an existing Drive or GitHub record, or the exact Hub founder relay request URL").url(),
 	nextAction: z.string().trim().min(1).max(1000),
 }).strict();
 
@@ -385,7 +390,7 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: "post_message",
 		description:
-			"Send a message to an exact existing session. For an AI operational handoff, use the accountable owner's session and supply handoff with a unique reference, existing Drive or GitHub record, and next action. A submitted handoff is not recipient acknowledgement or a completed outcome; confirm in the recipient thread and existing record. If submission is uncertain, reconcile by reference in read_messages before any resend.",
+			"Send a message to an exact existing session. For an AI operational handoff, use the accountable owner's session and supply handoff with a unique reference, existing Drive, GitHub, or Hub founder relay request record, and next action. A submitted handoff is not recipient acknowledgement or a completed outcome; confirm in the recipient thread and existing record. If submission is uncertain, reconcile by reference in read_messages before any resend.",
 		schema: z.object({
 			sessionId: id,
 			text: z.string(),
