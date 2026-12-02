@@ -925,6 +925,27 @@ GHL_SNIPPETS_NOTE = (
 )
 
 
+def _resolve_dot_segments(path: str) -> str:
+    """Remove `.` and `..` segments, including percent-encoded ones, as a browser does
+    before it loads the page, so a prefix match cannot be walked out of with `../`."""
+    out: list[str] = []
+    segments = path.split("/")
+    for index, segment in enumerate(segments[1:], start=1):
+        last = index == len(segments) - 1
+        dots = re.sub(r"%2e", ".", segment, flags=re.I)
+        if dots == "..":
+            if out:
+                out.pop()
+            if last:
+                out.append("")
+        elif dots == ".":
+            if last:
+                out.append("")
+        else:
+            out.append(segment)
+    return "/" + "/".join(out)
+
+
 def _paths_on_host(host: str, targets: list) -> list:
     """Normalized paths of every target on this host, empty when the host is absent."""
     paths = []
@@ -936,7 +957,8 @@ def _paths_on_host(host: str, targets: list) -> list:
         candidate = url.strip(C0_CONTROL_OR_SPACE)
         if not SCHEME_RE.match(candidate):
             candidate = "https://" + candidate
-        paths.append(urllib.parse.urlsplit(candidate.replace("\\", "/")).path or "/")
+        path = urllib.parse.urlsplit(candidate.replace("\\", "/")).path or "/"
+        paths.append(_resolve_dot_segments(path))
     return paths
 
 

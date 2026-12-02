@@ -725,6 +725,22 @@ class SnippetsAndAuthorityEngineRoutes(HookCase):
                 reason = self.assertDenied(self.run_hook(f"https://{self.GHL}{path}"))
                 self.assertIn("GoHighLevel contacts", reason)
 
+    def test_dot_segments_cannot_walk_out_of_an_allowed_prefix(self):
+        for path in (
+            "/v2/location/abc/conversations/templates/../../contacts",
+            "/v2/location/abc/conversations/templates/%2e%2e/%2E%2E/contacts",
+            "/v2/location/abc/form-builder/../contacts",
+            "/v2/location/abc/automation/workflows/./../../contacts",
+            "/v2/location/abc/settings/private-integrations/.%2e/staff",
+        ):
+            with self.subTest(path=path):
+                reason = self.assertDenied(self.run_hook(f"https://{self.GHL}{path}"))
+                self.assertIn("GoHighLevel contacts", reason)
+        note = self.assertAllowed(
+            self.run_hook(f"https://{self.GHL}/v2/location/abc/contacts/../conversations/templates")
+        )
+        self.assertIn("GoHighLevel snippets, no API", note)
+
     def test_lovable_authority_engine_project_editor_is_allowed(self):
         for url in (
             self.PROJECT,
