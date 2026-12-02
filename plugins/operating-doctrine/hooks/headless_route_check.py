@@ -909,6 +909,43 @@ GHL_PIT_NOTE = (
 )
 
 
+# SMS templates are HighLevel Snippets, managed in the app's Conversations and Marketing
+# Snippets screens. The location templates API lists them but exposes no create operation
+# (checked 2026-12-02), so the access map's live GoHighLevel row cannot cover these two
+# screens. Every other conversations and marketing path still goes through the access map.
+GHL_SNIPPETS_PATH_RE = re.compile(
+    r"^/v2/location/[^/?#]+/(?:conversations|marketing)/templates(?:[/?#]|$)",
+    re.I,
+)
+GHL_SNIPPETS_NOTE = (
+    "Headless route check: GoHighLevel has no create API for SMS templates (Snippets), so "
+    "the Snippets screens are let through. Every other GoHighLevel path still goes through "
+    "the access map. Report it as: Headless route checked, GoHighLevel snippets, no API, no "
+    "create operation for SMS templates."
+)
+
+
+def _resolve_dot_segments(path: str) -> str:
+    """Remove `.` and `..` segments, including percent-encoded ones, as a browser does
+    before it loads the page, so a prefix match cannot be walked out of with `../`."""
+    out: list[str] = []
+    segments = path.split("/")
+    for index, segment in enumerate(segments[1:], start=1):
+        last = index == len(segments) - 1
+        dots = re.sub(r"%2e", ".", segment, flags=re.I)
+        if dots == "..":
+            if out:
+                out.pop()
+            if last:
+                out.append("")
+        elif dots == ".":
+            if last:
+                out.append("")
+        else:
+            out.append(segment)
+    return "/" + "/".join(out)
+
+
 def _paths_on_host(host: str, targets: list) -> list:
     """Normalized paths of every target on this host, empty when the host is absent."""
     paths = []
@@ -920,13 +957,14 @@ def _paths_on_host(host: str, targets: list) -> list:
         candidate = url.strip(C0_CONTROL_OR_SPACE)
         if not SCHEME_RE.match(candidate):
             candidate = "https://" + candidate
-        paths.append(urllib.parse.urlsplit(candidate.replace("\\", "/")).path or "/")
+        path = urllib.parse.urlsplit(candidate.replace("\\", "/")).path or "/"
+        paths.append(_resolve_dot_segments(path))
     return paths
 
 
 def ghl_builder_allowed(host: str, targets: list) -> bool:
-    """True only when every GoHighLevel target is a builder, media-library, workflow or
-    private-integrations path."""
+    """True only when every GoHighLevel target is a builder, media-library, workflow,
+    private-integrations or Snippets path."""
     if host not in GHL_BUILDER_HOSTS:
         return False
     paths = _paths_on_host(host, targets)
@@ -934,6 +972,7 @@ def ghl_builder_allowed(host: str, targets: list) -> bool:
         GHL_BUILDER_PATH_RE.search(path)
         or GHL_WORKFLOW_PATH_RE.search(path)
         or GHL_PIT_PATH_RE.search(path)
+        or GHL_SNIPPETS_PATH_RE.search(path)
         for path in paths
     )
 
@@ -948,6 +987,8 @@ def ghl_builder_notes(host: str, targets: list) -> list:
         notes.append(GHL_WORKFLOW_NOTE)
     if any(GHL_PIT_PATH_RE.search(path) for path in paths):
         notes.append(GHL_PIT_NOTE)
+    if any(GHL_SNIPPETS_PATH_RE.search(path) for path in paths):
+        notes.append(GHL_SNIPPETS_NOTE)
     return notes
 
 
@@ -987,6 +1028,29 @@ def github_settings_allowed(host: str, targets: list) -> bool:
     return bool(paths) and all(
         GITHUB_SETTINGS_PATH_RE.match(path) or GITHUB_PR86_CHECKS_RE.match(path) for path in paths
     )
+
+
+# The Authority Engine sales page stays in Lovable (Decision Log 2026-11-05). The November 9,
+# 2026 retirement removed the Hub and HQ Lovable projects, not this one, so the access map's
+# Lovable row is out of date for this exact project editor only. Lovable's REST API has no
+# draft edit, its MCP refuses the token audience and the project has no linked repository
+# (checked 2026-12-02). Every other lovable.dev path still goes through the access map.
+LOVABLE_HOSTS = ("lovable.dev", "www.lovable.dev")
+LOVABLE_AUTHORITY_ENGINE_PATH_RE = re.compile(r"^/projects/9387a12c-72e1-4614-909a-dc858ff380b7/?$")
+LOVABLE_AUTHORITY_ENGINE_NOTE = (
+    "Headless route check: Lovable has no draft-edit API for the Authority Engine sales page "
+    "project, so only that project's editor is let through. Every other Lovable path still "
+    "goes through the access map. Report it as: Headless route checked, Lovable Authority "
+    "Engine sales page, no API, no draft-edit endpoint."
+)
+
+
+def lovable_authority_engine_allowed(host: str, targets: list) -> bool:
+    """True only when every Lovable target is the Authority Engine project editor."""
+    if host not in LOVABLE_HOSTS:
+        return False
+    paths = _paths_on_host(host, targets)
+    return bool(paths) and all(LOVABLE_AUTHORITY_ENGINE_PATH_RE.match(path) for path in paths)
 
 
 # HeyGen's public PVC API trains and lists voices, but directs slot purchases
@@ -1066,6 +1130,10 @@ def decide(payload: dict) -> tuple[str, str] | None:
         if github_settings_allowed(host, targets):
             log_event("founder-override-allowed", f"{host} {tool_name}")
             notes.append(GITHUB_SETTINGS_NOTE)
+            continue
+        if lovable_authority_engine_allowed(host, targets):
+            log_event("founder-override-allowed", f"{host} {tool_name}")
+            notes.append(LOVABLE_AUTHORITY_ENGINE_NOTE)
             continue
         if web_only_admin_allowed(host, targets):
             log_event("web-only-administration-allowed", f"{host} {tool_name}")
