@@ -24,6 +24,8 @@ class FakeAPI:
         self.texts = {}
         self.thread = []
         self.lose_post = False
+        self.missing = set()
+        self.elsewhere = False
 
     def factory(self, method, path, body=None):
         self.calls.append((method, path, body))
@@ -32,7 +34,9 @@ class FakeAPI:
         if method == "GET" and "/messages" in path:
             return {"messages": [{"content": [{"type": "text", "text": t}]} for t in self.thread]}
         if method == "GET":
-            return {"sessionId": SID, "computerId": "m4"}
+            if any(sid in path for sid in self.missing):
+                raise bridge.TargetRejected("HTTP 404; response body withheld.")
+            return {"sessionId": SID, "computerId": "m2" if self.elsewhere else "m4"}
         if path == "/sessions":
             return {"sessionId": SID}
         self.thread.append(body["text"])
@@ -123,6 +127,48 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(len(self.api.published), 1)
         self.assertEqual(self.api.moved, ["source", "duplicate"])
 
+    def test_unknown_session_gets_one_rejection_and_corrected_file_proceeds(self):
+        unknown = "99999999-8888-7777-6666-555555555555"
+        self.api.missing.add(unknown)
+        receipt = self.worker.process(self.file, self.handoff(session=unknown))
+        self.assertEqual(receipt["status"], "rejected")
+        self.assertEqual(receipt["requested_session_id"], unknown)
+        self.assertEqual(receipt["reference"], REF)
+        self.assertEqual(self.posts(), [])
+        self.assertEqual(self.api.published, ["test-rejected.json"])
+        self.assertEqual(self.api.moved, [])
+        self.assertIsNone(self.worker.process(self.file, self.handoff(session=unknown)))
+        self.assertEqual(self.api.published, ["test-rejected.json"])
+        self.assertEqual(self.posts(), [])
+        corrected = self.worker.process(self.file, self.handoff())
+        self.assertEqual(corrected["status"], "accepted")
+        self.assertEqual(len(self.posts()), 1)
+        self.assertEqual(self.api.published, ["test-rejected.json", "test.json"])
+        self.assertEqual(self.api.moved, ["source"])
+        state = json.loads(self.journal().read_text())
+        self.assertEqual(len(state["rejections"]), 1)
+
+    def test_session_on_another_mac_is_rejected_without_post(self):
+        self.api.elsewhere = True
+        receipt = self.worker.process(self.file, self.request(session=SID))
+        self.assertEqual(receipt["status"], "rejected")
+        self.assertIn("not on the requested Mac", receipt["reason"])
+        self.assertEqual(self.posts(), [])
+
+    def test_rejected_archived_session_keeps_its_archive_flag(self):
+        bridge.save(self.settings(), {"archivedAt": "2026-12-01T00:00:00.000Z"})
+        self.api.missing.add(SID)
+        receipt = self.worker.process(self.file, self.request(session=SID))
+        self.assertEqual(receipt["status"], "rejected")
+        settings = json.loads(self.settings().read_text())
+        self.assertEqual(settings["archivedAt"], "2026-12-01T00:00:00.000Z")
+
+    def test_transient_session_read_failure_still_defers(self):
+        self.api.fail = f"/sessions/{SID}?computerId=m4"
+        with self.assertRaises(bridge.BridgeError):
+            self.worker.process(self.file, self.request(session=SID))
+        self.assertEqual(self.api.published, [])
+
     def test_conflicting_revision_does_not_dispatch(self):
         self.worker.process(self.file, self.request())
         with self.assertRaises(bridge.BridgeError):
@@ -178,10 +224,11 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.api.calls, [])
 
     def test_wrong_machine_never_sends(self):
-        with patch.object(self.api, "factory", return_value={"computerId": "other"}):
-            with self.assertRaises(bridge.BridgeError):
-                self.worker.process(self.file, self.request(session=SID))
-        self.assertFalse(self.journal().exists())
+        with patch.object(self.api, "factory", return_value={"computerId": "other"}) as factory:
+            receipt = self.worker.process(self.file, self.request(session=SID))
+        self.assertEqual(receipt["status"], "rejected")
+        self.assertEqual([c.args[0] for c in factory.call_args_list], ["GET"])
+        self.assertEqual(json.loads(self.journal().read_text())["phase"], "rejected")
 
     def test_interrupted_posts_never_replay(self):
         for phase in ("creating", "sending"):

@@ -38,6 +38,10 @@ class BridgeError(Exception):
     """Safe to record, unlike raw HTTP responses or credential errors."""
 
 
+class TargetRejected(BridgeError):
+    """The requested existing session is not served on the requested Mac."""
+
+
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
@@ -203,6 +207,13 @@ def reopen_session(session_id):
     return stamp
 
 
+def restore_archive(session_id, stamp):
+    path = settings_path(session_id)
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    settings["archivedAt"] = stamp
+    save(path, settings)
+
+
 class Http:
     def __init__(self, config):
         import requests
@@ -237,6 +248,8 @@ class Http:
             raise BridgeError(
                 "HTTP transport failed; a submitted POST may have been accepted."
             ) from None
+        if response.status_code == 404:
+            raise TargetRejected("HTTP 404; response body withheld.")
         if not 200 <= response.status_code < 300:
             raise BridgeError(f"HTTP {response.status_code}; response body withheld.")
         return response
@@ -378,9 +391,22 @@ class Worker:
         journal = self.state / "journal" / (rid + ".json")
         state = json.loads(journal.read_text()) if journal.exists() else {}
         if state and state["digest"] != digest:
-            raise BridgeError(
-                "Request ID already used with different content. Use a new Request ID for a revision."
-            )
+            if state["phase"] != "rejected":
+                raise BridgeError(
+                    "Request ID already used with different content. Use a new Request ID for a revision."
+                )
+            # Nothing was sent for a rejected request, so its corrected file keeps the Request ID.
+            state = {
+                "digest": digest,
+                "phase": "ready",
+                "request_id": rid,
+                "rejections": state.get("rejections", [])
+                + [{k: state.get(k) for k in ("digest", "reason", "rejection_receipt_id")}],
+            }
+        if state.get("phase") == "rejected":
+            if not state.get("rejection_published"):
+                return self.reject(request, state, journal, state["reason"])
+            return None  # Already reported once; wait for a corrected file.
         if not state:
             state = {"digest": digest, "phase": "ready", "request_id": rid}
         machine = self.config["machines"][request["Mac"]]
@@ -414,11 +440,16 @@ class Worker:
                     # the message POST both answer 404 until the archive flag is cleared.
                     # Existing sessions are never re-archived by this bridge.
                     state["reopened_from"] = reopen_session(sid)
-                    result = self.api.factory(
-                        "GET", f"/sessions/{sid}?computerId={quote(machine['computer_id'])}"
-                    )
-                    if result.get("computerId") != machine["computer_id"]:
-                        raise BridgeError("Existing session is not on the requested Mac.")
+                    try:
+                        result = self.api.factory(
+                            "GET", f"/sessions/{sid}?computerId={quote(machine['computer_id'])}"
+                        )
+                        if result.get("computerId") != machine["computer_id"]:
+                            raise TargetRejected("Existing session is not on the requested Mac.")
+                    except TargetRejected as error:
+                        if state["reopened_from"]:
+                            restore_archive(sid, state["reopened_from"])
+                        return self.reject(request, state, journal, str(error))
                     state["session_id"] = sid
                     state["origin"] = "existing"
                 state["phase"] = "created"
@@ -512,6 +543,49 @@ class Worker:
             )
         return self.finalize(file, rid, state, journal, receipt)
 
+    def reject(self, request, state, journal, reason):
+        """A known-invalid target gets one bounded receipt instead of a silent retry. The
+        file stays in the inbox so the same file, corrected, is picked up again."""
+        rid = request["Request"]
+        state.update(phase="rejected", reason=reason)
+        save(journal, state)
+        receipt = {
+            "request_id": rid,
+            "status": "rejected",
+            "mac": request["Mac"],
+            "computer_id": self.config["machines"][request["Mac"]]["computer_id"],
+            "requested_session_id": request["Session"],
+            "reason": reason,
+            "classification": (
+                "operational" if request.get("Handoff") == "operational" else "unclassified"
+            ),
+            "meaning": (
+                "Not sent. The requested existing session is not served on the requested Mac,"
+                " so nothing was posted and no archive state changed. Correct the Session or Mac"
+                " line in this same file, keeping its Request ID, and the next scan picks it up."
+                " Find the actual owner through find_owner or the record; do not guess."
+            ),
+        }
+        if request.get("Handoff") == "operational":
+            receipt.update(
+                reference=request["Reference"],
+                record=request["Record"],
+                next_action=request["Next-Action"],
+            )
+        name = rid + "-rejected.json"
+        save(self.state / "receipts" / name, receipt)
+        if not state.get("rejection_receipt_id"):
+            state["rejection_receipt_id"] = self.api.receipt_id()
+            save(journal, state)
+        receipt["receipt_link"] = (
+            "https://drive.google.com/file/d/" + state["rejection_receipt_id"] + "/view"
+        )
+        save(self.state / "receipts" / name, receipt)
+        self.api.publish(receipt, self.config["receipts_id"], state["rejection_receipt_id"], name)
+        state["rejection_published"] = True
+        save(journal, state)
+        return receipt
+
     def finalize(self, file, rid, state, journal, receipt):
         # Local receipts remain readable even if Drive publication is temporarily down.
         save(self.state / "receipts" / (rid + ".json"), receipt)
@@ -604,6 +678,8 @@ class Worker:
                 # Read the authoritative content, not a stale hydrated text copy.
                 text = self.api.text(file)
                 receipt = self.process(file, text)
+                if receipt is None:
+                    continue
                 print(
                     json.dumps({"request_id": receipt["request_id"], "status": receipt["status"]})
                 )
