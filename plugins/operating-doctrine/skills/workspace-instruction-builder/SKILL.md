@@ -44,6 +44,7 @@ Before writing, list every rule in the existing instructions with its section. M
 Write one Markdown source with these metadata lines before the first section, then these sections in this order. The renderer rejects anything else.
 
 - `Layer:`, `Owner:`, `Version:` and `Source:` (the Drive document's exact title), plus `Contract:` when a verbatim contract file is included.
+- `Retrieve <platform>: Section, Contract` (optional, one line per platform). That platform's copy replaces the named sections, or the contract, with a pointer to read them in the source through the brain gateway. Use it to fit the ChatGPT counterpart under its cap. Role and owner, Invariants, Authority and precedence and Decision rights are always loaded and cannot be retrieved.
 - Role and owner. Identity, owning seat, who it serves and the lasting work it owns.
 - Invariants. At most 150 words of always-loaded rules from the layers above.
 - Authority and precedence. Which sources win, by title, and the newest-decision rule.
@@ -58,23 +59,37 @@ Instructions never grant or widen access. Sharing, connectors and spending limit
 
 ## 4. Render, check and read back
 
-Run `scripts/render_instructions.py SOURCE --out DIR`. It fails on missing or misordered sections, duplicate rules, uncited approval-gate wording, access-widening wording, an over-long digest and any platform copy over its cap. Over-cap copies fail rather than truncate. Move detail into a retrieved source and rerender.
+Shared digests come first. Pass each organization, company or department digest with `--digest`, in layer order. A digest is a Doc whose native title is followed by `Layer:`, `Owner:`, `Version:` and `Source:` lines and then its body, under 150 words in all. The renderer skips the title, puts each digest under its own heading ahead of Role and owner, names it in the stamp, includes it in the source hash and fails on any rule the employee source repeats from it.
+
+Run `scripts/render_instructions.py SOURCE --digest ORG --digest COMPANY --out DIR`. It fails on missing or misordered sections, duplicate rules, uncited approval-gate wording, access-widening wording, an over-long digest and any platform copy over its cap. Over-cap copies fail rather than truncate. Move detail into a retrieved source with a `Retrieve` line and rerender.
 
 | Platform | Budget |
 |---|---|
-| ChatGPT Project | target 7,000 characters, cap 8,000 |
+| ChatGPT Project (counterpart) | 7,000 characters |
 | ChatGPT custom instructions | 5,000 characters |
 | Claude Project | no published limit, size reported |
+| Claude organization instructions | 3,000 characters |
 | Claude Code | under 200 lines per file |
 | Codex AGENTS.md | 32 KiB |
 | Factory | under 80,000 characters |
 
-Each copy starts with a stamp naming the source title, version, layer, owner and source hash. After saving a copy into a platform, read the whole saved value back and run `scripts/render_instructions.py SOURCE --platform NAME --verify SAVED`. A save acknowledgement is not readback.
+Each copy starts with a stamp naming the source title, version, layer, owner, included digests and source hash. After saving a copy into a platform, read the whole saved value back and run `scripts/render_instructions.py SOURCE --platform NAME --verify SAVED`. A save acknowledgement is not readback.
 
-## 5. Prove with a real task
+## 5. Batch, propagate and check drift
+
+`scripts/instruction_batch.py` runs the whole roster from the employee manifest in the Departments, Workspaces and Brain Folders map (the `EMPLOYEE_MANIFEST_V1` block, keyed by each employee's stable id, never by Project id). Keep the sources in one directory: `digests/organization.md`, `digests/company-<company>.md`, `digests/department-<department>.md`, and `employees/<id>.md` with `employees/<id>.contract.md` when the source names a Contract. Each employee gets the organization digest, its company's digest and, for department and workspace layers, its department's digest when one exists. Export every digest and source fresh from its Drive Doc before each run rather than reusing an earlier copy, so a digest refresh reaches every copy that includes it.
+
+- `run MAP --sources DIR --out STATE [--scope S] [--live LIVE]` renders every target that changed or failed and writes `plan.json` with ready, unchanged, failed, changed_unexpectedly, out_of_scope and no_source lists. An employee whose manifest `source` is null is listed as no_source and left alone until its source is identified. A target saved and read back at the current rendering is skipped, so a rerun resumes where the last one stopped. Scope `shared:organization` or `shared:company:<c>` reaches only copies that include that digest, `department:<id>` one department, `employee:<id>` one employee. With `--live`, a saved target whose live text changed since its recorded save is stopped, never overwritten.
+- `guard --out STATE --id ID --platform P --live REREAD` runs just before replacing one live copy. It exits 3 and marks the target changed_unexpectedly when the reread no longer matches the recorded save. Stop that target and report it.
+- `record --out STATE --id ID --platform P --readback SAVED` compares the full readback with the rendering. A match records the save. A mismatch marks it failed, so the next run retries it.
+- `drift MAP --sources DIR --live LIVE` lists every target as match, drift (with the first differing line), missing, unrenderable or no_source.
+
+The batch never saves anything itself. Saves go through each platform's own route, with guard before and record after.
+
+## 6. Prove with a real task
 
 Run one representative real task from the workspace's own work with the rendered copy loaded, in a fresh session. Check that it routes to the right sources and skills, respects decision rights and produces work to the workspace's standard. Report the task, the evidence and any instruction change it caused. Six to eight real tasks give fuller coverage when the brief asks for it.
 
-## 6. Save and report
+## 7. Save and report
 
 Save the canonical source in the owning brain through `document-formatting-standard` and `deliverable-link`, updating an existing Google Doc in place. Keep rendered copies as generated output, never as a second source. Change live Project instructions only when the brief asks for it. Otherwise deliver the candidate and a diff against the live text. Report the source link, version, hash, each copy's size against its budget, the readback result and the real-task result.
