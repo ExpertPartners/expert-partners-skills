@@ -687,6 +687,78 @@ class FounderOverrides(HookCase):
         self.assertIn("Example marketing, no API", note)
 
 
+class SnippetsAndAuthorityEngineRoutes(HookCase):
+    """GHL Snippets screens and the one Lovable Authority Engine project editor. The allow
+    cases fail on main before the fix; the deny cases pin the scope."""
+
+    GHL = "app.gohighlevel.com"
+    LOVABLE_ROW = "Lovable,lovable.dev www.lovable.dev,None. Lovable is retired,,Live,\n"
+    PROJECT = "https://lovable.dev/projects/9387a12c-72e1-4614-909a-dc858ff380b7"
+
+    def setUp(self):
+        super().setUp()
+        self.write_cache(MAP_CSV + self.LOVABLE_ROW + LEAKY_ROWS)
+        self.fresh_stamp()
+
+    def test_ghl_snippets_screens_are_allowed(self):
+        for url in (
+            f"https://{self.GHL}/v2/location/abc/conversations/templates",
+            f"https://{self.GHL}/v2/location/abc/conversations/templates?tab=sms",
+            f"https://{self.GHL}/v2/location/abc/marketing/templates",
+            "https://app.leadconnectorhq.com/v2/location/abc/conversations/templates",
+        ):
+            with self.subTest(url=url):
+                note = self.assertAllowed(self.run_hook(url))
+                self.assertIn("GoHighLevel snippets, no API", note)
+
+    def test_ghl_other_conversations_marketing_and_pipeline_paths_stay_denied(self):
+        for path in (
+            "/v2/location/abc/conversations/conversations",
+            "/v2/location/abc/conversations/templates-other",
+            "/v2/location/abc/conversations/manual_actions",
+            "/v2/location/abc/marketing/social-planner",
+            "/v2/location/abc/settings/templates",
+            "/v2/location/abc/opportunities/pipeline",
+            "/v2/location/abc/dashboard",
+        ):
+            with self.subTest(path=path):
+                reason = self.assertDenied(self.run_hook(f"https://{self.GHL}{path}"))
+                self.assertIn("GoHighLevel contacts", reason)
+
+    def test_lovable_authority_engine_project_editor_is_allowed(self):
+        for url in (
+            self.PROJECT,
+            self.PROJECT + "/",
+            self.PROJECT.replace("//lovable", "//www.lovable"),
+        ):
+            with self.subTest(url=url):
+                note = self.assertAllowed(self.run_hook(url))
+                self.assertIn("Lovable Authority Engine sales page, no API", note)
+        self.assertIn("founder-override-allowed", self.read(hrc.HOOK_LOG_FILE))
+
+    def test_other_lovable_paths_stay_denied(self):
+        for url in (
+            "https://lovable.dev/",
+            "https://lovable.dev/projects",
+            "https://lovable.dev/projects/00000000-0000-0000-0000-000000000000",
+            self.PROJECT + "/settings",
+            self.PROJECT + "-other",
+            "https://lovable.dev/settings/account",
+        ):
+            with self.subTest(url=url):
+                self.assertIn("Lovable", self.assertDenied(self.run_hook(url)))
+
+    def test_lovable_code_call_with_any_off_scope_target_is_denied(self):
+        code = (
+            f"async (page) => {{ await page.goto('{self.PROJECT}');"
+            " await page.goto('https://lovable.dev/settings/account'); }"
+        )
+        reason = self.assertDenied(
+            self.run_hook(None, "mcp__playwright-ember__browser_run_code_unsafe", {"code": code})
+        )
+        self.assertIn("Lovable", reason)
+
+
 class HeyGenBillingRoute(HookCase):
     HOST = "platform.heygen.com"
     USAGE = f"https://{HOST}/usage"
