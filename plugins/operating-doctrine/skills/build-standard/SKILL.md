@@ -16,7 +16,9 @@ subtitle: "how every skill and tool is built, changed and retested"
 
 One standard for every builder on every surface. It says what passing means for a skill, an AI employee, a prompt or a tool, whether new, changed or retested. Allison's brief is the go. Build it, test it, fix it, ship it, and report with links. There are no approval or certification gates (Decision Log 2026-11-08, Act by default, caution removed). Where this skill differs from the live Rulebook or newest Decision Log entry, they win.
 
-## Before building
+## Starting the build
+
+For approved Phase 1A, the existing owner inspects and implements together, without a separate audit or approval stage. Reuse accepted evidence, apply ordinary changed-path checks and required CI only instead of the broader test and retest sequence below, and deliver usable increments without invisible repair loops. Keep access and security safeguards, mandatory and task-dependent full reads, closed source recovery, honest reporting, and Allison’s one-assignment-at-a-time retrieval acceptance.
 
 1. Read the spec. If there is none, write one from Allison's brief and keep going.
 2. Look for an existing owner first. Check the marketplace for a skill that already does the job and extend it instead of copying it. The responsible AI owner chooses the implementation tool for routine work among existing authorized capabilities, with Factory first. Allison retains additional spending and founder-reserved matters. Replit remains hosting-only pending Allison’s decision. Name the selected build lane and model.

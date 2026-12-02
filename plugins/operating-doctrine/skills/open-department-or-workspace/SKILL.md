@@ -16,9 +16,9 @@ Carry the brief through to a usable Claude Project and record the result with li
 
 Use the live Departments, Workspaces and Brain Folders map as the authority for placement and its existing definition of finished. Do not create another setup standard or tracker. Apply the newest applicable founder decision when an older model instruction differs.
 
-## 1. Check existing work before building
+## 1. Check existing work
 
-Run the organization-wide preflight in this order.
+Use the organization-wide checks in this order. For approved Phase 1A, use accepted evidence and inspect and implement together through the existing owner, even if preflight is unavailable. Do not add a separate audit or approval stage. Use ordinary changed-path checks and required CI only. This does not change the full reads in step 2, access and security, closed recovery, or Allison’s one-assignment-at-a-time retrieval acceptance.
 
 1. Read Company Tool Builder's current assignment and implementation evidence for the intended outcome.
 2. Search the current expert-partners-skills marketplace by functionality as well as name.
