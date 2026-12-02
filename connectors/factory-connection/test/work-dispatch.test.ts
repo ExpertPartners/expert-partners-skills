@@ -22,6 +22,50 @@ test("all three dispatch entry points refuse before any Factory request",async()
  } finally {globalThis.fetch=previous;}
 });
 
+test("Hub handoffs accept only the canonical founder relay record link without fetching it", async () => {
+ const previous = globalThis.fetch;
+ const calls: string[] = [];
+ const sessionId = "hub-orchestrator";
+ const reference = "bbd57b9e-a4f7-4b52-9d81-7ea80cacf700";
+ const rowId = "52074cda-ad55-4f7e-a671-daf10bf15e3d";
+ const page = "https://hub.expertpartners.com/founder-messages";
+ const recordUrl = `${page}#${rowId}`;
+ const send = (url: string) => runTool("post_message", {
+  sessionId, text: "Verify the repair.", handoff: { reference, recordUrl: url, nextAction: "Check its result." },
+ }, env);
+ globalThis.fetch = async (input, init) => {
+  const url = new URL(input.toString());
+  calls.push(`${init?.method} ${url.pathname}`);
+  assert.equal(url.origin, "https://api.factory.ai");
+  if (init?.method === "POST") {
+   assert.ok(JSON.parse(String(init.body)).text.includes(`Existing record: ${recordUrl}`));
+   return Response.json({ messageId: "message" });
+  }
+  return Response.json({ sessionId });
+ };
+ try {
+  const submitted = await send(recordUrl);
+  assert.deepEqual(submitted, { ok: true, status: 200, result: {
+   status: "submitted", acknowledgement: "unverified", outcome: "unverified", reference, recordUrl,
+   recipientUrl: `https://app.factory.ai/sessions/${sessionId}`, messageId: "message",
+  } });
+  assert.equal(calls.filter(call => call.startsWith("POST ")).length, 1);
+  calls.length = 0;
+  for (const invalid of [
+   page, `${page}#`, `${page}#not-a-uuid`, `${page}#${rowId.toUpperCase()}`, `${page}#%35${rowId.slice(1)}`,
+   `${page}?id=${rowId}#${rowId}`, `${page}?#${rowId}`, `${recordUrl}?next=other`,
+   recordUrl.replace("https:", "http:"), recordUrl.replace("https://", "https://user:pass@"),
+   recordUrl.replace(".com/", ".com:8443/"), recordUrl.replace(".com/", ".com:443/"),
+   recordUrl.replace(".com/", ".com.evil.example/"), recordUrl.replace("/founder-messages", "/another-page"),
+   recordUrl.replace("/founder-messages", "/founder-messages/"), recordUrl.replace("/founder-messages", "/a/../founder-messages"),
+   recordUrl + "\n",
+  ]) {
+   assert.equal((await send(invalid)).status, 400, invalid);
+  }
+  assert.deepEqual(calls, []);
+ } finally { globalThis.fetch = previous; }
+});
+
 test("operational handoffs retain details in the recipient thread and separate send from receipt", async () => {
  const previous = globalThis.fetch;
  const calls: string[] = [];
