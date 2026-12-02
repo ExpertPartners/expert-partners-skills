@@ -2,6 +2,7 @@
 claude-code-sync.sh. Each test runs the actual sync script against the stub CLIs and the
 local git remotes from test_local_sync, with old deployed copies under a fake home, so it
 touches no real machine, setting or network."""
+
 import importlib.util
 import hashlib
 import json
@@ -20,8 +21,12 @@ sys.modules["local_sync"] = ls
 spec.loader.exec_module(ls)
 
 MK = ls.MK
-NAMES = {"intake": "intake", "new-project": "new-project", "session-home": "session-home",
-         "verify-docs": "research-before-guessing"}
+NAMES = {
+    "intake": "intake",
+    "new-project": "new-project",
+    "session-home": "session-home",
+    "verify-docs": "research-before-guessing",
+}
 VERSIONS = {"a": "1.0.0", "b": "1.0.0", "c": "1.0.0", "operating-doctrine": "1.0.0"}
 
 
@@ -33,9 +38,11 @@ def deployed(text, name):
     """The skill-deploy render: three header lines before the closing front matter fence."""
     lines = text.split("\n")
     end = next(i for i, l in enumerate(lines[1:], 1) if l.strip() == "---")
-    lines[end:end] = ["# DEPLOYED COPY (2026-08-05, skill-deploy pipeline): the canonical home is",
-                      f"# expert-partners-skills skills/{name}/SKILL.md. Deployed at v1.0.",
-                      "# Edit the canonical copy first, then redeploy via tools/skill-deploy."]
+    lines[end:end] = [
+        "# DEPLOYED COPY (2026-08-05, skill-deploy pipeline): the canonical home is",
+        f"# expert-partners-skills skills/{name}/SKILL.md. Deployed at v1.0.",
+        "# Edit the canonical copy first, then redeploy via tools/skill-deploy.",
+    ]
     return "\n".join(lines)
 
 
@@ -58,7 +65,9 @@ class Legacy(ls.Base, unittest.TestCase):
                 text = legacy_text(name, rev)
                 d = self.home / root / name
                 d.mkdir(parents=True)
-                (d / "SKILL.md").write_text(deployed(text, name) if name != "session-home" else text)
+                (d / "SKILL.md").write_text(
+                    deployed(text, name) if name != "session-home" else text
+                )
             mine = self.home / root / "my-own"
             mine.mkdir()
             (mine / "SKILL.md").write_text("---\nname: my-own\ndescription: mine\n---\n")
@@ -67,8 +76,10 @@ class Legacy(ls.Base, unittest.TestCase):
     # -------------------------------------------------------------- fixture helpers
 
     def state(self, installed, catalog=None, **extra):
-        s = {"catalog": catalog or {k: v for k, v in VERSIONS.items() if k != "operating-doctrine"},
-             "installed": {"a": {"version": "1.0.0", "enabled": True}, **installed}}
+        s = {
+            "catalog": catalog or {k: v for k, v in VERSIONS.items() if k != "operating-doctrine"},
+            "installed": {"a": {"version": "1.0.0", "enabled": True}, **installed},
+        }
         s.update(extra)
         self.m.state.write_text(json.dumps(s))
 
@@ -79,10 +90,16 @@ class Legacy(ls.Base, unittest.TestCase):
         base = seed / "plugins" / "operating-doctrine" / "skills"
         for skill in NAMES.values():
             (base / skill).mkdir(parents=True, exist_ok=True)
-            (base / skill / "SKILL.md").write_text(f"---\nname: {skill}\ndescription: plugin {skill}\n---\n\nNew.\n")
+            (base / skill / "SKILL.md").write_text(
+                f"---\nname: {skill}\ndescription: plugin {skill}\n---\n\nNew.\n"
+            )
         (base / "research-before-guessing" / "references").mkdir(exist_ok=True)
-        (base / "research-before-guessing" / "references" / "verify-current-docs.md").write_text("ref\n")
-        return self.m.publish(dict(VERSIONS, **{"operating-doctrine": version}), message="migrate into the plugin")
+        (base / "research-before-guessing" / "references" / "verify-current-docs.md").write_text(
+            "ref\n"
+        )
+        return self.m.publish(
+            dict(VERSIONS, **{"operating-doctrine": version}), message="migrate into the plugin"
+        )
 
     def install_copy(self, where):
         dst = self.m.root / where
@@ -92,16 +109,34 @@ class Legacy(ls.Base, unittest.TestCase):
 
     def claude_installed(self, enabled=True):
         path = self.install_copy("claude-cache/operating-doctrine/1.0.0")
-        self.state({"operating-doctrine": {"version": "1.0.0", "enabled": enabled, "installPath": str(path)}},
-                   catalog=VERSIONS)
+        self.state(
+            {
+                "operating-doctrine": {
+                    "version": "1.0.0",
+                    "enabled": enabled,
+                    "installPath": str(path),
+                }
+            },
+            catalog=VERSIONS,
+        )
         return path
 
     def codex_installed(self, enabled=True):
         path = self.install_copy("codex-cache/operating-doctrine")
-        skills = [{"name": f"operating-doctrine:{s}", "path": str(path / "skills" / s / "SKILL.md"),
-                   "pluginId": f"operating-doctrine@{MK}", "enabled": enabled} for s in NAMES.values()]
-        self.state({"operating-doctrine": {"version": "1.0.0", "enabled": enabled}}, catalog=VERSIONS,
-                   codex_plugin_skills=skills)
+        skills = [
+            {
+                "name": f"operating-doctrine:{s}",
+                "path": str(path / "skills" / s / "SKILL.md"),
+                "pluginId": f"operating-doctrine@{MK}",
+                "enabled": enabled,
+            }
+            for s in NAMES.values()
+        ]
+        self.state(
+            {"operating-doctrine": {"version": "1.0.0", "enabled": enabled}},
+            catalog=VERSIONS,
+            codex_plugin_skills=skills,
+        )
         return path
 
     @property
@@ -116,16 +151,27 @@ class Legacy(ls.Base, unittest.TestCase):
             self.assertEqual(p.read_bytes(), data, f"{p} must never be edited, moved or deleted")
 
     def writes(self):
-        return [c["args"][2]["path"] for c in self.m.take_calls()
-                if c["args"][:2] == ["app-server", "skills/config/write"]]
+        return [
+            c["args"][2]["path"]
+            for c in self.m.take_calls()
+            if c["args"][:2] == ["app-server", "skills/config/write"]
+        ]
 
     # -------------------------------------------------------------- Claude Code
 
     def test_claude_first_migration_archives_only_known_files_and_keeps_settings(self):
         self.release_replacement()
         self.claude_installed()
-        self.settings.write_text(json.dumps({"model": "opus", "enabledPlugins": {f"a@{MK}": True},
-                                             "skillOverrides": {"my-own": "name-only"}}, indent=4))
+        self.settings.write_text(
+            json.dumps(
+                {
+                    "model": "opus",
+                    "enabledPlugins": {f"a@{MK}": True},
+                    "skillOverrides": {"my-own": "name-only"},
+                },
+                indent=4,
+            )
+        )
         before = self.settings.read_bytes()
         extra = self.home / ".claude/skills/intake/my-notes.txt"
         extra.write_text("user resource")
@@ -152,12 +198,17 @@ class Legacy(ls.Base, unittest.TestCase):
             self.assertEqual(stat.S_IMODE(Path(backup["archive"]).parent.stat().st_mode), 0o700)
             self.assertFalse(Path(backup["source"]).exists())
         for path, data in self.originals.items():
-            if path.parent.name in ("intake", "new-project", "session-home") and path.parent.parent == self.home / ".claude/skills":
+            if (
+                path.parent.name in ("intake", "new-project", "session-home")
+                and path.parent.parent == self.home / ".claude/skills"
+            ):
                 self.assertFalse(path.exists())
             else:
                 self.assertEqual(path.read_bytes(), data)
         self.assertEqual(self.m.receipt("claude-code-delivery.json")["status"], "ok")
-        self.assertEqual(self.m.receipt("claude-code-delivery.json")["legacy_skills"]["status"], "attention")
+        self.assertEqual(
+            self.m.receipt("claude-code-delivery.json")["legacy_skills"]["status"], "attention"
+        )
         self.assertIn("legacy verify-docs: left alone", self.m.log("claude-code"))
 
         r = self.m.sync("claude-code", PLUGIN_SYNC_FORCE="1")
@@ -167,7 +218,9 @@ class Legacy(ls.Base, unittest.TestCase):
         self.assertEqual(rec["skills"]["intake"]["state"], "no old copy")
         self.assertEqual(rec["backups"], [], "no second backup")
         for manifest, original in manifests:
-            self.assertEqual(manifest.read_bytes(), original, "reruns retain durable rollback metadata")
+            self.assertEqual(
+                manifest.read_bytes(), original, "reruns retain durable rollback metadata"
+            )
 
     def test_claude_no_replacement_then_offline_then_reconnect(self):
         r = self.m.sync("claude-code")
@@ -175,9 +228,19 @@ class Legacy(ls.Base, unittest.TestCase):
         rec = self.legacy("claude-code")
         self.assertEqual(rec["status"], "waiting")
         self.assertIn("operating-doctrine is not installed", rec["skills"]["intake"]["state"])
-        self.assertFalse(self.settings.exists(), "nothing is written while the replacement is unproven")
+        self.assertFalse(
+            self.settings.exists(), "nothing is written while the replacement is unproven"
+        )
 
-        ls.sh("git", "-C", str(self.m.checkout), "remote", "set-url", "origin", str(self.m.root / "offline.git"))
+        ls.sh(
+            "git",
+            "-C",
+            str(self.m.checkout),
+            "remote",
+            "set-url",
+            "origin",
+            str(self.m.root / "offline.git"),
+        )
         self.release_replacement()
         self.claude_installed()
         self.assertEqual(self.m.sync("claude-code").returncode, 1, "offline is a visible failure")
@@ -227,7 +290,9 @@ class Legacy(ls.Base, unittest.TestCase):
         self.settings.write_text("{ not json")
         r = self.m.sync("claude-code")
         self.assertEqual(r.returncode, 1)
-        self.assertEqual(self.settings.read_text(), "{ not json", "a file it cannot read is never rewritten")
+        self.assertEqual(
+            self.settings.read_text(), "{ not json", "a file it cannot read is never rewritten"
+        )
         self.assertEqual(self.legacy("claude-code")["status"], "failed")
         self.assertIn("not valid JSON", self.m.log("claude-code"))
         delivery = self.m.receipt("claude-code-delivery.json")
@@ -235,7 +300,9 @@ class Legacy(ls.Base, unittest.TestCase):
         self.assertEqual(delivery["legacy_skills"]["status"], "failed")
 
         self.settings.write_text("{}")
-        r = self.m.sync("claude-code")  # same commit, so only the failed migration forces the full run
+        r = self.m.sync(
+            "claude-code"
+        )  # same commit, so only the failed migration forces the full run
         self.assertEqual(r.returncode, 0, self.m.log("claude-code"))
         self.assertEqual(self.settings.read_text(), "{}")
         self.assertEqual(self.legacy("claude-code")["skills"]["intake"]["state"], "archived")
@@ -253,8 +320,10 @@ class Legacy(ls.Base, unittest.TestCase):
 
     def test_waiting_same_commit_retries_next_slot_after_replacement_bytes_arrive(self):
         self.release_replacement()
-        for surface, install, expected in (("claude-code", self.claude_installed, "archived"),
-                                           ("codex", self.codex_installed, "turned off")):
+        for surface, install, expected in (
+            ("claude-code", self.claude_installed, "archived"),
+            ("codex", self.codex_installed, "turned off"),
+        ):
             with self.subTest(surface=surface):
                 path = install()
                 skill = path / "skills/intake/SKILL.md"
@@ -262,9 +331,14 @@ class Legacy(ls.Base, unittest.TestCase):
                 self.assertEqual(self.m.sync(surface).returncode, 0, self.m.log(surface))
                 self.assertEqual(self.legacy(surface)["status"], "waiting")
                 before_head = ls.sh("git", "-C", str(self.m.checkout), "rev-parse", "HEAD").stdout
-                shutil.copy2(self.m.seed / "plugins/operating-doctrine/skills/intake/SKILL.md", skill)
+                shutil.copy2(
+                    self.m.seed / "plugins/operating-doctrine/skills/intake/SKILL.md", skill
+                )
                 self.assertEqual(self.m.sync(surface).returncode, 0, self.m.log(surface))
-                self.assertEqual(ls.sh("git", "-C", str(self.m.checkout), "rev-parse", "HEAD").stdout, before_head)
+                self.assertEqual(
+                    ls.sh("git", "-C", str(self.m.checkout), "rev-parse", "HEAD").stdout,
+                    before_head,
+                )
                 self.assertEqual(self.legacy(surface)["skills"]["intake"]["state"], expected)
 
     # -------------------------------------------------------------- Codex
@@ -274,13 +348,17 @@ class Legacy(ls.Base, unittest.TestCase):
         self.codex_installed()
         config = self.home / ".codex" / "config.toml"
         config.parent.mkdir(parents=True)
-        config.write_text('model = "gpt"\n[[skills.config]]\npath = "/elsewhere/SKILL.md"\nenabled = false\n')
+        config.write_text(
+            'model = "gpt"\n[[skills.config]]\npath = "/elsewhere/SKILL.md"\nenabled = false\n'
+        )
         before = config.read_bytes()
         self.m.take_calls()
         r = self.m.sync("codex")
         self.assertEqual(r.returncode, 0, self.m.log("codex"))
-        expected = sorted(str(self.home / ".agents" / "skills" / n / "SKILL.md")
-                          for n in ("intake", "new-project", "session-home"))
+        expected = sorted(
+            str(self.home / ".agents" / "skills" / n / "SKILL.md")
+            for n in ("intake", "new-project", "session-home")
+        )
         self.assertEqual(sorted(self.writes()), expected, "only recognized copies, by exact path")
         rec = self.legacy("codex")
         self.assertEqual(rec["status"], "attention")
@@ -299,6 +377,7 @@ class Legacy(ls.Base, unittest.TestCase):
         def skip(folder):
             with open(folder / "codex-skip.txt", "a") as f:
                 f.write("operating-doctrine\n")
+
         self.release_replacement()
         self.m.publish(VERSIONS, skip)
         self.codex_installed()
@@ -316,9 +395,15 @@ class Legacy(ls.Base, unittest.TestCase):
 
         self.codex_installed()
         (path / "skills" / "new-project" / "SKILL.md").write_text("tampered\n")
-        self.assertEqual(self.m.sync("codex", PLUGIN_SYNC_FORCE="1").returncode, 0, self.m.log("codex"))
-        self.assertNotIn(str(self.home / ".agents" / "skills" / "new-project" / "SKILL.md"), self.writes())
-        self.assertIn("does not match the repo", self.legacy("codex")["skills"]["new-project"]["state"])
+        self.assertEqual(
+            self.m.sync("codex", PLUGIN_SYNC_FORCE="1").returncode, 0, self.m.log("codex")
+        )
+        self.assertNotIn(
+            str(self.home / ".agents" / "skills" / "new-project" / "SKILL.md"), self.writes()
+        )
+        self.assertIn(
+            "does not match the repo", self.legacy("codex")["skills"]["new-project"]["state"]
+        )
 
     def test_codex_ignored_write_fails_then_retries(self):
         self.release_replacement()
@@ -338,7 +423,10 @@ class Legacy(ls.Base, unittest.TestCase):
         on = str(self.home / ".agents/skills/intake/SKILL.md")
         off = str(self.home / ".agents/skills/new-project/SKILL.md")
         state = json.loads(self.m.state.read_text())
-        state["codex_skill_choices"] = [{"path": on, "enabled": True}, {"path": off, "enabled": False}]
+        state["codex_skill_choices"] = [
+            {"path": on, "enabled": True},
+            {"path": off, "enabled": False},
+        ]
         self.m.state.write_text(json.dumps(state))
         self.m.take_calls()
         self.assertEqual(self.m.sync("codex").returncode, 0, self.m.log("codex"))
@@ -375,9 +463,12 @@ class ContinuityOwners(ls.Base, unittest.TestCase):
     Only the compatibility input table is patched in memory; no private deployed bodies
     or test-only trust hook is shipped in the producer.
     """
+
     def setUp(self):
         super().setUp()
-        spec = importlib.util.spec_from_file_location("continuity_legacy", HERE.parent / "legacy-skills.py")
+        spec = importlib.util.spec_from_file_location(
+            "continuity_legacy", HERE.parent / "legacy-skills.py"
+        )
         self.mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.mod)
         self.names = list(self.mod.REQUIRES)
@@ -393,22 +484,41 @@ class ContinuityOwners(ls.Base, unittest.TestCase):
         for skill in {s for n in self.names for s in self.mod.replacements(n)}:
             path = base / skill / "SKILL.md"
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"---\nname: {skill}\ndescription: canonical owner\n---\n\nCurrent {skill}.\n")
+            path.write_text(
+                f"---\nname: {skill}\ndescription: canonical owner\n---\n\nCurrent {skill}.\n"
+            )
         self.m.publish(VERSIONS, message="canonical continuity owners")
         self.cache = self.m.root / "canonical-cache"
         shutil.copytree(base.parent, self.cache)
-        self.m.state.write_text(json.dumps({
-            "catalog": VERSIONS,
-            "installed": {"operating-doctrine": {"version": "1.0.0", "enabled": True,
-                                                   "installPath": str(self.cache)}},
-            "codex_plugin_skills": [{"name": f"operating-doctrine:{skill}",
-                                     "path": str(self.cache / "skills" / skill / "SKILL.md"),
-                                     "pluginId": f"operating-doctrine@{MK}", "enabled": True}
-                                    for skill in {s for n in self.names for s in self.mod.replacements(n)}],
-        }))
+        self.m.state.write_text(
+            json.dumps(
+                {
+                    "catalog": VERSIONS,
+                    "installed": {
+                        "operating-doctrine": {
+                            "version": "1.0.0",
+                            "enabled": True,
+                            "installPath": str(self.cache),
+                        }
+                    },
+                    "codex_plugin_skills": [
+                        {
+                            "name": f"operating-doctrine:{skill}",
+                            "path": str(self.cache / "skills" / skill / "SKILL.md"),
+                            "pluginId": f"operating-doctrine@{MK}",
+                            "enabled": True,
+                        }
+                        for skill in {s for n in self.names for s in self.mod.replacements(n)}
+                    ],
+                }
+            )
+        )
 
     def run_migration(self, surface):
-        with mock.patch.dict(os.environ, self.m.env(), clear=True), mock.patch.dict(self.mod.DEPLOYED_SHA256, self.synthetic):
+        with (
+            mock.patch.dict(os.environ, self.m.env(), clear=True),
+            mock.patch.dict(self.mod.DEPLOYED_SHA256, self.synthetic),
+        ):
             head = ls.sh("git", "rev-parse", "HEAD", cwd=self.m.seed).stdout.strip()
             args = [str(self.m.seed), str(self.m.state_dir), head, lambda line: None]
             if surface == "claude-code":
@@ -419,29 +529,35 @@ class ContinuityOwners(ls.Base, unittest.TestCase):
         return self.m.receipt(surface + "-legacy-skills.json")
 
     def test_six_helpers_retire_only_after_all_existing_owners_are_proven(self):
-        for surface, mount, state in (("claude-code", ".claude/skills", "archived"),
-                                      ("codex", ".agents/skills", "turned off")):
+        for surface, mount, state in (
+            ("claude-code", ".claude/skills", "archived"),
+            ("codex", ".agents/skills", "turned off"),
+        ):
             with self.subTest(surface=surface):
                 self.assertEqual(self.run_migration(surface)["status"], "ok")
                 rec = self.receipt(surface)
                 for name in self.names:
                     self.assertEqual(rec["skills"][name]["state"], state)
-                    self.assertEqual(rec["skills"][name]["required_replacements"],
-                                     list(self.mod.replacements(name)))
+                    self.assertEqual(
+                        rec["skills"][name]["required_replacements"],
+                        list(self.mod.replacements(name)),
+                    )
                     path = self.m.home / mount / name / "SKILL.md"
                     self.assertEqual(path.exists(), surface == "codex")
 
     def test_supporting_owner_wrong_bytes_blocks_retirement_then_recovers(self):
-        for surface, mount, state in (("claude-code", ".claude/skills", "archived"),
-                                      ("codex", ".agents/skills", "turned off")):
+        for surface, mount, state in (
+            ("claude-code", ".claude/skills", "archived"),
+            ("codex", ".agents/skills", "turned off"),
+        ):
             with self.subTest(surface=surface):
-                path = self.cache / "skills/code-block-routing/SKILL.md"
+                path = self.cache / "skills/session-wrap/SKILL.md"
                 original = path.read_bytes()
                 path.write_text("stale unsafe supporting body\n")
                 self.assertEqual(self.run_migration(surface)["status"], "waiting")
                 rec = self.receipt(surface)
                 for name in ("handoff", "resume-work", "implement"):
-                    self.assertIn("code-block-routing", rec["skills"][name]["state"])
+                    self.assertIn("session-wrap", rec["skills"][name]["state"])
                     self.assertTrue((self.m.home / mount / name / "SKILL.md").exists())
                 path.write_bytes(original)
                 self.assertEqual(self.run_migration(surface)["status"], "ok")
@@ -451,35 +567,47 @@ class ContinuityOwners(ls.Base, unittest.TestCase):
     def test_codex_disabled_supporting_owner_blocks_even_with_enabled_primary(self):
         data = json.loads(self.m.state.read_text())
         for row in data["codex_plugin_skills"]:
-            if row["name"] == "operating-doctrine:session-steward":
+            if row["name"] == "operating-doctrine:session-home":
                 row["enabled"] = False
         self.m.state.write_text(json.dumps(data))
         self.assertEqual(self.run_migration("codex")["status"], "waiting")
         rec = self.receipt("codex")
-        for name in ("park", "session-audit", "session-closeout"):
-            self.assertIn("session-steward is disabled", rec["skills"][name]["state"])
-        writes = [c["args"][2]["path"] for c in self.m.take_calls()
-                  if c["args"][:2] == ["app-server", "skills/config/write"]]
-        self.assertTrue(all(str(self.m.home / ".agents/skills" / n / "SKILL.md") not in writes
-                            for n in ("park", "session-audit", "session-closeout")))
+        for name in ("resume-work", "implement"):
+            self.assertIn("session-home is disabled", rec["skills"][name]["state"])
+        writes = [
+            c["args"][2]["path"]
+            for c in self.m.take_calls()
+            if c["args"][:2] == ["app-server", "skills/config/write"]
+        ]
+        self.assertTrue(
+            all(
+                str(self.m.home / ".agents/skills" / n / "SKILL.md") not in writes
+                for n in ("resume-work", "implement")
+            )
+        )
 
     def test_unaudited_continuity_variant_is_not_trusted_by_history(self):
         class HistoricalMatch:
             def history_blobs(self, path):
                 return {self.blob}
+
         data = legacy_text("handoff", "unaudited").encode()
         path = self.m.home / ".agents/skills/handoff/SKILL.md"
         path.write_bytes(data)
         repo = HistoricalMatch()
         repo.blob = self.mod.blob_id(data)
         with mock.patch.dict(self.mod.DEPLOYED_SHA256, self.synthetic):
-            self.assertEqual(self.mod.classify(repo, "handoff", str(path.parent.parent))[0], "unrecognized")
+            self.assertEqual(
+                self.mod.classify(repo, "handoff", str(path.parent.parent))[0], "unrecognized"
+            )
         self.assertEqual(path.read_bytes(), data)
 
 
 class ArchiveSafety(unittest.TestCase):
     def setUp(self):
-        spec = importlib.util.spec_from_file_location("legacy_skills", HERE.parent / "legacy-skills.py")
+        spec = importlib.util.spec_from_file_location(
+            "legacy_skills", HERE.parent / "legacy-skills.py"
+        )
         self.mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.mod)
         self.tmp = Path(ls.tempfile.mkdtemp())
@@ -492,8 +620,9 @@ class ArchiveSafety(unittest.TestCase):
         self.backups = []
 
     def archive(self):
-        return self.mod.archive_claude_copy(str(self.copy), self.digest,
-                                           str(self.tmp / "backups"), self.backups)
+        return self.mod.archive_claude_copy(
+            str(self.copy), self.digest, str(self.tmp / "backups"), self.backups
+        )
 
     def test_archive_never_rewrites_concurrent_settings_and_rollback_is_no_clobber(self):
         settings = self.tmp / "settings.json"
@@ -501,15 +630,20 @@ class ArchiveSafety(unittest.TestCase):
         real_rename = self.mod.os.rename
 
         def racing_rename(source, destination):
-            settings.write_text(json.dumps({"theme": "dark", "model": "concurrent",
-                                             "permissions": {"allow": ["Read"]}}))
+            settings.write_text(
+                json.dumps(
+                    {"theme": "dark", "model": "concurrent", "permissions": {"allow": ["Read"]}}
+                )
+            )
             return real_rename(source, destination)
 
         with mock.patch.object(self.mod.os, "rename", racing_rename):
             result = self.archive()
         self.assertEqual(result["state"], "archived")
-        self.assertEqual(json.loads(settings.read_text()),
-                         {"theme": "dark", "model": "concurrent", "permissions": {"allow": ["Read"]}})
+        self.assertEqual(
+            json.loads(settings.read_text()),
+            {"theme": "dark", "model": "concurrent", "permissions": {"allow": ["Read"]}},
+        )
         self.assertFalse(self.copy.exists())
         backup = self.backups[0]
         self.mod.restore_archive(json.loads(Path(backup["manifest"]).read_text()))
@@ -518,7 +652,9 @@ class ArchiveSafety(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.mod.restore_archive(backup)
         self.assertEqual(self.copy.read_bytes(), b"new user copy")
-        self.assertEqual(Path(backup["path"]).read_bytes(), self.data, "rollback keeps private evidence")
+        self.assertEqual(
+            Path(backup["path"]).read_bytes(), self.data, "rollback keeps private evidence"
+        )
 
     def test_changed_source_before_archive_is_left_untouched(self):
         self.copy.write_bytes(b"unrecognized edit")
@@ -563,13 +699,17 @@ class ArchiveSafety(unittest.TestCase):
         class ShallowRepo:
             def history_blobs(self, path):
                 return set()
+
         with mock.patch.dict(self.mod.DEPLOYED_SHA256, {"intake": {self.digest}}):
             kind, detail = self.mod.classify(ShallowRepo(), "intake", str(self.copy.parent.parent))
             self.assertEqual(kind, "trusted")
             self.assertEqual(detail, "sha256:" + self.digest)
             self.copy.write_bytes(self.data + b"changed")
-            self.assertEqual(self.mod.classify(ShallowRepo(), "intake", str(self.copy.parent.parent))[0],
-                             "unrecognized")
+            self.assertEqual(
+                self.mod.classify(ShallowRepo(), "intake", str(self.copy.parent.parent))[0],
+                "unrecognized",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,6 @@ defers-to:
   - connection-first-implementation
   - research-before-guessing
   - expert-partners-systems-map
-  - code-block-routing
   - repo-standards
 brand-scope: null
 subtitle: "one durable home for every AI capability"

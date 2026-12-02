@@ -8,7 +8,7 @@ One service, three users. The Factory connection is a Cloudflare Worker that wra
 
 ## Routing every request
 
-Decision Log November 29, 2026. Replit only hosts and Replit's agent never builds. Factory runs Workstreams on Auto Model, and Claude Code or Codex take bounded one-off jobs. Decide what the message is before calling anything.
+Decision Log December 1, 2026. The responsible AI owner chooses the implementation tool for routine work among existing authorized capabilities, with Factory first. Allison retains additional spending and founder-reserved matters. Replit remains hosting-only pending Allison’s decision. Use Factory Auto Model for Workstreams. Decide what the message is before calling anything.
 
 | The message is | Do this |
 | --- | --- |
