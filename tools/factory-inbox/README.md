@@ -4,7 +4,7 @@ This bridge belongs to Factory Operator. It connects an explicitly authorized sh
 
 ## Send work
 
-Find Factory Inbox at the root of HQ Business Brain. Create one Google Doc or UTF-8 `.txt` file directly in that folder with this exact plain text. Use a unique file name and Request value for each new instruction.
+Find Factory Inbox at the root of HQ Business Brain. Create one Google Doc or UTF-8 `.txt` file directly in that folder with this exact plain text. A `.txt` file that Drive still types as Markdown, for example one first saved as `.md` and renamed, is read the same way. Use a unique file name and Request value for each new instruction.
 
 ```text
 Request: north-20261109-001
@@ -14,9 +14,29 @@ Prompt:
 Do the requested work and report the result with links.
 ```
 
-To message an existing session, replace `new` with its session UUID from a receipt. A follow-up into an archived session works: the bridge reopens it first, and the close-out archives it again. `M2` is also supported when configured. An optional `Directory: /absolute/path` header before `Prompt:` selects the working directory for a new session. Everything after `Prompt:` is the prompt, including multiple paragraphs. Do not wrap the request in Markdown fences inside the file. The bridge uses Auto Model and High autonomy for new sessions, leaving existing session settings unchanged.
+To message an existing session, replace `new` with its session UUID from a receipt. A follow-up into an archived session works: the bridge clears the archive flag first and records the stamp it cleared, and never archives an existing session again. `M2` is also supported when configured. An optional `Directory: /absolute/path` header before `Prompt:` selects the working directory for a new session. Everything after `Prompt:` is the prompt, including multiple paragraphs. Do not wrap the request in Markdown fences inside the file. The bridge uses Auto Model and High autonomy for new sessions, leaving existing session settings unchanged.
 
 Read `<Request>.json` in Receipts for the session ID, session link, message ID and submission status. `accepted` means Factory received the prompt, not that Factory finished the work. Read `<Request>-completion.json` for the finished result, which the session publishes itself when the work is done. The original request moves to Done only after its acceptance receipt is published. Neither API keys nor prompts appear in receipts.
+
+## Operational handoffs
+
+An AI-to-AI operational handoff, such as a technical repair, parser error, deploy hash or formatting fix, goes to the accountable owner's existing session, not to a founder-facing chat. Add four headers before `Prompt:`. This is the same shape as the Factory connection's `post_message` handoff.
+
+```text
+Request: hr-20261202-repair-001
+Session: <accountable owner's session UUID>
+Mac: M4
+Handoff: operational
+Reference: <new lowercase UUID>
+Record: <existing https Google Docs, Drive or GitHub link>
+Next-Action: <one line naming what the owner does next>
+Prompt:
+Operational detail for the owner.
+```
+
+The posted message starts with the reference, record and next action, plus a request to acknowledge the reference in that thread and record the outcome in the existing record. After posting, the bridge reads the recipient thread once and sets `delivery` to `verified`, `not_found` or `unverified`. `accepted` and `verified` still are not acknowledgement or outcome. Both stay `unverified` in the receipt and are checked in the recipient thread and the record. An uncertain POST whose reference already appears in the thread becomes `accepted` without a resend. Otherwise it stays `uncertain`.
+
+The private config can list founder-facing session IDs in `founder_facing_sessions`. An operational handoff addressed to one of them is not sent, and no archive state changes. Its receipt has status `not_sent` and carries the reference, record and next action, so the producer can resend the same handoff with a new Request ID to the accountable owner named in the record or found through `find_owner`. The bridge never guesses an owner. Requests without a `Handoff` header are unclassified. They are delivered unchanged for compatibility, and a founder-facing target is marked in the receipt with that limitation. This bridge only reaches Factory sessions. It does not control what Claude, ChatGPT or Codex chats display.
 
 For a revision, write a new Request ID. Reusing an ID with identical content does not send twice. Reusing it with different content is deferred, never silently treated as new work. Invalid or partially written requests stay in the inbox so they can be corrected.
 
@@ -26,9 +46,11 @@ North, use your writable Google Drive action to create one plain Google Doc or U
 
 ## Close-out and archiving
 
-Every prompt the bridge submits carries a standing close-out instruction naming that session's own ID. When the work is finished the session runs it, which publishes `<Request>-completion.json` to Receipts and then archives that session. The order is enforced in code, so an unarchived session means the bookkeeping is unfinished. Submission never archives anything: the acceptance receipt is written before the work starts.
+Every message carries a close-out instruction naming its Request ID and session ID. When the work is finished the session runs it, which publishes `<Request>-completion.json` to Receipts. A session the bridge created with `Session: new` then archives itself. An existing session is told to leave itself open, and `--finish` never archives it. Journals from before this rule have no recorded origin and are never archived. Submission never archives anything: the acceptance receipt is written before the work starts.
 
-An archived session is not served by its machine, so the session read and the message POST both answer 404 while the flag is set. A follow-up therefore clears it before submitting, records the stamp it cleared in the acceptance receipt as `reopened_from_archive`, and the session's own close-out archives it again. Archive state is the owning machine's session settings file, `~/.factory/sessions/<working directory>/<session ID>.settings.json`, and the close-out sets `archivedAt` there, keeping the rest of the file intact. The documented `sessionSettings.archivedAt` field on `PATCH /api/v0/sessions/{id}` returns 200 with the timestamp but does not persist it for this account, and `/archive` sent through the messages endpoint arrives as plain text rather than a command, both verified on November 9, 2026. Verify archiving against the settings file, not an API response.
+An archived session is not served by its machine, so the session read and the message POST both answer 404 while the flag is set. A follow-up therefore clears it before submitting and records the stamp it cleared in the acceptance receipt as `reopened_from_archive`. Archive state is the owning machine's session settings file, `~/.factory/sessions/<working directory>/<session ID>.settings.json`, and the close-out sets `archivedAt` there, keeping the rest of the file intact. The documented `sessionSettings.archivedAt` field on `PATCH /api/v0/sessions/{id}` returns 200 with the timestamp but does not persist it for this account, and `/archive` sent through the messages endpoint arrives as plain text rather than a command, both verified on November 9, 2026. Verify archiving against the settings file, not an API response.
+
+When the requested existing session is not found on the requested Mac (the session read answers 404, or the session belongs to another machine), nothing is sent and any archive flag the bridge cleared is put back. The bridge publishes one receipt, `<Request>-rejected.json`, with status `rejected`, the requested session and the reason, and leaves the file in the inbox. Correct the Session or Mac line in that same file, keeping its Request ID, and the next scan delivers it. Transient read failures still wait for the next scan without a receipt. When a later scan reconciles an uncertain send, the published `<Request>.json` is replaced with the new status rather than left stale.
 
 ## Why this design
 
@@ -57,6 +79,7 @@ Write a private machine config outside the repository with the following fields.
   "factory_key_ref": "op://VAULT/FACTORY_ITEM/credential",
   "google_key_ref": "op://VAULT/GOOGLE_SERVICE_ACCOUNT_ITEM/credential",
   "google_subject": "AUTHORIZED_WORKSPACE_USER",
+  "founder_facing_sessions": ["OPTIONAL_FOUNDER_FACING_SESSION_ID"],
   "machines": {
     "M4": {"computer_id": "LIVE_M4_COMPUTER_ID", "cwd": "/absolute/M4/workspace"},
     "M2": {"computer_id": "LIVE_M2_COMPUTER_ID", "cwd": "/absolute/M2/workspace"}
