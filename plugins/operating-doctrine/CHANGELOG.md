@@ -1,3 +1,6 @@
+## 3.22.17 - 2026-12-02
+
+Stop shipping retired skill stubs and route routine tool selection to the responsible AI owner, with Factory first and founder-reserved decisions unchanged.
 ## 3.22.16 - 2026-12-01
 
 Add workspace-instruction-builder: one canonical instruction source per department or workspace, four-layer authority, contradiction audit, and a renderer that checks structure, duplicate rules, approval-gate and access-widening wording, and generates stamped platform copies within ChatGPT, Claude, Claude Code, Codex and Factory size budgets with readback verification. open-department-or-workspace now builds and verifies its instructions through it.
