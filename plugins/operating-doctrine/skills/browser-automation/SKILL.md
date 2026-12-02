@@ -10,7 +10,7 @@ description: >
   never opens a fresh or signed-out browser, assumes Chrome and 1Password access until a
   real failure, picks the most durable and fastest path, keeps one working tab per task,
   and closes its owned Chrome session before it reports.
-  Claude Code and Codex reach it through the playwright-ember tool. Defers to
+  Claude Code and Codex reach it through the playwright-ember, -don or -allison tool. Defers to
   ember-browser-routing on which machine runs browser work. It inherits the
   operating-doctrine and never overrides it.
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
@@ -105,7 +105,8 @@ about access before following that trail is the most common way AI stalls her wo
 
 1. Follow Rule 0. Use the MCP server, connector, API or CLI when the system has one, and
    file the setup job when it could have one.
-2. Otherwise open the page with the `playwright-ember` tool. You are almost always already signed
+2. Otherwise open the page with the route the Which profile section picks for the account
+   the task needs, `playwright-ember` by default. You are almost always already signed
    in. Look before you assume you are not.
 3. On a real sign-in page, use 1Password before anything else, every time. Saying you
    cannot sign in without an actual 1Password attempt is a failure of this rule.
@@ -287,7 +288,7 @@ differ, the SOP wins. Verified live Nov 2, 2026, after the Nov 1 M2 rebuild.
 | Job runner | None since the rebuild. `pw-run` is gone |
 
 Claude Code and Codex start on Allison's M4 and reach that Chrome through the named
-`playwright-ember` route. The name does not prove that each chat received a separate
+`playwright-ember`, `playwright-don` and `playwright-allison` routes. The name does not prove that each chat received a separate
 physical connection. Read the SOP for the installed per-job consumer route.
 
 ```text
@@ -434,15 +435,16 @@ before reporting anything.
 
 This skill ships in the operating-doctrine plugin of the expert-partners marketplace, which
 Claude Code, Claude surfaces, and Codex load. Claude Code and Codex reach the M2 browser
-through the installed per-job `playwright-ember` route. Each job needs a distinct
+through the installed per-job `playwright-ember`, `playwright-don` and `playwright-allison`
+routes. Each job needs a distinct
 retained connection and a window created before attachment. The shared skill teaches
 the procedure, while the installed launcher and consumer prove its actual behavior.
 Verify source publication, local delivery and real use separately.
 
 ## Execution by surface
 
-Claude Code, Codex and Factory sessions with the installed `playwright-ember`
-route run browser jobs directly as this skill describes.
+Claude Code, Codex and Factory sessions with the installed `playwright-ember`,
+`playwright-don` and `playwright-allison` routes run browser jobs directly as this skill describes.
 
 Loading this skill in ChatGPT, Claude chat or Cowork does not give that chat a
 shell. On those surfaces use the existing Factory connection, following

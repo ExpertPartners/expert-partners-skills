@@ -62,7 +62,7 @@ The route lives in one place, the AI Implementation SOP in HQ Company Core (sect
 each AI connects, and How code sessions reach the M2). Read it there, never guess it from a
 tool list or an old config. Verified live Nov 2, 2026 after the Nov 1 M2 rebuild:
 
-- Claude Code and Codex use `playwright-ember`, an SSH command from the M4 to the alias
+- Claude Code and Codex use `playwright-ember` by default, an SSH command from the M4 to the alias
   `ember` that starts `/Users/ember/maintenance/chrome-signed-in-mcp.sh` on the M2. It
   attaches to the M2's signed-in Chrome, `Default` profile (ember@expertpartners.com),
   through the Playwright Extension, with no debugging prompt.
