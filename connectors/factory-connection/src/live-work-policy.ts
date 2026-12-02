@@ -49,6 +49,25 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
   })) throw new Error("Trusted receipt history and recovery fallback must be published together");
  } catch { candidate=undefined; /* Recovery fails closed below; verified implementation ownership stays live. */ }
  const data = await get(`/v4/spreadsheets/${id}/values/${encodeURIComponent("'Gap Build List'!K:T")}?valueRenderOption=UNFORMATTED_VALUE`);
+ const rows: unknown[][] = data.values ?? [];
+ const ownerSession = (owner: unknown) => typeof owner === "string" && owner.match(/^https:\/\/app\.factory\.ai\/sessions\/([\w-]+)$/)?.[1] || "";
+ const strings = (cell: unknown, minLength = 0): string[] | undefined => {
+  if (typeof cell !== "string") return;
+  try {
+   const parsed: unknown = JSON.parse(cell);
+   if (Array.isArray(parsed) && parsed.every(v=>typeof v==="string" && v.length>=minLength)) return parsed;
+  } catch { /* Malformed disposition fields are handled below. */ }
+ };
+ const incomplete = (row: unknown[]) => {
+  const [recovery,decision,implementation,owner,key,tests,aliases,installed,approved,evidence] = row;
+  return row.length !== 10 || !ownerSession(owner) || typeof tests!=="string" || !tests.trim() ||
+   typeof key!=="string" || !key.trim() || (recovery!=="closed" && recovery!=="open") ||
+   typeof decision!=="string" || !decision || typeof implementation!=="string" ||
+   typeof installed!=="boolean" || typeof approved!=="boolean" || !strings(aliases,3) || !strings(evidence);
+ };
+ const hasDisposition = (row: unknown[]) => row.some(v=>v!=="" && v!=null);
+ const labels: unknown[][] = rows.slice(1).some(r=>hasDisposition(r) && incomplete(r))
+  ? (await get(`/v4/spreadsheets/${id}/values/${encodeURIComponent("'Gap Build List'!A:B")}?valueRenderOption=UNFORMATTED_VALUE`)).values ?? [] : [];
  const after = await get(metadata);
  if (!before.version || before.version !== after.version) throw new Error("Owning record changed during preflight; retry against a stable revision");
  if (candidate) {
@@ -59,13 +78,34 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
  }
  const items: WorkPolicy["items"] = [];
  const seen = new Set<string>();
- for (const row of (data.values ?? []).slice(1)) {
-  if (!row[0]) continue;
+ const closureRows = new Set<string>();
+ const malformed: NonNullable<WorkPolicy["malformed"]> = [];
+ for (const [index, raw] of rows.entries()) {
+  if (!index || !hasDisposition(raw)) continue;
+  const row = raw as any[];
   const [recovery, decision, implementation, owner, id, tests, aliases, installed, approved, evidence] = row;
-  const session = typeof owner === "string" && owner.match(/^https:\/\/app\.factory\.ai\/sessions\/([\w-]+)$/)?.[1];
-  if (row.length !== 10 || !session || !tests || !id || !["closed","open"].includes(recovery)) throw new Error("Incomplete owning disposition");
-  const next: WorkPolicy["items"][number] = { id, aliases: JSON.parse(aliases), sourceRecovery: recovery, decisionUrl: decision,
-   ownerSession: session, implementation, installed, replacementApproved: approved, evidence: JSON.parse(evidence) };
+  const session = ownerSession(owner);
+  if (incomplete(raw)) {
+   const [gap,title] = labels[index] ?? [];
+   if (typeof gap !== "string" || !/^GAP-\d+$/i.test(gap)) throw new Error("Incomplete owning disposition");
+   const gapId = gap.toLowerCase();
+   const state = candidate?.states.get(gapId) ?? protectedStates.get(gapId);
+   let decisionMatches = false;
+   try { decisionMatches = decisionDocumentId(decision) === decisionDocumentId(authorityUrl); } catch { /* Not a closure reference. */ }
+   const names = [...new Set([gap, ...(typeof title === "string" && title.length > 2 ? [title] : []), ...(state?.aliases ?? [])])];
+   if (recovery === "closed" && state?.recovery === "closed" && decisionMatches && typeof implementation === "string" &&
+    /\bSource closure only\b/i.test(implementation) && row.slice(3).every(v=>v==="" || v==null)) {
+    if (closureRows.has(gapId)) throw new Error("Conflicting duplicate owning disposition");
+    closureRows.add(gapId);
+    items.push({id:gapId,aliases:names,sourceRecovery:"closed",decisionUrl:decision,ownerSession:"",
+     implementation,installed:false,replacementApproved:false,evidence:[]});
+   } else {
+    malformed.push({ids:[gapId,...(typeof id==="string" && id.trim() ? [id] : [])],aliases:[...names,...(strings(aliases,3) ?? [])],ownerSession:session});
+   }
+   continue;
+  }
+  const next: WorkPolicy["items"][number] = { id, aliases: strings(aliases,3)!, sourceRecovery: recovery, decisionUrl: decision,
+   ownerSession: session, implementation, installed, replacementApproved: approved, evidence: strings(evidence)! };
   if (seen.has(id)) {
    // Several Gap rows can legitimately resolve to one capability (for example three retired files replaced by one rebuilt skill).
    // Rows that agree on every authority field merge. Any disagreement on owner, recovery, closure, install or approval stays a refusal.
@@ -79,12 +119,14 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
   seen.add(id);
   items.push(next);
  }
+ if ([...closureRows].some(id=>seen.has(id))) throw new Error("Conflicting duplicate owning disposition");
+ for (const id of closureRows) seen.add(id);
  // A closed cell without its decision receipt is incomplete authority, not an
  // implicit permission for a later cell edit to reopen it.
  const rememberedClosed=[...seed.items.filter(i=>i.sourceRecovery==="closed").map(i=>i.id),...[...(cached?.states??[])].filter(([,s])=>s.recovery==="closed").map(([id])=>id)];
  if (candidate && (items.some(i=>i.sourceRecovery==="closed" && !candidate!.states.has(i.id)) || rememberedClosed.some(id=>!candidate!.states.has(id)))) candidate=undefined;
  const gapOverrides:string[]=[];
- const sourceOnlyClosures:string[]=[];
+ const sourceOnlyClosures:string[]=[...closureRows];
  const fallback=new Map(seed.items.map(i=>[i.id,i]));
  for (const [id,state] of protectedStates) {
   const prior=fallback.get(id);
@@ -123,7 +165,7 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
  }
  const policy:WorkPolicy = {version: 1, source: {...seed.source, revision: String(after.version),decisionAuthority:{
   status:candidate?"verified":"unverified",url:authorityUrl,...(candidate?{revision:candidate.version}:{}),gapOverrides,sourceOnlyClosures,
- }}, items};
+ }}, items, malformed};
  if (!items.length || !validPolicy(policy)) throw new Error("Invalid live owning dispositions");
  return policy;
 }

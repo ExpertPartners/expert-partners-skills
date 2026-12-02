@@ -2,10 +2,34 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sourceDecisionDigest, sourceAuthorityManifest } from "../src/source-decision-authority.ts";
 import { liveWorkPolicy } from "../src/live-work-policy.ts";
-import { workPreflight, type WorkPolicy } from "../src/work-preflight.ts";
+import { postMessageOwnership, workPreflight, type WorkPolicy } from "../src/work-preflight.ts";
 const seed: WorkPolicy = {version:1,source:{url:"https://docs.google.com/spreadsheets/d/test",revision:"old"},items:[]};
 const row = ["closed","https://example.com/decision","testing","https://app.factory.ai/sessions/existing-owner","capability","pending",'["capstone homework"]',false,true,'[]'];
 const with_=(i:number,v:string|boolean)=>{const r=[...row];r[i]=v;return r;};
+test("trusted source-only rows preserve closure without creating ownership or blocking unrelated posts",async()=>{
+ const url="https://docs.google.com/document/d/log/edit";
+ const configured: WorkPolicy={...seed,source:{...seed.source,decisionLogUrl:url,companyToolBuilderSession:"builder",
+  decisionRecoveryFallback:[{id:"gap-001",recovery:"closed",decisionId:"close",aliases:["Original workshop"],sourceUrl:url}]}};
+ const closure=["closed",url,"Source closure only. Implementation unchanged."];
+ const partial=with_(5,"");
+ const read=async(path:string)=>new Response(JSON.stringify(path.includes("A%3AB")
+  ? {values:[[],["GAP-001","Original workshop"],["GAP-002","Unregistered closure"],["GAP-003","Partial row"],["GAP-004","Complete row"]]}
+  : path.includes("/values/")?{values:[[],closure,closure,[...partial.slice(0,3),"https://app.factory.ai/sessions/partial-owner","partial-key",...partial.slice(5)],row]}
+  : {version:"2"}));
+ const p=await liveWorkPolicy(configured,"unused",read);
+ assert.deepEqual(p.source.decisionAuthority?.sourceOnlyClosures,["gap-001"]);
+ assert.equal(workPreflight(p,{action:"source_search",capabilityId:"gap-001"}).code,"SOURCE_RECOVERY_CLOSED");
+ assert.equal(workPreflight(p,{action:"continue",capabilityId:"gap-001"},"builder").allowed,false);
+ for(const capabilityId of ["gap-002","partial-key"]) {
+  assert.equal(workPreflight(p,{action:"continue",capabilityId},"builder").code,"INCOMPLETE_OWNING_DISPOSITION");
+ }
+ assert.equal(postMessageOwnership(p,"builder","Release receipt is ready."),undefined);
+ assert.equal(postMessageOwnership(p,"existing-owner","Release receipt is ready."),undefined);
+ assert.match(postMessageOwnership(p,"builder","GAP-002 needs work.")!,/incomplete/);
+ assert.match(postMessageOwnership(p,"partial-owner","Release receipt is ready.")!,/incomplete/);
+ assert.match(postMessageOwnership(p,"unknown-owner","Release receipt is ready.")!,/not an established owner/);
+ assert.equal(workPreflight(p,{action:"continue",capabilityId:"capability"},"existing-owner").allowed,true);
+});
 function reader(rows: unknown[][], versions = ["2","2"]) {
  return async (path: string) => new Response(JSON.stringify(path.includes("/values/") ? {values:[[],...rows]} : {version:versions.shift()}));
 }

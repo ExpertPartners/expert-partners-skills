@@ -14,6 +14,7 @@ export type WorkPolicy = {
   decisionAuthority?: {status:"verified"|"unverified";url:string;revision?:string;gapOverrides:string[];sourceOnlyClosures:string[]};
  };
  checks?: {stage: string; evidence: unknown}[];
+ malformed?: {ids:string[]; aliases:string[]; ownerSession:string}[];
  items: {
   id: string; aliases: string[]; sourceRecovery: "closed" | "open" | "unverified";
   decisionUrl: string; ownerSession: string; implementation: string;
@@ -45,6 +46,8 @@ export function workPreflight(policy: WorkPolicy, intent: WorkIntent, targetSess
   ownerSession: item?.ownerSession || null, evidence, source: policy.source,
  });
  if (intent.action === "inspect") return result(true, "INSPECTION", "Read existing records without commissioning work.");
+ if (policy.malformed?.some(row=>row.ids.some(id=>normalized(id)===normalized(intent.capabilityId)) ||
+  !!outcome && row.aliases.some(alias=>normalized(alias)===outcome))) return result(false,"INCOMPLETE_OWNING_DISPOSITION","The targeted owning disposition is incomplete. Repair the existing record before dispatch.");
  if (intent.action === "escalate") return result(!!intent.recommendation?.trim() && !!intent.evidence?.length,
   "FOUNDER_RECOMMENDATION", "Carry the specific recommendation and source evidence to Allison through the existing owner.");
  if (ambiguous) return result(false,"AMBIGUOUS_CAPABILITY_OUTCOME","The outcome matches more than one existing disposition. Reconcile those existing records before commissioning or continuing work.");
@@ -66,6 +69,16 @@ export function workPreflight(policy: WorkPolicy, intent: WorkIntent, targetSess
  if (intent.action === "continue") return result(!!item.replacementApproved && !!item.ownerSession && targetSession === item.ownerSession,
   "EXISTING_OWNER_CONTINUATION", "Approved implementation continues only in its existing owner session. Source closure does not close implementation or imply a test pass.");
  return result(false, "INVALID_ACTION", "Unknown action.");
+}
+
+/** An unrelated malformed row cannot block dispatch to an established owner. */
+export function postMessageOwnership(policy: WorkPolicy, target: string, text: string): string | undefined {
+ const lower = text.toLowerCase();
+ if (policy.malformed?.some(row=>row.ownerSession===target ||
+  [...row.ids,...row.aliases].some(label=>lower.includes(label.toLowerCase()))))
+  return "The targeted owning disposition is incomplete. Repair the existing record before dispatch.";
+ if (target!==policy.source.companyToolBuilderSession && !policy.items.some(item=>item.ownerSession===target))
+  return "The target session is not an established owner in the live policy.";
 }
 
 /** A backstop for legacy free-text dispatches. Explicit metadata is the complete contract;
