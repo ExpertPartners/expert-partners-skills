@@ -124,12 +124,17 @@ def run(manifest: Path, sources: Path, out: Path, scope=None, live: Path | None 
         "failed": [],
         "changed_unexpectedly": [],
         "out_of_scope": [],
+        "no_source": [],
     }
     for emp in employees:
         for dest in emp.get("destinations", []):
             platform, key = dest["platform"], f"{emp['id']}/{dest['platform']}"
             if not in_scope(emp, scope, sources):
                 plan["out_of_scope"].append(key)
+                continue
+            if emp.get("source") is None:
+                # The map lists the employee before its instruction source is identified.
+                plan["no_source"].append(key)
                 continue
             prior = state["targets"].get(key, {})
             report, text = expected(emp, platform, sources)
@@ -209,6 +214,9 @@ def drift(manifest: Path, sources: Path, live: Path):
         for dest in emp.get("destinations", []):
             platform = dest["platform"]
             row = {"id": emp["id"], "platform": platform}
+            if emp.get("source") is None:
+                rows.append({**row, "status": "no_source"})
+                continue
             report, text = expected(emp, platform, sources)
             current = live_text(live, emp["id"], platform)
             if text is None:

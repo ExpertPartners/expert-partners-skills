@@ -300,6 +300,31 @@ class BatchTest(unittest.TestCase):
             1,
         )
 
+    def test_unidentified_source_waits_without_failing(self):
+        employees = [
+            *EMPLOYEES,
+            {
+                "id": "hq-ai-experience",
+                "name": "AI Experience Director",
+                "company": "hq",
+                "department": None,
+                "layer": "workspace",
+                "source": None,
+                "destinations": [{"platform": "claude-project", "projectId": "p9"}],
+            },
+        ]
+        self.manifest.write_text(json.dumps({"employees": employees}), encoding="utf-8")
+        plan = self.run_batch()
+        self.assertEqual(plan["no_source"], ["hq-ai-experience/claude-project"])
+        self.assertEqual(set(plan["ready"]), ALL)
+        self.assertEqual(plan["failed"], [])
+        self.assertEqual(
+            self.run_batch("department:marketing")["out_of_scope"][-1],
+            "hq-ai-experience/claude-project",
+        )
+        rows = ib.drift(self.manifest, self.sources, self.live)["rows"]
+        self.assertEqual(rows[-1]["status"], "no_source")
+
     def test_manifest_errors(self):
         bad = [
             dict(EMPLOYEES[0]),
