@@ -5,6 +5,24 @@ import { decisionDocumentId, parseSourceDecisions, sourceDecisionDigest, type Re
 // Parsed evidence is reused only after a fresh read proves the same Drive version.
 // An unavailable/new version never reuses cached permission to reopen recovery.
 const authorityCache=new Map<string,{version:string;states:Map<string,RecoveryDecisionState>}>();
+type GapRows = { rows: unknown[][]; labels: unknown[][] };
+// Only settled, version-checked data is shared. A Worker request must not await
+// another request's network I/O. This slot is disposable and never grants authority.
+let gapCache: {key:string;id:string;version:string;data:GapRows}|undefined;
+
+async function readWithThrottleRetry(read: ReturnType<typeof driveFetch>, path: string) {
+ const deadline = Date.now() + 2200;
+ for (let attempt=0;;attempt++) {
+  const response = await read(path);
+  if (response.status!==429 || attempt===2) return response;
+  const header = response.headers.get("Retry-After")?.trim();
+  const retryAfter = header && /^\d+$/.test(header) ? Number(header)*1000 : header ? Date.parse(header)-Date.now() : NaN;
+  const delay = Math.max(200*2**attempt, Number.isFinite(retryAfter) ? retryAfter : 0)+Math.floor(Math.random()*100);
+  if (Date.now()+delay>deadline) return response;
+  await response.body?.cancel().catch(()=>{});
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+}
 
 /** Resolve the existing owning sheet on every dispatch. KV supplies routing only.
  * No policy cache can silently outlive a founder decision or ownership change. */
@@ -13,13 +31,14 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
  const read=providedRead??driveFetch(key);
  const id = new URL(seed.source.url).pathname.match(/\/spreadsheets\/d\/([\w-]+)/)?.[1];
  if (!id) throw new Error("Invalid owning spreadsheet route");
- const get = async (path: string) => {
-  const response = await read(path);
-  if (!response.ok) throw new Error(`Owning record unavailable (${response.status})`);
+ const get = async (path: string, stage: string) => {
+  const response = await readWithThrottleRetry(read,path);
+  if (!response.ok) throw new Error(`Owning record unavailable (${response.status}) at ${stage}`);
   return await response.json() as any;
  };
  const metadata = `/drive/v3/files/${id}?fields=version&supportsAllDrives=true`;
- const before = await get(metadata);
+ const before = await get(metadata,"Gap Drive version before");
+ if (typeof before.version!=="string" || !before.version) throw new Error("Owning record version missing");
  const authorityUrl=seed.source.decisionLogUrl??"";
  const founder=seed.source.founderDecisionActor??"";
  const digest=seed.source.decisionReceiptDigest??"";
@@ -32,11 +51,11 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
   const logId=decisionDocumentId(authorityUrl);
   if (!founder || !/^[a-f0-9]{64}$/.test(digest)) throw new Error("Founder authority configuration missing");
   authorityMetadata=`/drive/v3/files/${logId}?fields=version&supportsAllDrives=true`;
-  const logBefore=await get(authorityMetadata);
+  const logBefore=await get(authorityMetadata,"Decision Log Drive version before");
   if (typeof logBefore.version!=="string" || !logBefore.version) throw new Error("Decision version missing");
   if (cached?.version===logBefore.version) candidate=cached;
   else {
-   const response=await read(`/drive/v3/files/${logId}/export?mimeType=text%2Fplain`);
+   const response=await readWithThrottleRetry(read,`/drive/v3/files/${logId}/export?mimeType=text%2Fplain`);
    if (!response.ok) throw new Error("Decision authority unavailable");
    const text=await response.text();
    if (await sourceDecisionDigest(text)!==digest) throw new Error("Decision receipt history does not match trusted routing record");
@@ -48,8 +67,20 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
    return !saved || saved.recovery!==state.recovery || saved.decisionId!==state.decisionId || saved.sourceUrl!==state.sourceUrl || JSON.stringify(saved.aliases)!==JSON.stringify(state.aliases);
   })) throw new Error("Trusted receipt history and recovery fallback must be published together");
  } catch { candidate=undefined; /* Recovery fails closed below; verified implementation ownership stays live. */ }
- const data = await get(`/v4/spreadsheets/${id}/values/${encodeURIComponent("'Gap Build List'!K:T")}?valueRenderOption=UNFORMATTED_VALUE`);
- const rows: unknown[][] = data.values ?? [];
+ const cachedGaps = !providedRead && gapCache?.key===key && gapCache.id===id && gapCache.version===before.version ? gapCache.data : undefined;
+ const ranges = new URLSearchParams({valueRenderOption:"UNFORMATTED_VALUE"});
+ ranges.append("ranges","'Gap Build List'!K:T");
+ ranges.append("ranges","'Gap Build List'!A:B");
+ const gapData = cachedGaps ?? await (async (): Promise<GapRows> => {
+  const {valueRanges} = await get(`/v4/spreadsheets/${id}/values:batchGet?${ranges}`,"Gap Sheets values");
+  if (!Array.isArray(valueRanges) || valueRanges.length!==2 ||
+   valueRanges.some(v=>!v || typeof v!=="object" || Array.isArray(v) ||
+    (v.values!==undefined && (!Array.isArray(v.values) || v.values.some((row: unknown)=>!Array.isArray(row)))))) {
+   throw new Error("Invalid owning spreadsheet response");
+  }
+  return {rows:valueRanges[0].values??[],labels:valueRanges[1].values??[]};
+ })();
+ const {rows,labels} = gapData;
  const ownerSession = (owner: unknown) => typeof owner === "string" && owner.match(/^https:\/\/app\.factory\.ai\/sessions\/([\w-]+)$/)?.[1] || "";
  const strings = (cell: unknown, minLength = 0): string[] | undefined => {
   if (typeof cell !== "string") return;
@@ -66,13 +97,11 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
    typeof installed!=="boolean" || typeof approved!=="boolean" || !strings(aliases,3) || !strings(evidence);
  };
  const hasDisposition = (row: unknown[]) => row.some(v=>v!=="" && v!=null);
- const labels: unknown[][] = rows.slice(1).some(r=>hasDisposition(r) && incomplete(r))
-  ? (await get(`/v4/spreadsheets/${id}/values/${encodeURIComponent("'Gap Build List'!A:B")}?valueRenderOption=UNFORMATTED_VALUE`)).values ?? [] : [];
- const after = await get(metadata);
- if (!before.version || before.version !== after.version) throw new Error("Owning record changed during preflight; retry against a stable revision");
+ const after = await get(metadata,"Gap Drive version after");
+ if (before.version !== after.version) throw new Error("Owning record changed during preflight; retry against a stable revision");
  if (candidate) {
   try {
-   const logAfter=await get(authorityMetadata);
+   const logAfter=await get(authorityMetadata,"Decision Log Drive version after");
    if (logAfter.version!==candidate.version) candidate=undefined;
   } catch {candidate=undefined;}
  }
@@ -167,5 +196,6 @@ export async function liveWorkPolicy(seed: WorkPolicy, key: string,
   status:candidate?"verified":"unverified",url:authorityUrl,...(candidate?{revision:candidate.version}:{}),gapOverrides,sourceOnlyClosures,
  }}, items, malformed};
  if (!items.length || !validPolicy(policy)) throw new Error("Invalid live owning dispositions");
+ if (!providedRead && !cachedGaps) gapCache={key,id,version:after.version,data:gapData};
  return policy;
 }
