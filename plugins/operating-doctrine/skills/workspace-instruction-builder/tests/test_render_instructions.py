@@ -111,13 +111,15 @@ class RenderTest(unittest.TestCase):
         self.assertTrue(any("Claude Code copy" in e for e in report["errors"]))
         self.assertFalse(any("Claude Project copy" in e for e in report["errors"]))
 
-    def test_soft_target_warns(self):
+    def test_counterpart_and_org_caps(self):
         filler = " ".join(["word"] * 1250)
         report = ri.build(
-            SOURCE.replace("Write short, plain sentences.", filler), ["chatgpt-project"]
+            SOURCE.replace("Write short, plain sentences.", filler),
+            ["chatgpt-project", "claude-org", "claude-project"],
         )
-        self.assertEqual(report["errors"], [])
-        self.assertTrue(any("target" in w for w in report["warnings"]))
+        self.assertTrue(any("ChatGPT Project copy" in e and "7000" in e for e in report["errors"]))
+        self.assertTrue(any("Claude organization instructions copy" in e for e in report["errors"]))
+        self.assertFalse(any("Claude Project copy" in e for e in report["errors"]))
 
     def test_structure_errors(self):
         cases = {

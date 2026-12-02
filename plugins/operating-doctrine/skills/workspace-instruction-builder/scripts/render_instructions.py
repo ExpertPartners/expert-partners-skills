@@ -21,6 +21,7 @@ META_FIELDS = ("Layer", "Owner", "Version", "Source")
 # custom-instructions file from brand-voice custom-instruction-builder.
 OPTIONAL_META = ("Contract",)
 LAYERS = ("organization", "company", "department", "workspace")
+DIGEST_LAYERS = ("organization", "company", "department")
 SECTIONS = (
     "Role and owner",
     "Invariants",
@@ -32,13 +33,17 @@ SECTIONS = (
     "Recovery",
 )
 OPTIONAL_SECTIONS = ("Platform notes",)
+# Always-loaded parts never move to retrieval on any platform.
+ALWAYS_LOADED = ("Role and owner", "Invariants", "Authority and precedence", "Decision rights")
 INVARIANT_WORD_LIMIT = 150
+DIGEST_WORD_LIMIT = 150
 
 # name: (display name, unit, hard cap, soft target)
 PLATFORMS = {
-    "chatgpt-project": ("ChatGPT Project", "chars", 8000, 7000),
+    "chatgpt-project": ("ChatGPT Project", "chars", 7000, None),
     "chatgpt-custom": ("ChatGPT custom instructions", "chars", 5000, None),
     "claude-project": ("Claude Project", "chars", None, None),
+    "claude-org": ("Claude organization instructions", "chars", 3000, None),
     "claude-code": ("Claude Code", "lines", 199, None),
     "codex-agents": ("Codex AGENTS.md", "bytes", 32768, None),
     "factory": ("Factory", "chars", 79999, None),
@@ -62,6 +67,7 @@ WIDEN_PATTERNS = (
 # A gate a current decision still requires is kept when the line cites that entry.
 CITED_DECISION = re.compile(r"\(Decision Log (20\d\d-\d\d-\d\d|[A-Z][a-z]+ \d{1,2}, 20\d\d)")
 NEGATION = re.compile(r"\b(never|not|no|don't|do not|without)\b", re.I)
+META_LINE = re.compile(r"^(Retrieve [a-z-]+|[A-Z][a-z]+): (.+)$")
 
 
 def normalize(text: str) -> str:
@@ -89,8 +95,11 @@ def parse(text: str):
             platform_notes.setdefault(sub, [])
             continue
         if current is None:
-            field = re.match(r"^([A-Z][a-z]+): (.+)$", line)
-            if field and field.group(1) in META_FIELDS + OPTIONAL_META:
+            field = META_LINE.match(line)
+            if field and (
+                field.group(1) in META_FIELDS + OPTIONAL_META
+                or field.group(1).startswith("Retrieve ")
+            ):
                 meta[field.group(1)] = field.group(2).strip()
             continue
         if current == "Platform notes" and sub is not None:
@@ -100,6 +109,43 @@ def parse(text: str):
     sections = {k: "\n".join(v).strip() for k, v in sections.items()}
     platform_notes = {k: "\n".join(v).strip() for k, v in platform_notes.items()}
     return meta, sections, order, platform_notes
+
+
+def parse_digest(text: str):
+    """Return (meta, body, errors) for a shared digest source."""
+    meta, body, errors = {}, [], []
+    for line in normalize(text).split("\n"):
+        field = META_LINE.match(line)
+        if field and field.group(1) in META_FIELDS and not body:
+            meta[field.group(1)] = field.group(2).strip()
+        elif not meta:
+            # The native Doc title, and anything else above the header lines, is not body.
+            continue
+        elif line.strip() or body:
+            body.append(line)
+    body = "\n".join(body).strip()
+    for field in META_FIELDS:
+        if not meta.get(field):
+            errors.append(f"digest is missing its '{field}: ...' line")
+    if meta.get("Layer") and meta["Layer"].lower() not in DIGEST_LAYERS:
+        errors.append(f"digest Layer must be one of {', '.join(DIGEST_LAYERS)}")
+    if not body:
+        errors.append("digest body is empty")
+    words = len(body.split())
+    if words > DIGEST_WORD_LIMIT:
+        errors.append(
+            f"digest '{meta.get('Source', '?')}' has {words} words; keep it at {DIGEST_WORD_LIMIT} or fewer"
+        )
+    return meta, body, errors
+
+
+def retrievals(meta):
+    """Map platform to the parts its copy retrieves instead of carrying."""
+    out = {}
+    for key, value in meta.items():
+        if key.startswith("Retrieve "):
+            out[key.split(" ", 1)[1]] = [part.strip() for part in value.split(",") if part.strip()]
+    return out
 
 
 def rule_units(body: str):
@@ -114,13 +160,21 @@ def rule_units(body: str):
                 yield sentence, key
 
 
-def source_hash(text: str, contract: str | None = None) -> str:
-    return sha(normalize(text) + (normalize(contract) if contract else ""))
+def source_hash(text: str, contract: str | None = None, digests=()) -> str:
+    parts = [normalize(d) for d in digests] + [normalize(text)]
+    if contract:
+        parts.append(normalize(contract))
+    return sha("".join(parts))
 
 
-def check(text: str, contract: str | None = None):
+def check(text: str, contract: str | None = None, digests=()):
     meta, sections, order, notes = parse(text)
     errors, warnings = [], []
+    parsed_digests = []
+    for digest in digests:
+        d_meta, d_body, d_errors = parse_digest(digest)
+        errors.extend(d_errors)
+        parsed_digests.append((d_meta, d_body))
     if meta.get("Contract") and not contract:
         errors.append(f"Contract '{meta['Contract']}' is named but its file was not supplied")
     if contract and not meta.get("Contract"):
@@ -130,6 +184,14 @@ def check(text: str, contract: str | None = None):
             errors.append(f"missing metadata line '{field}: ...' before the first section")
     if meta.get("Layer") and meta["Layer"].lower() not in LAYERS:
         errors.append(f"Layer must be one of {', '.join(LAYERS)}")
+    for platform, parts in retrievals(meta).items():
+        if platform not in PLATFORMS:
+            errors.append(f"Retrieve names unknown platform '{platform}'")
+        for part in parts:
+            if part in ALWAYS_LOADED:
+                errors.append(f"'{part}' is always loaded and cannot be retrieved")
+            elif part != "Contract" and part not in SECTIONS:
+                errors.append(f"Retrieve names unknown part '{part}'")
     known = SECTIONS + OPTIONAL_SECTIONS
     for name in order:
         if name not in known:
@@ -154,9 +216,10 @@ def check(text: str, contract: str | None = None):
             f"Invariants has {words} words; keep the always-loaded digest at {INVARIANT_WORD_LIMIT} or fewer"
         )
     seen = {}
-    bodies = [(name, sections.get(name, "")) for name in SECTIONS]
+    bodies = [(f"{m.get('Layer', '?')} digest", b) for m, b in parsed_digests]
+    bodies += [(name, sections.get(name, "")) for name in SECTIONS]
     if contract:
-        bodies.insert(2, ("contract", normalize(contract)))
+        bodies.insert(len(parsed_digests) + 2, ("contract", normalize(contract)))
     for name, body in bodies:
         for sentence, key in rule_units(body):
             if key in seen:
@@ -173,23 +236,43 @@ def check(text: str, contract: str | None = None):
                 errors.append(
                     f"instructions never grant or widen access; use platform controls: {line.strip()}"
                 )
+    meta["_digests"] = parsed_digests
     return meta, sections, notes, errors, warnings
 
 
-def stamp(meta, source_hash, platform):
+def stamp(meta, digest, platform):
+    included = "".join(
+        f" Includes {m['Source']} version {m['Version']}." for m, _ in meta.get("_digests", [])
+    )
     return (
         f"Generated from {meta['Source']} version {meta['Version']} "
-        f"({meta['Layer']} layer, owner {meta['Owner']}), source hash {source_hash[:12]}, "
-        f"for {PLATFORMS[platform][0]}. Edit the source, not this copy."
+        f"({meta['Layer']} layer, owner {meta['Owner']}), source hash {digest[:12]}, "
+        f"for {PLATFORMS[platform][0]}.{included} Edit the source, not this copy."
     )
 
 
+def pointer(meta, part, contract=None):
+    if part == "Contract":
+        heads = re.findall(r"^## (.+?)\s*$", normalize(contract or ""), re.M)
+        label = "the full contract" + (f" ({', '.join(heads)})" if heads else "")
+    else:
+        label = f"the full {part} section"
+    return f"Read {label} in {meta['Source']} through the brain gateway before work that depends on it."
+
+
 def render(meta, sections, notes, digest, platform, contract=None):
+    retrieved = retrievals(meta).get(platform, [])
     parts = [stamp(meta, digest, platform), ""]
+    for d_meta, d_body in meta.get("_digests", []):
+        parts += [f"## {d_meta['Layer'].capitalize()} digest", "", d_body, ""]
     for name in SECTIONS:
-        parts += [f"## {name}", "", sections[name], ""]
+        body = pointer(meta, name) if name in retrieved else sections[name]
+        parts += [f"## {name}", "", body, ""]
         if name == "Invariants" and contract:
-            parts += [normalize(contract), ""]
+            if "Contract" in retrieved:
+                parts += ["## Contract", "", pointer(meta, "Contract", contract), ""]
+            else:
+                parts += [normalize(contract), ""]
     note = notes.get(PLATFORMS[platform][0].lower())
     if note:
         parts += ["## Platform notes", "", note, ""]
@@ -204,22 +287,30 @@ def measure(text, unit):
     return len(text)
 
 
-def build(source_text, platforms, out_dir=None, contract=None):
-    meta, sections, notes, errors, warnings = check(source_text, contract)
+def public_meta(meta):
+    out = {k: v for k, v in meta.items() if not k.startswith("_")}
+    out["digests"] = [{k: m.get(k) for k in META_FIELDS} for m, _ in meta.get("_digests", [])]
+    return out
+
+
+def render_all(source_text, platforms, contract=None, digests=()):
+    """Return (report, {platform: text}) without writing anything."""
+    meta, sections, notes, errors, warnings = check(source_text, contract, digests)
     report = {
-        "source_hash": source_hash(source_text, contract),
-        "meta": meta,
+        "source_hash": source_hash(source_text, contract, digests),
+        "meta": public_meta(meta),
         "errors": errors,
         "warnings": warnings,
         "renderings": {},
     }
+    texts = {}
     if errors:
-        return report
+        return report, texts
     for platform in platforms:
         name, unit, cap, target = PLATFORMS[platform]
         text = render(meta, sections, notes, report["source_hash"], platform, contract)
         size = measure(text, unit)
-        entry = {
+        report["renderings"][platform] = {
             "platform": name,
             "unit": unit,
             "size": size,
@@ -233,32 +324,48 @@ def build(source_text, platforms, out_dir=None, contract=None):
             )
         elif target is not None and size > target:
             warnings.append(f"{name} copy is {size} {unit}, over its {target} {unit} target")
-        report["renderings"][platform] = entry
-        if out_dir is not None:
-            out_dir.mkdir(parents=True, exist_ok=True)
+        texts[platform] = text
+    return report, texts
+
+
+def build(source_text, platforms, out_dir=None, contract=None, digests=()):
+    report, texts = render_all(source_text, platforms, contract, digests)
+    if out_dir is not None and texts:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for platform, text in texts.items():
             (out_dir / f"{platform}.md").write_text(text, encoding="utf-8")
-    if out_dir is not None and not errors:
-        (out_dir / "manifest.json").write_text(
-            json.dumps(report, indent=2) + "\n", encoding="utf-8"
-        )
+        if not report["errors"]:
+            (out_dir / "manifest.json").write_text(
+                json.dumps(report, indent=2) + "\n", encoding="utf-8"
+            )
     return report
 
 
-def verify(source_text, platform, saved_text, contract=None):
-    meta, sections, notes, errors, _ = check(source_text, contract)
-    if errors:
-        return {"match": False, "errors": errors}
-    digest = source_hash(source_text, contract)
-    expected = render(meta, sections, notes, digest, platform, contract)
+def compare(expected: str, saved_text: str):
     saved = normalize(saved_text)
-    return {
+    result = {
         "match": saved == expected,
         "expected_sha256": sha(expected),
         "saved_sha256": sha(saved),
         "expected_chars": len(expected),
         "saved_chars": len(saved),
-        "errors": [],
     }
+    if not result["match"]:
+        exp_lines, saved_lines = expected.split("\n"), saved.split("\n")
+        for i, (a, b) in enumerate(zip(exp_lines, saved_lines)):
+            if a != b:
+                result["first_difference"] = {"line": i + 1, "expected": a, "saved": b}
+                break
+        else:
+            result["first_difference"] = {"line": min(len(exp_lines), len(saved_lines)) + 1}
+    return result
+
+
+def verify(source_text, platform, saved_text, contract=None, digests=()):
+    report, texts = render_all(source_text, [platform], contract, digests)
+    if report["errors"]:
+        return {"match": False, "errors": report["errors"]}
+    return {**compare(texts[platform], saved_text), "errors": []}
 
 
 def main(argv=None):
@@ -277,18 +384,26 @@ def main(argv=None):
     parser.add_argument(
         "--contract", type=Path, help="verbatim contract file named by the source's Contract line"
     )
+    parser.add_argument(
+        "--digest",
+        type=Path,
+        action="append",
+        default=[],
+        help="shared digest source to include, in order (organization, company, department)",
+    )
     args = parser.parse_args(argv)
     source_text = args.source.read_text(encoding="utf-8")
     contract = args.contract.read_text(encoding="utf-8") if args.contract else None
+    digests = [p.read_text(encoding="utf-8") for p in args.digest]
     platforms = args.platform or list(PLATFORMS)
     if args.verify:
         if len(platforms) != 1:
             parser.error("--verify needs exactly one --platform")
         saved = args.verify.read_text(encoding="utf-8")
-        result = verify(source_text, platforms[0], saved, contract)
+        result = verify(source_text, platforms[0], saved, contract, digests)
         print(json.dumps(result, indent=2))
         return 0 if result["match"] else 1
-    report = build(source_text, platforms, args.out, contract)
+    report = build(source_text, platforms, args.out, contract, digests)
     print(json.dumps(report, indent=2))
     return 1 if report["errors"] else 0
 
