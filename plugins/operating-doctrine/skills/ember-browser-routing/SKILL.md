@@ -51,7 +51,7 @@ the full rule.
    signed-in account. Refuse a missing, unsigned or mismatched profile without
    opening a connection or choosing a fallback. Profile metadata is not proof of a
    live website session. Verify the target application's own account before acting.
-2. When browser/UI work is required, connect to Ember's M2 through the `playwright-ember` tool, the one browser route (AI Implementation SOP, section 5).
+2. When browser/UI work is required, connect to Ember's M2 through the route for the account the task needs, `playwright-ember` by default, as browser-automation's Which profile section says (AI Implementation SOP, section 5).
 3. Enumerate the M2 browser targets and select the exact tab/window needed for the current assignment.
 4. The M2 is available. Other visible tabs, windows, tasks or sessions don't change that.
 5. Keep one working tab per task and reuse it by navigating in place. Open a second tab only when two pages must sit side by side, and close it right after. Preserve pre-existing tabs and anything owned by another session or by Allison.
@@ -62,16 +62,16 @@ The route lives in one place, the AI Implementation SOP in HQ Company Core (sect
 each AI connects, and How code sessions reach the M2). Read it there, never guess it from a
 tool list or an old config. Verified live Nov 2, 2026 after the Nov 1 M2 rebuild:
 
-- Claude Code and Codex use `playwright-ember`, an SSH command from the M4 to the alias
+- Claude Code and Codex use `playwright-ember` by default, an SSH command from the M4 to the alias
   `ember` that starts `/Users/ember/maintenance/chrome-signed-in-mcp.sh` on the M2. It
   attaches to the M2's signed-in Chrome, `Default` profile (ember@expertpartners.com),
   through the Playwright Extension, with no debugging prompt.
 - `playwright-allison` and `playwright-don` start `chrome-allison-mcp.sh` and
   `chrome-don-mcp.sh` on the M2 and reach Allison's profile (`Profile 3`) and Don's
-  profile (`Profile 2`) in the same Chrome. They are not maintained, and client configs
-  keep both turned off, so `playwright-ember` is the only browser connection a session
-  loads (Decision Log, December 1, 2026). Never switch to them. Report a site Ember can't
-  reach as a gap, as browser-automation's Which profile section says.
+  profile (`Profile 2`) in the same Chrome. All three routes are maintained and on in the
+  client configs (Decision Log, December 2, 2026). Pick the route by the account the task
+  needs, as browser-automation's Which profile section says. Never sign in, sign out or
+  switch accounts inside a profile to reach another identity.
 - `cua_ember` and the underscore `playwright_ember` launcher (`--user-data-dir
   .../ember-codex`) are retired. Both pointed at `/Users/allison` on the M2, an account that
   no longer exists, and the second one started a separate automation profile. Both are
@@ -88,7 +88,7 @@ available until a real failure proves otherwise.
 
 Scripted, repeatable, or unattended jobs (GoHighLevel workflows, contact
 merges, bulk UI work) follow [browser-automation](../browser-automation/SKILL.md),
-which uses the same `playwright-ember` route. Every rule in this skill still applies,
+which uses the same three routes. Every rule in this skill still applies,
 including exact browser ownership, closing the Chrome session you opened, and never using Allison's M4 for browser control.
 
 On first use, obtain the job's own persistent connection through the installed route

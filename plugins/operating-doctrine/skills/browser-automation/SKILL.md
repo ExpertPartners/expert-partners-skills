@@ -10,7 +10,7 @@ description: >
   never opens a fresh or signed-out browser, assumes Chrome and 1Password access until a
   real failure, picks the most durable and fastest path, keeps one working tab per task,
   and closes its owned Chrome session before it reports.
-  Claude Code and Codex reach it through the playwright-ember tool. Defers to
+  Claude Code and Codex reach it through the playwright-ember, -don or -allison tool. Defers to
   ember-browser-routing on which machine runs browser work. It inherits the
   operating-doctrine and never overrides it.
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
@@ -105,7 +105,8 @@ about access before following that trail is the most common way AI stalls her wo
 
 1. Follow Rule 0. Use the MCP server, connector, API or CLI when the system has one, and
    file the setup job when it could have one.
-2. Otherwise open the page with the `playwright-ember` tool. You are almost always already signed
+2. Otherwise open the page with the route the Which profile section picks for the account
+   the task needs, `playwright-ember` by default. You are almost always already signed
    in. Look before you assume you are not.
 3. On a real sign-in page, use 1Password before anything else, every time. Saying you
    cannot sign in without an actual 1Password attempt is a failure of this rule.
@@ -129,24 +130,37 @@ item or saved account names. A sign-up page or new consent screen is a human ste
 open and tell Allison.
 
 Never ask her which browser to use or whether you are signed in. Do not use the Claude in Chrome extension for this work. It
-drives Allison's own Chrome on the M4. `playwright-ember` is the one maintained browser
-route to the M2.
+drives Allison's own Chrome on the M4. `playwright-ember`, `playwright-don` and
+`playwright-allison` are the browser routes to the M2.
 
 ### Which profile
 
-<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, 2026-12-01 entry "Ember is the sole maintained AI Playwright route" date:2026-12-01 -->
+<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, 2026-12-02 entry "On-demand concurrent access restored as the browser-profile operating direction" date:2026-12-02 -->
 
-Every AI, in Factory, Claude Code, Codex and Claude projects, uses Ember's profile through
-`playwright-ember` and the 1Password access already set up there. It is the only browser
-connection a session loads. Never switch to another profile on your own. If a site or
-account can't be reached through Ember, report it as a gap with the site, the account and
-the exact error, and don't work around it.
+All three company Chrome profiles on the M2 are maintained routes. Every AI, in Factory,
+Claude Code, Codex and Claude projects, picks the route by the signed-in account the task
+needs:
 
-Allison's and Don's Chrome profiles and their `playwright-allison` and `playwright-don`
-routes stay in place but are not maintained. Since Dec 1, 2026 the client configs on the M2
-and the M4 keep both turned off, so sessions don't load them or warn about them. The
-rollback notes are in `~/.config/expert-partners/client-route-rollback-20261201/` on each
-Mac.
+| Route | Profile | Account |
+|---|---|---|
+| `playwright-ember` | `Default` | ember@expertpartners.com |
+| `playwright-don` | `Profile 2` | don@expertpartners.com |
+| `playwright-allison` | `Profile 3` | allison@expertpartners.com |
+
+Use `playwright-ember` when the task names no account. Use `playwright-don` or
+`playwright-allison` when the work must act as Don or Allison, or the site is only signed
+in there. Each route opens only its own profile, so never sign in, sign out or switch
+accounts inside a profile to reach another identity, least of all in the shared `Default`.
+If the account the task needs isn't signed in on any profile, report it as a gap with the
+site, the account and the exact error.
+
+All three routes are on in the client configs on both Macs. A route that has no job open
+holds no Chrome connection. `browser_job_start` makes the connection and the job's own
+window only when the task needs it. Several AIs can run jobs at the same time, in the same
+profile or in different ones. Each job gets its own window, and each AI finishes only its
+own job. The Dec 1 rollback notes stay in
+`~/.config/expert-partners/client-route-rollback-20261201/` and the Dec 2 restore notes are
+in `~/.config/expert-partners/client-route-restore-20261202/` on each Mac.
 
 If the working page loses its connection right after a navigation, with "Target page,
 context or browser has been closed", check whether a password manager or other extension
@@ -267,13 +281,14 @@ differ, the SOP wins. Verified live Nov 2, 2026, after the Nov 1 M2 rebuild.
 |---|---|
 | Machine | Ember's M2 only. One Mac user, `ember`. There is no `/Users/allison` on the M2 any more |
 | Chrome profiles | Three, all in the one Chrome, each with the Playwright Extension. `Default` is Ember (ember@expertpartners.com, allison@ also added in Google). `Profile 2` is Don (don@expertpartners.com). `Profile 3` is Allison (allison@expertpartners.com). Verified Nov 21, 2026 |
-| Routes | `playwright-ember` reaches `Default` through `/Users/ember/maintenance/chrome-signed-in-mcp.sh`. `playwright-don` (`Profile 2`, `chrome-don-mcp.sh`) and `playwright-allison` (`Profile 3`, `chrome-allison-mcp.sh`) stay installed but are not maintained and are turned off in client configs (Decision Log, December 1, 2026) |
+| Routes | `playwright-ember` reaches `Default` through `/Users/ember/maintenance/chrome-signed-in-mcp.sh`. `playwright-don` reaches `Profile 2` through `chrome-don-mcp.sh` and `playwright-allison` reaches `Profile 3` through `chrome-allison-mcp.sh`. All three are maintained and on in the client configs on both Macs (Decision Log, December 2, 2026) |
+| Factory on the M2 | The Factory daemon on the M2 runs as a background launchd agent, and macOS refuses its child processes reads of Chrome's `Local State` and `Preferences` (`Operation not permitted`). A route launched straight from the daemon then fails every `tools/list` with "Browser job request refused" while the UI shows it connected. So each M2 Factory route starts through SSH, which runs the route with normal file access: `playwright-ember` and `playwright-allison` over loopback SSH to `ember@::1`, each with its own key whose forced command is its route script and its own short `ControlPath`, and `playwright-don` through `droid computer ssh`. Never point two routes at the same `ControlPath`, because a shared master would run the first key's route. Verified Dec 2, 2026 |
 | Shared connector | `/Users/ember/maintenance/chrome-signed-in-mcp.sh` (Playwright MCP 0.0.83, pinned, `--extension`) |
 | Extension tokens | One per profile, in the 1Password Automation vault. Ember is item ID `2i4x6x47noqy4ec475ez3zovpu`, Don is `Playwright MCP Extension Token - Don`, Allison is `Playwright MCP Extension Token - Allison`. Each route reads an owner-only copy in `~/.config/ember/` (`playwright-extension-token`, `-don`, `-allison`), because SSH sessions cannot unlock the Keychain |
 | Job runner | None since the rebuild. `pw-run` is gone |
 
 Claude Code and Codex start on Allison's M4 and reach that Chrome through the named
-`playwright-ember` route. The name does not prove that each chat received a separate
+`playwright-ember`, `playwright-don` and `playwright-allison` routes. The name does not prove that each chat received a separate
 physical connection. Read the SOP for the installed per-job consumer route.
 
 ```text
@@ -420,15 +435,16 @@ before reporting anything.
 
 This skill ships in the operating-doctrine plugin of the expert-partners marketplace, which
 Claude Code, Claude surfaces, and Codex load. Claude Code and Codex reach the M2 browser
-through the installed per-job `playwright-ember` route. Each job needs a distinct
+through the installed per-job `playwright-ember`, `playwright-don` and `playwright-allison`
+routes. Each job needs a distinct
 retained connection and a window created before attachment. The shared skill teaches
 the procedure, while the installed launcher and consumer prove its actual behavior.
 Verify source publication, local delivery and real use separately.
 
 ## Execution by surface
 
-Claude Code, Codex and Factory sessions with the installed `playwright-ember`
-route run browser jobs directly as this skill describes.
+Claude Code, Codex and Factory sessions with the installed `playwright-ember`,
+`playwright-don` and `playwright-allison` routes run browser jobs directly as this skill describes.
 
 Loading this skill in ChatGPT, Claude chat or Cowork does not give that chat a
 shell. On those surfaces use the existing Factory connection, following
