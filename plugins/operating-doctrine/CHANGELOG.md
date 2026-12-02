@@ -1,3 +1,6 @@
+## 3.22.23 - 2026-12-02
+
+The Control Room direct line in factory-operator now documents operational handoffs. These are the Handoff, Reference, Record and Next-Action lines that route AI-to-AI work to the accountable owner instead of a founder chat. It also documents the rejected receipt for a session that the requested Mac does not serve. Follow-ups to existing sessions publish a completion receipt and stay open.
 ## 3.22.22 - 2026-12-02
 
 Headless route check: let the browser through for two more UI-only operations with no API. GoHighLevel Snippets (SMS templates) screens at conversations/templates and marketing/templates, and the one Lovable project editor that holds the Authority Engine sales page (Decision Log 2026-11-05). Every other GoHighLevel and Lovable path still goes through the access map.
