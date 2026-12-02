@@ -95,6 +95,30 @@ const file = z.object({
 	name: z.string().optional(),
 });
 
+const operationalHandoff = z.object({
+	reference: z.string().uuid().describe("Unique correlation ID; keep it in the existing record for recovery"),
+	recordUrl: z.string().url().refine(value => {
+		const url = new URL(value);
+		return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+			["docs.google.com", "drive.google.com", "github.com"].includes(url.hostname) &&
+			url.pathname !== "/";
+	}, "Link to an existing Drive or GitHub record"),
+	nextAction: z.string().trim().min(1).max(1000),
+}).strict();
+
+function handoffMessage(a: { text: string; handoff?: z.infer<typeof operationalHandoff> }) {
+	if (!a.handoff) return a.text;
+	const { reference, recordUrl, nextAction } = a.handoff;
+	return [
+		`Operational handoff ${reference}`,
+		`Existing record: ${recordUrl}`,
+		`Next action: ${nextAction}`,
+		"Please acknowledge this reference in this recipient session, then record the actual outcome and any blocker in the existing record. Do not send raw operational detail to the founder unless requested.",
+		"",
+		a.text,
+	].join("\n");
+}
+
 function messageBody(a: { text: string; images?: any[]; files?: any[]; computerId?: string; sender?: any }) {
 	const body: any = { text: a.text };
 	if (a.images?.length) body.images = a.images.map((i) => ({ type: "base64", data: i.data, mediaType: i.mediaType }));
@@ -361,16 +385,31 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: "post_message",
 		description:
-			"Send a message to a session, with optional images and PDF or text files. The session's Mac must be online, otherwise Factory answers 503 and nothing is queued.",
+			"Send a message to an exact existing session. For an AI operational handoff, use the accountable owner's session and supply handoff with a unique reference, existing Drive or GitHub record, and next action. A submitted handoff is not recipient acknowledgement or a completed outcome; confirm in the recipient thread and existing record. If submission is uncertain, reconcile by reference in read_messages before any resend.",
 		schema: z.object({
 			sessionId: id,
 			text: z.string(),
 			workIntent: workIntent.optional(),
+			handoff: operationalHandoff.optional(),
 			images: z.array(image).optional(),
 			files: z.array(file).optional(),
 			computerId: z.string().optional(),
 		}),
-		run: (a, f) => f.call("POST", `/api/v0/sessions/${a.sessionId}/messages`, { body: messageBody(a) }),
+		run: async (a, f) => {
+			if (!a.handoff) return f.call("POST", `/api/v0/sessions/${a.sessionId}/messages`, { body: messageBody(a) });
+			const result = await f.call("POST", `/api/v0/sessions/${a.sessionId}/messages`, {
+				body: messageBody({ ...a, text: handoffMessage(a) }),
+			});
+			return {
+				status: "submitted",
+				acknowledgement: "unverified",
+				outcome: "unverified",
+				reference: a.handoff.reference,
+				recordUrl: a.handoff.recordUrl,
+				recipientUrl: `https://app.factory.ai/sessions/${a.sessionId}`,
+				...(typeof result?.messageId === "string" ? { messageId: result.messageId } : {}),
+			};
+		},
 	},
 	{
 		name: "get_message",
@@ -686,6 +725,8 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 	const parsed = t.schema.safeParse(args ?? {});
 	if (!parsed.success) return { ok: false as const, status: 400, error: parsed.error.message };
 	const factory = new Factory(env.FACTORY_API_KEY);
+	const handoff = name === "post_message" ? parsed.data.handoff as z.infer<typeof operationalHandoff> | undefined : undefined;
+	let handoffSubmissionStarted = false;
 	try {
 		if (["create_session", "post_message", "start_and_watch", "work_preflight"].includes(name)) {
 			const a = parsed.data as any;
@@ -701,7 +742,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 					return {ok: false as const, status: 503, error: `Live owning dispositions unavailable or changing.${own} Retry preflight; stale policy is never used.`};
 				}
 			}
-			const text = [a.firstMessage, a.text, a.message, ...(a.files ?? []).filter((x: any) => x.kind === "text").map((x: any) => x.data)].filter(Boolean).join("\n");
+			const text = [a.firstMessage, a.handoff?.nextAction, a.text, a.message, ...(a.files ?? []).filter((x: any) => x.kind === "text").map((x: any) => x.data)].filter(Boolean).join("\n");
 			const legacy = legacyIntent(policy, text, name === "post_message");
 			// A detected legacy request cannot be disguised by less restrictive metadata.
 			const intent = legacy ?? a.workIntent;
@@ -730,9 +771,22 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 				return {ok:false as const,status:409,error:"New assignments require an explicit reconciled work intent before a session starts.",detail:{code:"NEW_WORK_PREFLIGHT_REQUIRED",checks:policy.checks}};
 			}
 		}
+		handoffSubmissionStarted = !!handoff;
 		const result = await t.run(parsed.data, factory, env);
 		return { ok: true as const, status: 200, result };
 	} catch (e) {
+		if (handoff) {
+			const status = e instanceof FactoryError && e.status !== 401 ? e.status : 502;
+			return {
+				ok: false as const, status,
+				error: handoffSubmissionStarted
+					? "Factory did not confirm submission. Check the recipient thread for this reference before retrying."
+					: "Factory could not verify the recipient. No handoff was sent.",
+				detail: { status: handoffSubmissionStarted ? "uncertain" : "not_sent",
+					reference: handoff.reference, recordUrl: handoff.recordUrl,
+					recipientUrl: `https://app.factory.ai/sessions/${parsed.data.sessionId}` },
+			};
+		}
 		if (e instanceof HubHealthRefreshError) {
 			return { ok: false as const, status: e.status, error: e.message,
 				...(e.upstreamStatus === undefined ? {} : { detail: { upstreamStatus: e.upstreamStatus } }) };
