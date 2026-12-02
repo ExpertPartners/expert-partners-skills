@@ -12,12 +12,26 @@ import shlex
 import subprocess
 import sys
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 MAX_BYTES = 128_000
 DOC = "application/vnd.google-apps.document"
+TEXT_TYPES = ("text/plain", "text/markdown")
 FACTORY = "https://api.factory.ai/api/v0"
 DRIVE = "https://www.googleapis.com/drive/v3"
+HEADERS = (
+    "Request",
+    "Session",
+    "Mac",
+    "Directory",
+    "Handoff",
+    "Reference",
+    "Record",
+    "Next-Action",
+)
+HANDOFF_FIELDS = ("Reference", "Record", "Next-Action")
+UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+RECORD_HOSTS = ("docs.google.com", "drive.google.com", "github.com")
 
 
 class BridgeError(Exception):
@@ -43,7 +57,7 @@ def parse_request(text, machines):
     fields = {}
     for line in header.splitlines():
         key, colon, value = line.partition(":")
-        if not colon or key not in ("Request", "Session", "Mac", "Directory") or key in fields:
+        if not colon or key not in HEADERS or key in fields:
             raise BridgeError("Unknown, duplicate, or malformed request header.")
         fields[key] = value.strip()
     if not all(fields.get(key) for key in ("Request", "Session", "Mac")):
@@ -52,15 +66,57 @@ def parse_request(text, machines):
         raise BridgeError("Request must be a unique filename-safe ID, at most 100 characters.")
     if fields["Mac"] not in machines:
         raise BridgeError("Mac must name a configured machine.")
-    if fields["Session"] != "new" and not re.fullmatch(
-        r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", fields["Session"]
-    ):
+    if fields["Session"] != "new" and not re.fullmatch(UUID, fields["Session"]):
         raise BridgeError("Session must be new or a session UUID.")
     if "Directory" in fields and not fields["Directory"].startswith("/"):
         raise BridgeError("Directory must be an absolute path on the selected Mac.")
     if fields["Session"] != "new" and "Directory" in fields:
         raise BridgeError("Directory applies only to new sessions.")
+    if "Handoff" in fields or any(key in fields for key in HANDOFF_FIELDS):
+        validate_handoff(fields)
     return {**fields, "Prompt": prompt.strip()}
+
+
+def validate_handoff(fields):
+    """Same shape as the Factory connection's post_message handoff."""
+    if fields.get("Handoff") != "operational":
+        raise BridgeError("Handoff must be operational, with Reference, Record and Next-Action.")
+    if not all(fields.get(key) for key in HANDOFF_FIELDS):
+        raise BridgeError("An operational handoff needs Reference, Record and Next-Action.")
+    if fields["Session"] == "new":
+        raise BridgeError(
+            "An operational handoff goes to the accountable owner's existing session."
+        )
+    if not re.fullmatch(UUID, fields["Reference"]):
+        raise BridgeError("Reference must be a lowercase UUID.")
+    if len(fields["Next-Action"]) > 1000:
+        raise BridgeError("Next-Action is limited to 1,000 characters.")
+    url = urlsplit(fields["Record"])
+    if (
+        url.scheme != "https"
+        or url.username
+        or url.password
+        or url.port
+        or url.hostname not in RECORD_HOSTS
+        or url.path in ("", "/")
+    ):
+        raise BridgeError("Record must link to an existing Drive or GitHub record.")
+
+
+def handoff_message(request):
+    """Matches the Factory connection's handoff text so recipients see one protocol."""
+    return "\n".join(
+        [
+            f"Operational handoff {request['Reference']}",
+            f"Existing record: {request['Record']}",
+            f"Next action: {request['Next-Action']}",
+            "Please acknowledge this reference in this recipient session, then record the actual"
+            " outcome and any blocker in the existing record. Do not send raw operational detail"
+            " to the founder unless requested.",
+            "",
+            request["Prompt"],
+        ]
+    )
 
 
 def read_secret(reference, op):
@@ -79,7 +135,8 @@ def read_secret(reference, op):
 
 
 def close_out(request_id, session_id, python, bridge, config):
-    """Standing close-out: completion receipt first, then the session archives itself."""
+    """Close-out for sessions this bridge created: completion receipt first, then the
+    session archives itself. Existing sessions get no close-out or archive instruction."""
     command = " ".join(
         shlex.quote(part)
         for part in [
@@ -272,9 +329,51 @@ class Worker:
         # so a session told to close out reuses it rather than guessing a python3.
         self.close_out = (sys.executable, str(Path(__file__).resolve()), str(config_path))
 
+    def delivered(self, session_id, computer_id, reference):
+        """Read-only check that the recipient thread holds this reference. Accepted is not
+        delivered; a failed read stays unverified and never triggers a resend."""
+        try:
+            data = self.api.factory(
+                "GET",
+                f"/sessions/{session_id}/messages?limit=30&role=user&computerId={quote(computer_id)}",
+            )
+        except BridgeError:
+            return "unverified"
+        marker = f"Operational handoff {reference}"
+        for message in data.get("messages") or []:
+            for part in message.get("content") or []:
+                if part.get("type") == "text" and marker in (part.get("text") or ""):
+                    return "verified"
+        return "not_found"
+
+    def redirect(self, request, machine):
+        """Operational traffic never lands in a founder-facing session. Nothing is sent and
+        no archive state changes; the receipt carries everything needed to resend it to the
+        accountable owner."""
+        return {
+            "request_id": request["Request"],
+            "status": "not_sent",
+            "classification": "operational",
+            "mac": request["Mac"],
+            "computer_id": machine["computer_id"],
+            "requested_session_id": request["Session"],
+            "founder_facing": True,
+            "reference": request["Reference"],
+            "record": request["Record"],
+            "next_action": request["Next-Action"],
+            "meaning": (
+                "Not sent. This session is founder-facing and receives founder decisions and"
+                " briefings, not operational handoffs. Resend the same handoff with a new Request"
+                " ID to the accountable owner's existing session named in the record or found"
+                " through find_owner. Do not guess an owner. The original request stays in Done."
+            ),
+        }
+
     def process(self, file, text):
         request = parse_request(text, self.config["machines"])
         rid = request["Request"]
+        operational = request.get("Handoff") == "operational"
+        founder_facing = request["Session"] in self.config.get("founder_facing_sessions", [])
         digest = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
         journal = self.state / "journal" / (rid + ".json")
         state = json.loads(journal.read_text()) if journal.exists() else {}
@@ -285,6 +384,10 @@ class Worker:
         if not state:
             state = {"digest": digest, "phase": "ready", "request_id": rid}
         machine = self.config["machines"][request["Mac"]]
+        if operational and founder_facing and state["phase"] in ("ready", "not_sent"):
+            state["phase"] = "not_sent"
+            save(journal, state)
+            return self.finalize(file, rid, state, journal, self.redirect(request, machine))
         if state["phase"] == "ready":
             try:
                 if request["Session"] == "new":
@@ -304,11 +407,12 @@ class Worker:
                         },
                     )
                     state["session_id"] = result["sessionId"]
+                    state["origin"] = "new"
                 else:
                     sid = request["Session"]
                     # An archived session is not served by its machine: the session read and
-                    # the message POST both answer 404 until the archive flag is cleared. The
-                    # close-out archives it again once the follow-up work is done.
+                    # the message POST both answer 404 until the archive flag is cleared.
+                    # Existing sessions are never re-archived by this bridge.
                     state["reopened_from"] = reopen_session(sid)
                     result = self.api.factory(
                         "GET", f"/sessions/{sid}?computerId={quote(machine['computer_id'])}"
@@ -316,6 +420,7 @@ class Worker:
                     if result.get("computerId") != machine["computer_id"]:
                         raise BridgeError("Existing session is not on the requested Mac.")
                     state["session_id"] = sid
+                    state["origin"] = "existing"
                 state["phase"] = "created"
                 save(journal, state)
             except BridgeError:
@@ -326,15 +431,14 @@ class Worker:
         if state["phase"] == "created":
             state["phase"] = "sending"
             save(journal, state)
+            body = handoff_message(request) if operational else request["Prompt"]
+            if state.get("origin") == "new":
+                body += close_out(rid, state["session_id"], *self.close_out)
             try:
                 result = self.api.factory(
                     "POST",
                     f"/sessions/{state['session_id']}/messages",
-                    {
-                        "text": request["Prompt"]
-                        + close_out(rid, state["session_id"], *self.close_out),
-                        "computerId": machine["computer_id"],
-                    },
+                    {"text": body, "computerId": machine["computer_id"]},
                 )
                 state.update(
                     phase="accepted", message_id=result["messageId"], agent_status=result["status"]
@@ -346,6 +450,27 @@ class Worker:
             # A previous process stopped across a non-idempotent Factory POST.
             state["phase"] = "uncertain"
             save(journal, state)
+        if operational and state.get("session_id") and state.get("delivery") != "verified":
+            if state["phase"] in ("accepted", "uncertain"):
+                state["delivery"] = self.delivered(
+                    state["session_id"], machine["computer_id"], request["Reference"]
+                )
+                if state["phase"] == "uncertain" and state["delivery"] == "verified":
+                    # The recipient thread proves the uncertain POST landed; no resend.
+                    state["phase"] = "accepted"
+                save(journal, state)
+        if state["phase"] == "accepted":
+            meaning = "Factory accepted the prompt, not proof the requested work is complete."
+            if state.get("origin") == "new":
+                meaning += (
+                    " The session publishes its completion receipt and archives itself once the"
+                    " work is done."
+                )
+        else:
+            meaning = (
+                "A Factory POST outcome is unknown. Reconcile the session/message before"
+                " resubmitting. No automatic resend."
+            )
         receipt = {
             "request_id": rid,
             "status": state["phase"],
@@ -360,14 +485,34 @@ class Worker:
             "message_id": state.get("message_id"),
             "agent_status": state.get("agent_status"),
             "reopened_from_archive": state.get("reopened_from"),
-            "meaning": (
-                "Factory accepted the prompt, not proof the requested work is complete. The"
-                " session publishes its completion receipt and archives itself once the work is"
-                " done."
-                if state["phase"] == "accepted"
-                else "A Factory POST outcome is unknown. Reconcile the session/message before resubmitting. No automatic resend."
-            ),
+            "classification": "operational" if operational else "unclassified",
+            "meaning": meaning,
         }
+        if operational:
+            receipt.update(
+                reference=request["Reference"],
+                record=request["Record"],
+                next_action=request["Next-Action"],
+                delivery=state.get("delivery", "unverified"),
+                acknowledgement="unverified",
+                outcome="unverified",
+                follow_up=(
+                    "Acknowledgement and outcome are verified in the recipient thread and the"
+                    " existing record, not by this receipt."
+                ),
+            )
+        elif founder_facing:
+            receipt.update(
+                founder_facing=True,
+                limitation=(
+                    "Unclassified traffic is delivered unchanged for compatibility. Producers"
+                    " route AI operational detail to the accountable owner with Handoff:"
+                    " operational instead of this founder-facing session."
+                ),
+            )
+        return self.finalize(file, rid, state, journal, receipt)
+
+    def finalize(self, file, rid, state, journal, receipt):
         # Local receipts remain readable even if Drive publication is temporarily down.
         save(self.state / "receipts" / (rid + ".json"), receipt)
         if not state.get("receipt_id"):
@@ -387,14 +532,15 @@ class Worker:
 
     def finish(self, request_id, session_id, note):
         """Run by the session itself when its work is done. Publishes the completion
-        receipt, then archives the session. An unarchived session means unfinished
-        bookkeeping, so the archive step never runs before the receipt is published."""
+        receipt, then archives the session only when this bridge created it. The archive
+        step never runs before the receipt is published."""
         journal = self.state / "journal" / (request_id + ".json")
         if not journal.exists():
             raise BridgeError("No inbox request with that Request ID on this machine.")
         state = json.loads(journal.read_text())
         if state.get("session_id") != session_id:
             raise BridgeError("That session does not belong to that Request ID.")
+        archives = state.get("origin") == "new"
         receipt = {
             "request_id": request_id,
             "status": "completed",
@@ -403,8 +549,9 @@ class Worker:
             "note": note,
             "completed_at": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
             "meaning": (
-                "The session reported the requested work finished, published this completion"
-                " receipt, and archived itself."
+                "The session reported the requested work finished and published this completion"
+                " receipt"
+                + (", then archived itself." if archives else ". Existing sessions stay open.")
             ),
         }
         if not state.get("completion_receipt_id"):
@@ -422,8 +569,9 @@ class Worker:
         )
         state["phase"] = "completed"
         save(journal, state)
-        state["archived_at"] = archive_session(session_id)
-        save(journal, state)
+        if archives:
+            state["archived_at"] = archive_session(session_id)
+            save(journal, state)
         return receipt
 
     def scan(self):
@@ -448,7 +596,9 @@ class Worker:
                         continue
                 else:
                     matches = by_name.get(path.name, [])
-                    if len(matches) != 1 or matches[0]["mimeType"] != "text/plain":
+                    # Drive keeps the type a file was created with, so a request first
+                    # saved as .md and renamed to .txt stays text/markdown.
+                    if len(matches) != 1 or matches[0]["mimeType"] not in TEXT_TYPES:
                         continue  # Wait for Drive upload or an unambiguous name.
                     file = matches[0]
                 # Read the authoritative content, not a stale hydrated text copy.

@@ -10,6 +10,8 @@ SPEC = importlib.util.spec_from_file_location("bridge", Path(__file__).parents[1
 bridge = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bridge)
 SID = "11111111-2222-3333-4444-555555555555"
+REF = "0f8fad5b-d9cb-469f-a165-70867728950e"
+RECORD = "https://github.com/ExpertPartners/expert-partners-skills/pull/600"
 
 
 class FakeAPI:
@@ -20,15 +22,22 @@ class FakeAPI:
         self.fail = None
         self.files_list = []
         self.texts = {}
+        self.thread = []
+        self.lose_post = False
 
     def factory(self, method, path, body=None):
         self.calls.append((method, path, body))
-        if self.fail == path:
+        if self.fail == path or (self.fail == "messages" and "/messages" in path):
             raise bridge.BridgeError("transport")
+        if method == "GET" and "/messages" in path:
+            return {"messages": [{"content": [{"type": "text", "text": t}]} for t in self.thread]}
         if method == "GET":
             return {"sessionId": SID, "computerId": "m4"}
         if path == "/sessions":
             return {"sessionId": SID}
+        self.thread.append(body["text"])
+        if self.lose_post:
+            raise bridge.BridgeError("response lost after the message was stored")
         return {"messageId": "message", "status": "pending"}
 
     def receipt_id(self):
@@ -80,6 +89,16 @@ class BridgeTests(unittest.TestCase):
     def journal(self):
         return self.root / "state/journal/test.json"
 
+    def handoff(self, rid="test", session=SID, prompt="Repair the parser."):
+        return (
+            f"Request: {rid}\nSession: {session}\nMac: M4\nHandoff: operational\n"
+            f"Reference: {REF}\nRecord: {RECORD}\nNext-Action: Fix and reply in this thread.\n"
+            f"Prompt:\n{prompt}\n"
+        )
+
+    def posts(self):
+        return [body for method, path, body in self.api.calls if method == "POST"]
+
     def test_new_session_and_same_session_message(self):
         first = self.worker.process(self.file, self.request())
         self.assertEqual(first["status"], "accepted")
@@ -116,6 +135,7 @@ class BridgeTests(unittest.TestCase):
         for rid, suffix, mime, line_ending in (
             ("local", ".txt", "text/plain", "\n"),
             ("drive", ".txt", "text/plain", "\n"),
+            ("renamed", ".txt", "text/markdown", "\n"),
             ("north", ".gdoc", bridge.DOC, "\r\n"),
         ):
             file = {"id": rid, "name": rid if suffix == ".gdoc" else rid + suffix, "mimeType": mime}
@@ -125,19 +145,19 @@ class BridgeTests(unittest.TestCase):
             self.api.texts[rid] = self.request(rid).replace("\n", line_ending)
         with patch.object(bridge.time, "time", return_value=time.time() + 10):
             self.worker.scan()
-        self.assertEqual(len(self.api.moved), 3)
-        self.assertEqual(len(self.api.calls), 6)
+        self.assertEqual(len(self.api.moved), 4)
+        self.assertEqual(len(self.api.calls), 8)
         path = self.root / "partial.txt"
         path.write_text("Request: partial")
         self.api.files_list = [{"id": "partial", "name": "partial.txt", "mimeType": "text/plain"}]
         self.api.texts["partial"] = "Request: partial"
         with patch.object(bridge.time, "time", return_value=time.time() + 10):
             self.worker.scan()
-        self.assertEqual(len(self.api.calls), 6)
+        self.assertEqual(len(self.api.calls), 8)
         self.api.texts["partial"] = self.request("partial")
         with patch.object(bridge.time, "time", return_value=time.time() + 10):
             self.worker.scan()
-        self.assertEqual(len(self.api.calls), 8)
+        self.assertEqual(len(self.api.calls), 10)
 
     def test_missing_headers_unknown_fields_and_directory(self):
         for text in (
@@ -281,7 +301,110 @@ class BridgeTests(unittest.TestCase):
         self.assertNotIn("archivedAt", kept)
         self.assertEqual(kept["model"], "auto")
         self.worker.finish("follow", SID, "done")
-        self.assertTrue(json.loads(self.settings().read_text())["archivedAt"])
+        self.assertNotIn("archivedAt", json.loads(self.settings().read_text()))
+
+    def test_existing_session_gets_no_close_out_and_is_never_archived(self):
+        receipt = self.worker.process(self.file, self.request("test", SID))
+        sent = self.posts()[0]["text"]
+        self.assertEqual(sent, "Do this\nand this.")
+        self.assertNotIn("archives itself", receipt["meaning"])
+        self.assertEqual(receipt["classification"], "unclassified")
+        completion = self.worker.finish("test", SID, "done")
+        self.assertIn("Existing sessions stay open", completion["meaning"])
+        self.assertFalse(self.settings().exists())
+
+    def test_legacy_journal_without_origin_is_not_archived(self):
+        request = bridge.parse_request(self.request(), self.config["machines"])
+        digest = bridge.hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+        bridge.save(self.journal(), {"digest": digest, "phase": "accepted", "session_id": SID})
+        self.worker.finish("test", SID, "done")
+        self.assertFalse(self.settings().exists())
+
+    def test_legacy_requests_keep_their_digest(self):
+        parsed = bridge.parse_request(self.request(), self.config["machines"])
+        self.assertEqual(sorted(parsed), ["Mac", "Prompt", "Request", "Session"])
+
+    def test_handoff_headers_are_validated(self):
+        good = self.handoff()
+        for broken in (
+            good.replace("Handoff: operational", "Handoff: urgent"),
+            good.replace("Handoff: operational\n", ""),
+            good.replace(f"Reference: {REF}\n", ""),
+            good.replace(REF, "not-a-uuid"),
+            good.replace(RECORD, "http://github.com/x/y"),
+            good.replace(RECORD, "https://example.com/record"),
+            good.replace(RECORD, "https://user@github.com/x/y"),
+            good.replace(RECORD, "https://github.com/"),
+            good.replace("Fix and reply in this thread.", "x" * 1001),
+            self.handoff(session="new"),
+        ):
+            with self.assertRaises(bridge.BridgeError):
+                bridge.parse_request(broken, self.config["machines"])
+        parsed = bridge.parse_request(good, self.config["machines"])
+        self.assertEqual(parsed["Reference"], REF)
+
+    def test_operational_handoff_reaches_owner_with_contract_and_verified_delivery(self):
+        receipt = self.worker.process(self.file, self.handoff())
+        sent = self.posts()[0]["text"]
+        self.assertTrue(sent.startswith(f"Operational handoff {REF}\nExisting record: {RECORD}\n"))
+        self.assertIn("Next action: Fix and reply in this thread.", sent)
+        self.assertTrue(sent.endswith("Repair the parser."))
+        self.assertNotIn("--finish", sent)
+        self.assertEqual(receipt["status"], "accepted")
+        self.assertEqual(receipt["delivery"], "verified")
+        self.assertEqual(receipt["acknowledgement"], "unverified")
+        self.assertEqual(receipt["outcome"], "unverified")
+        self.assertEqual((receipt["reference"], receipt["record"]), (REF, RECORD))
+
+    def test_missing_reference_in_thread_is_reported_not_resent(self):
+        with patch.object(self.worker, "delivered", return_value="not_found"):
+            receipt = self.worker.process(self.file, self.handoff())
+        self.assertEqual(receipt["delivery"], "not_found")
+        self.assertEqual(len(self.posts()), 1)
+        self.api.fail = "messages"
+        self.assertEqual(self.worker.delivered(SID, "m4", REF), "unverified")
+
+    def test_uncertain_handoff_is_reconciled_from_the_thread_without_resend(self):
+        self.api.lose_post = True
+        receipt = self.worker.process(self.file, self.handoff())
+        self.assertEqual(receipt["status"], "accepted")
+        self.assertEqual(receipt["delivery"], "verified")
+        self.worker.process({**self.file, "id": "duplicate"}, self.handoff())
+        self.assertEqual(len(self.posts()), 1)
+
+    def test_uncertain_handoff_without_thread_evidence_stays_uncertain(self):
+        self.api.lose_post = True
+        with patch.object(self.worker, "delivered", return_value="not_found"):
+            receipt = self.worker.process(self.file, self.handoff())
+            self.worker.process({**self.file, "id": "duplicate"}, self.handoff())
+        self.assertEqual(receipt["status"], "uncertain")
+        self.assertEqual(len(self.posts()), 1)
+
+    def test_operational_handoff_to_founder_facing_session_is_not_sent_and_says_where_to_go(self):
+        self.config["founder_facing_sessions"] = [SID]
+        bridge.save(self.settings(), {"archivedAt": "2026-11-09T00:00:00.000Z"})
+        receipt = self.worker.process(self.file, self.handoff())
+        self.assertEqual(self.api.calls, [])
+        self.assertEqual(receipt["status"], "not_sent")
+        self.assertEqual(receipt["requested_session_id"], SID)
+        self.assertEqual(
+            (receipt["reference"], receipt["record"], receipt["next_action"]),
+            (REF, RECORD, "Fix and reply in this thread."),
+        )
+        self.assertIn("accountable owner", receipt["meaning"])
+        self.assertEqual(self.api.published, ["test.json"])
+        self.assertEqual(self.api.moved, ["source"])
+        self.assertIn("archivedAt", json.loads(self.settings().read_text()))
+        self.worker.process({**self.file, "id": "duplicate"}, self.handoff())
+        self.assertEqual(self.api.calls, [])
+
+    def test_unclassified_traffic_to_founder_facing_session_still_arrives_with_limitation(self):
+        self.config["founder_facing_sessions"] = [SID]
+        receipt = self.worker.process(self.file, self.request("test", SID))
+        self.assertEqual(receipt["status"], "accepted")
+        self.assertTrue(receipt["founder_facing"])
+        self.assertIn("compatibility", receipt["limitation"])
+        self.assertEqual(self.posts()[0]["text"], "Do this\nand this.")
 
     def test_follow_up_to_a_live_session_touches_no_archive_state(self):
         bridge.save(self.settings(), {"model": "auto"})
