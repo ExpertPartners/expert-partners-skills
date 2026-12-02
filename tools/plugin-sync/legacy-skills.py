@@ -25,6 +25,7 @@ reported in the receipt and fails the run, so the
 next five-minute slot retries it. A replacement that is not yet proven leaves the old copy
 on and is checked again on the next full run.
 """
+
 from __future__ import annotations
 
 import fcntl
@@ -53,19 +54,19 @@ LEGACY = {
     "handoff": "session-wrap",
     "park": "session-wrap",
     "resume-work": "session-wrap",
-    "session-audit": "session-steward",
+    "session-audit": "session-wrap",
     "session-closeout": "session-wrap",
     "implement": "build-standard",
 }
 # Every required owner must be installed, enabled and byte-equal before retirement.
 # These are existing canonical skills, not new copies of the legacy helpers.
 REQUIRES = {
-    "handoff": ("session-wrap", "code-block-routing"),
-    "park": ("session-wrap", "session-steward"),
-    "resume-work": ("session-wrap", "session-home", "code-block-routing"),
-    "session-audit": ("session-steward", "session-wrap"),
-    "session-closeout": ("session-wrap", "session-steward"),
-    "implement": ("build-standard", "session-home", "code-block-routing", "session-wrap"),
+    "handoff": ("session-wrap",),
+    "park": ("session-wrap",),
+    "resume-work": ("session-wrap", "session-home"),
+    "session-audit": ("session-wrap",),
+    "session-closeout": ("session-wrap",),
+    "implement": ("build-standard", "session-home", "session-wrap"),
 }
 # Exact whole-file SHA256s of the twenty previously deployed copies inspected by the
 # migration audit. They include platform-specific renders absent from a shallow clone.
@@ -119,9 +120,11 @@ HEADER = re.compile(
     re.M,
 )
 JUNK = {".DS_Store", "checksums.sha256"}
-NOTE = ("Retires only recognized old user-tier copies after proving their replacements. "
-        "Claude copies are privately archived without rewriting settings; Codex uses its native setting. "
-        "Runtime use is unverified until a new or reloaded session lists the skills.")
+NOTE = (
+    "Retires only recognized old user-tier copies after proving their replacements. "
+    "Claude copies are privately archived without rewriting settings; Codex uses its native setting. "
+    "Runtime use is unverified until a new or reloaded session lists the skills."
+)
 LOCK_WAIT = 60.0
 REQUEST_TIMEOUT = 60.0
 
@@ -142,7 +145,12 @@ def blob_id(data: bytes) -> str:
 
 def junk(rel: str) -> bool:
     parts = rel.split("/")
-    return parts[-1] in JUNK or parts[-1].startswith("._") or parts[-1].endswith(".pyc") or "__pycache__" in parts
+    return (
+        parts[-1] in JUNK
+        or parts[-1].startswith("._")
+        or parts[-1].endswith(".pyc")
+        or "__pycache__" in parts
+    )
 
 
 class Repo:
@@ -150,8 +158,12 @@ class Repo:
         self.root = root
 
     def git(self, *args: str) -> bytes:
-        r = subprocess.run(["git", "--no-replace-objects", "-C", self.root, *args],
-                           stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+        r = subprocess.run(
+            ["git", "--no-replace-objects", "-C", self.root, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=120,
+        )
         if r.returncode != 0:
             raise subprocess.CalledProcessError(r.returncode, args, r.stdout, r.stderr)
         return r.stdout
@@ -159,9 +171,15 @@ class Repo:
     def history_blobs(self, path: str) -> Set[str]:
         """Every blob the path held on the checked-out first-parent lineage."""
         blobs = set()
-        for commit in self.git("log", "--first-parent", "--format=%H", "HEAD", "--", path).decode().split():
+        for commit in (
+            self.git("log", "--first-parent", "--format=%H", "HEAD", "--", path).decode().split()
+        ):
             try:
-                blobs.add(self.git("rev-parse", "--verify", "--quiet", f"{commit}:{path}").decode().strip())
+                blobs.add(
+                    self.git("rev-parse", "--verify", "--quiet", f"{commit}:{path}")
+                    .decode()
+                    .strip()
+                )
             except subprocess.CalledProcessError:
                 continue  # the commit that deleted it
         return blobs
@@ -173,7 +191,7 @@ class Repo:
                 continue
             meta, _, path = entry.decode("utf-8", "surrogateescape").partition("\t")
             mode, kind, obj = meta.split()
-            rel = path[len(folder) + 1:]
+            rel = path[len(folder) + 1 :]
             if kind == "blob" and not junk(rel):
                 out[rel] = obj
         return out
@@ -201,7 +219,7 @@ def classify(repo: Repo, name: str, skills_root: str) -> Tuple[str, str]:
     if m:
         if (m.group(1), m.group(2)) != (b"expert-partners-skills", source.encode()):
             return "unrecognized", "its DEPLOYED COPY header names another canonical home"
-        data = data[:m.start()] + data[m.end():]
+        data = data[: m.start()] + data[m.end() :]
     blob = blob_id(data)
     if blob in repo.history_blobs(source):
         return "trusted", f"sha256:{digest}"
@@ -233,6 +251,7 @@ def tree_mismatch(repo: Repo, skill: str, installed: str) -> Optional[str]:
 
 
 # ------------------------------------------------------------------ private, verified writes
+
 
 def private_backup(backup_dir: str, label: str, data: bytes) -> Dict[str, str]:
     os.makedirs(backup_dir, mode=0o700, exist_ok=True)
@@ -280,8 +299,9 @@ def claude_choices(settings: str) -> Dict[str, Any]:
     return overrides
 
 
-def archive_claude_copy(path: str, expected_sha256: str, backup_dir: str,
-                        backups: List[Dict[str, str]]) -> Dict[str, str]:
+def archive_claude_copy(
+    path: str, expected_sha256: str, backup_dir: str, backups: List[Dict[str, str]]
+) -> Dict[str, str]:
     """Archive a single proven obsolete SKILL.md, leaving shared settings untouched.
 
     Re-check the moved inode and bytes. A concurrent replacement is restored without
@@ -298,7 +318,9 @@ def archive_claude_copy(path: str, expected_sha256: str, backup_dir: str,
     backup = private_backup(backup_dir, "claude-" + os.path.basename(os.path.dirname(path)), data)
     archive_dir = tempfile.mkdtemp(prefix="claude-retired-", dir=backup_dir)
     archived = os.path.join(archive_dir, "SKILL.md")
-    backup.update({"source": path, "archive": archived, "original_mode": oct(stat.S_IMODE(before.st_mode))})
+    backup.update(
+        {"source": path, "archive": archived, "original_mode": oct(stat.S_IMODE(before.st_mode))}
+    )
     manifest = os.path.join(archive_dir, "restore.json")
     backup["manifest"] = manifest
     # The per-run receipt may later report no work. Keep rollback metadata beside the
@@ -314,8 +336,11 @@ def archive_claude_copy(path: str, expected_sha256: str, backup_dir: str,
     backups.append(backup)
     os.rename(path, archived)
     moved = os.lstat(archived)
-    matches = (stat.S_ISREG(moved.st_mode) and moved.st_dev == before.st_dev
-               and moved.st_ino == before.st_ino)
+    matches = (
+        stat.S_ISREG(moved.st_mode)
+        and moved.st_dev == before.st_dev
+        and moved.st_ino == before.st_ino
+    )
     if matches:
         fd = os.open(archived, os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(fd, "rb") as source:
@@ -358,12 +383,19 @@ def restore_archive(backup: Dict[str, str]) -> None:
 
 # ------------------------------------------------------------------ Codex app-server client
 
+
 class AppServer:
     """JSON-RPC over stdio to one app-server this run started and stops."""
 
     def __init__(self, argv: List[str], cwd: str) -> None:
-        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, cwd=cwd, start_new_session=True)
+        self.proc = subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=cwd,
+            start_new_session=True,
+        )
         self.inbox: "queue.Queue[Optional[Dict[str, Any]]]" = queue.Queue()
         self.next_id = 1
         threading.Thread(target=self._read, daemon=True).start()
@@ -410,14 +442,18 @@ class AppServer:
                 raise MigrationError(f"codex app-server exited during {method}")
             if "method" in msg:
                 if "id" in msg:  # a server request this client never grants
-                    self._write({"id": msg["id"], "error": {"code": -32601, "message": "not supported"}})
+                    self._write(
+                        {"id": msg["id"], "error": {"code": -32601, "message": "not supported"}}
+                    )
                 continue
             if msg.get("id") != rid:
                 continue
             if "error" in msg:
                 err = msg["error"]
-                raise MigrationError(f"codex app-server {method} failed: "
-                                     f"{err.get('message') if isinstance(err, dict) else err}")
+                raise MigrationError(
+                    f"codex app-server {method} failed: "
+                    f"{err.get('message') if isinstance(err, dict) else err}"
+                )
             return msg.get("result")
 
     def close(self) -> None:
@@ -446,7 +482,9 @@ def codex_skills(server: AppServer, cwd: str) -> List[Dict[str, Any]]:
     skills: List[Dict[str, Any]] = []
     for entry in result["data"]:
         if isinstance(entry, dict) and isinstance(entry.get("skills"), list):
-            skills.extend(s for s in entry["skills"] if isinstance(s, dict) and isinstance(s.get("path"), str))
+            skills.extend(
+                s for s in entry["skills"] if isinstance(s, dict) and isinstance(s.get("path"), str)
+            )
     return skills
 
 
@@ -462,7 +500,11 @@ def codex_choices(server: AppServer, cwd: str) -> Dict[str, bool]:
         raise MigrationError("codex config/read skills.config is not a list")
     choices: Dict[str, bool] = {}
     for entry in skills.get("config", []):
-        if isinstance(entry, dict) and isinstance(entry.get("path"), str) and isinstance(entry.get("enabled"), bool):
+        if (
+            isinstance(entry, dict)
+            and isinstance(entry.get("path"), str)
+            and isinstance(entry.get("enabled"), bool)
+        ):
             choices[os.path.realpath(entry["path"])] = entry["enabled"]
     return choices
 
@@ -473,8 +515,16 @@ def same_file(a: str, b: str) -> bool:
 
 # ------------------------------------------------------------------ shared run
 
-def run(surface: str, repo_root: str, state_dir: str, head: str, log: Log,
-        skills_root: str, act: Callable[[Repo, List[str], Dict[str, Dict[str, Any]], List[Dict[str, str]]], None]) -> Dict[str, Any]:
+
+def run(
+    surface: str,
+    repo_root: str,
+    state_dir: str,
+    head: str,
+    log: Log,
+    skills_root: str,
+    act: Callable[[Repo, List[str], Dict[str, Dict[str, Any]], List[Dict[str, str]]], None],
+) -> Dict[str, Any]:
     receipt_path = os.path.join(state_dir, f"{surface}-legacy-skills.json")
     repo = Repo(repo_root)
     skills: Dict[str, Dict[str, Any]] = {}
@@ -490,7 +540,9 @@ def run(surface: str, repo_root: str, state_dir: str, head: str, log: Log,
                 break
             except BlockingIOError:
                 if time.time() >= deadline:
-                    raise MigrationError("another legacy skill migration held the lock for a minute")
+                    raise MigrationError(
+                        "another legacy skill migration held the lock for a minute"
+                    )
                 time.sleep(0.5)
         trusted = []
         for name in LEGACY:
@@ -502,9 +554,12 @@ def run(surface: str, repo_root: str, state_dir: str, head: str, log: Log,
                 skills[name] = {"copy": path, "state": f"left alone, not recognized: {detail}"}
                 log(f"legacy {name}: left alone, {detail}")
             else:
-                skills[name] = {"copy": path, "matched_source": detail,
-                                "source_sha256": detail.removeprefix("sha256:"),
-                                "required_replacements": list(replacements(name))}
+                skills[name] = {
+                    "copy": path,
+                    "matched_source": detail,
+                    "source_sha256": detail.removeprefix("sha256:"),
+                    "required_replacements": list(replacements(name)),
+                }
                 trusted.append(name)
         if trusted:
             act(repo, trusted, skills, backups)
@@ -516,38 +571,66 @@ def run(surface: str, repo_root: str, state_dir: str, head: str, log: Log,
         if str(row.get("state", "")).startswith("failed"):
             failures.append(f"{name}: {row['state']}")
     waiting = [n for n, row in skills.items() if str(row.get("state", "")).startswith("waiting")]
-    attention = [n for n, row in skills.items()
-                 if str(row.get("state", "")).startswith(("left alone", "attention"))]
+    attention = [
+        n
+        for n, row in skills.items()
+        if str(row.get("state", "")).startswith(("left alone", "attention"))
+    ]
     status = "failed" if failures else "waiting" if waiting else "attention" if attention else "ok"
-    receipt = {"surface": surface, "commit": head, "status": status, "failures": failures,
-               "skills": skills, "backups": backups, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-               "note": NOTE}
+    receipt = {
+        "surface": surface,
+        "commit": head,
+        "status": status,
+        "failures": failures,
+        "skills": skills,
+        "backups": backups,
+        "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "note": NOTE,
+    }
     tmp = f"{receipt_path}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
         json.dump(receipt, f, indent=2)
         f.write("\n")
     os.replace(tmp, receipt_path)
     for name, row in skills.items():
-        if row.get("state") not in ("no old copy",) and not str(row.get("state", "")).startswith("left alone, not"):
+        if row.get("state") not in ("no old copy",) and not str(row.get("state", "")).startswith(
+            "left alone, not"
+        ):
             log(f"legacy {name}: {row.get('state')}")
     if failures:
         log("FAILED: legacy skill migration: " + "; ".join(failures))
     return {"status": status, "failures": failures, "receipt": receipt_path}
 
 
-def claude_migrate(repo_root: str, state_dir: str, head: str, log: Log, claude: str, timeout: float) -> Dict[str, Any]:
+def claude_migrate(
+    repo_root: str, state_dir: str, head: str, log: Log, claude: str, timeout: float
+) -> Dict[str, Any]:
     config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     settings = os.path.join(config, "settings.json")
 
-    def act(repo: Repo, trusted: List[str], skills: Dict[str, Dict[str, Any]], backups: List[Dict[str, str]]) -> None:
-        r = subprocess.run([claude, "plugin", "list", "--json"], stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=timeout)
+    def act(
+        repo: Repo,
+        trusted: List[str],
+        skills: Dict[str, Dict[str, Any]],
+        backups: List[Dict[str, str]],
+    ) -> None:
+        r = subprocess.run(
+            [claude, "plugin", "list", "--json"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
         if r.returncode != 0:
             raise MigrationError("claude plugin list --json failed")
         rows = json.loads(r.stdout)
         rows = rows.get("installed", []) if isinstance(rows, dict) else rows
         mine = [row for row in rows if isinstance(row, dict) and row.get("id") == PLUGIN_ID]
-        enabled = [row for row in mine if row.get("enabled") is True and isinstance(row.get("installPath"), str)]
+        enabled = [
+            row
+            for row in mine
+            if row.get("enabled") is True and isinstance(row.get("installPath"), str)
+        ]
         enabled.sort(key=lambda row: row.get("scope") != "user")
         proven = []
         for name in trusted:
@@ -558,7 +641,14 @@ def claude_migrate(repo_root: str, state_dir: str, head: str, log: Log, claude: 
             else:
                 why = ""
                 for replacement in replacements(name):
-                    why = tree_mismatch(repo, replacement, os.path.join(enabled[0]["installPath"], "skills", replacement)) or ""
+                    why = (
+                        tree_mismatch(
+                            repo,
+                            replacement,
+                            os.path.join(enabled[0]["installPath"], "skills", replacement),
+                        )
+                        or ""
+                    )
                     if why:
                         break
             if why:
@@ -573,29 +663,52 @@ def claude_migrate(repo_root: str, state_dir: str, head: str, log: Log, claude: 
                 if value == "off":
                     skills[name]["state"] = "already off"
                 elif value is not None:
-                    skills[name]["state"] = f"left alone, skillOverrides already sets it to {value!r}"
+                    skills[name]["state"] = (
+                        f"left alone, skillOverrides already sets it to {value!r}"
+                    )
                 else:
-                    skills[name].update(archive_claude_copy(
-                        skills[name]["copy"], skills[name]["source_sha256"],
-                        os.path.join(state_dir, "legacy-skill-backups"), backups))
+                    skills[name].update(
+                        archive_claude_copy(
+                            skills[name]["copy"],
+                            skills[name]["source_sha256"],
+                            os.path.join(state_dir, "legacy-skill-backups"),
+                            backups,
+                        )
+                    )
 
-    return run("claude-code", repo_root, state_dir, head, log,
-               os.path.join(config, "skills"), act)
+    return run("claude-code", repo_root, state_dir, head, log, os.path.join(config, "skills"), act)
 
 
-def codex_migrate(repo_root: str, state_dir: str, head: str, log: Log, codex: str, skip: Set[str]) -> Dict[str, Any]:
+def codex_migrate(
+    repo_root: str, state_dir: str, head: str, log: Log, codex: str, skip: Set[str]
+) -> Dict[str, Any]:
     home = os.path.expanduser("~")
     codex_home = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex")
 
-    def act(repo: Repo, trusted: List[str], skills: Dict[str, Dict[str, Any]], backups: List[Dict[str, str]]) -> None:
+    def act(
+        repo: Repo,
+        trusted: List[str],
+        skills: Dict[str, Dict[str, Any]],
+        backups: List[Dict[str, str]],
+    ) -> None:
         if PLUGIN in skip:
             for name in trusted:
-                skills[name]["state"] = f"waiting, replacement not proven: {PLUGIN} is in codex-skip.txt"
+                skills[name]["state"] = (
+                    f"waiting, replacement not proven: {PLUGIN} is in codex-skip.txt"
+                )
             return
         server = AppServer([codex, "app-server", "--listen", "stdio://"], home)
         try:
-            server.request("initialize", {"clientInfo": {"name": "expert-partners-plugin-sync",
-                                                         "title": "plugin-sync legacy skills", "version": "1"}})
+            server.request(
+                "initialize",
+                {
+                    "clientInfo": {
+                        "name": "expert-partners-plugin-sync",
+                        "title": "plugin-sync legacy skills",
+                        "version": "1",
+                    }
+                },
+            )
             server.notify("initialized")
             listed = codex_skills(server, home)
             choices = codex_choices(server, home)
@@ -605,8 +718,12 @@ def codex_migrate(repo_root: str, state_dir: str, head: str, log: Log, codex: st
                 why = ""
                 replacement_paths = []
                 for skill in replacements(name):
-                    candidates = [s for s in listed if s.get("pluginId") == PLUGIN_ID
-                                  and os.path.basename(os.path.dirname(s["path"])) == skill]
+                    candidates = [
+                        s
+                        for s in listed
+                        if s.get("pluginId") == PLUGIN_ID
+                        and os.path.basename(os.path.dirname(s["path"])) == skill
+                    ]
                     why = f"{PLUGIN} does not list {skill}" if not candidates else ""
                     replacement = ""
                     for candidate in candidates:
@@ -635,7 +752,11 @@ def codex_migrate(repo_root: str, state_dir: str, head: str, log: Log, codex: st
                 return
             raw = read_or_none(os.path.join(codex_home, "config.toml"))
             if raw is not None:
-                backups.append(private_backup(os.path.join(state_dir, "legacy-skill-backups"), "codex-config.toml", raw))
+                backups.append(
+                    private_backup(
+                        os.path.join(state_dir, "legacy-skill-backups"), "codex-config.toml", raw
+                    )
+                )
             for name, (path, _) in todo.items():
                 result = server.request("skills/config/write", {"path": path, "enabled": False})
                 if not isinstance(result, dict) or result.get("effectiveEnabled") is not False:
@@ -654,12 +775,16 @@ def codex_migrate(repo_root: str, state_dir: str, head: str, log: Log, codex: st
                     for replacement in replacement_paths:
                         new = [s for s in after if same_file(s["path"], replacement)]
                         if not new or new[0].get("enabled") is not True:
-                            skills[name]["state"] = "failed, a required replacement no longer reads back as on"
+                            skills[name]["state"] = (
+                                "failed, a required replacement no longer reads back as on"
+                            )
                             break
         finally:
             server.close()
 
-    return run("codex", repo_root, state_dir, head, log, os.path.join(home, ".agents", "skills"), act)
+    return run(
+        "codex", repo_root, state_dir, head, log, os.path.join(home, ".agents", "skills"), act
+    )
 
 
 # The sync scripts load this file by path and call through this table.

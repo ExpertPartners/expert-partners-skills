@@ -23,7 +23,7 @@ subtitle: "run the repo-standards gate, then file a justified build as a job"
 
 # New-Project Skill
 
-Runs `repo-standards`, the one repository standard. This skill adds only the order of steps. Load the current `expert-partners-skills plugins/operating-doctrine/skills/repo-standards/SKILL.md` and `plugins/operating-doctrine/skills/code-block-routing/SKILL.md` for every run.
+Runs `repo-standards`, the one repository standard. This skill adds only the order of steps. Load the current `expert-partners-skills plugins/operating-doctrine/skills/repo-standards/SKILL.md` for every run.
 
 The legacy local bootstrap script and any older deployed copy that describes it are history, never a route.
 
@@ -33,7 +33,7 @@ The legacy local bootstrap script and any older deployed copy that describes it 
 
 2. **Run repo-standards creation Stage A live.** Read the GitHub Archive Index sheet and complete the ownership gate. On `USE EXISTING REPO`, do the work in that owner's repo (an archived owner is a revival candidate, so revive it rather than duplicating) and report the owner and Archive Index row. On `NEW REPO JUSTIFIED`, continue. If a live read fails, fix the access and rerun.
 
-3. **Create and scaffold.** Create the repo and scaffold it through a Factory assignment or Claude Code in an isolated worktree, following code-block-routing's dedupe and worktree rules. Never create a repo whose name already exists in the org, active or archived.
+3. **Create and scaffold.** Create the repo and scaffold it through a Factory assignment or Claude Code in an isolated worktree, checking existing ownership and using an isolated worktree. Never create a repo whose name already exists in the org, active or archived.
 
 4. **Born to standard.** Complete repo-standards Stage B: the Repo rules baseline, the Project relationship per Project ownership, and the Archive Index row through Stage B item 8.
 
