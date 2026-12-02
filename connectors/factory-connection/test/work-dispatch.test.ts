@@ -1,10 +1,74 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { runTool } from "../src/tools.ts";
 const policy = {version:1,source:{url:"https://example.com/ledger",revision:"r1",companyToolBuilderSession:"builder"},items:[
  {id:"closed-source",aliases:["capstone homework","Build 101"],sourceRecovery:"closed",decisionUrl:"https://example.com/decision",ownerSession:"existing-owner",implementation:"awaiting_test",installed:false,replacementApproved:true,evidence:[]}
 ],malformed:[{ids:["gap-002"],aliases:["partial capability"],ownerSession:"partial-owner"}]};
 const env = {FACTORY_API_KEY:"unused-in-denied-tests",OAUTH_KV:{get:async()=>policy}};
+
+test("live preflight reduces Google reads, bounds throttling and never repeats a Factory POST", async () => {
+ const previous = globalThis.fetch;
+ const {privateKey} = generateKeyPairSync("rsa",{modulusLength:2048,privateKeyEncoding:{type:"pkcs8",format:"pem"},publicKeyEncoding:{type:"spki",format:"pem"}});
+ const liveEnv = {
+  ...env, WORK_POLICY_LIVE:"required",
+  GOOGLE_SA_KEY:JSON.stringify({client_email:"fixture@example.com",private_key:privateKey}),
+  OAUTH_KV:{get:async()=>({...policy,source:{...policy.source,url:"https://docs.google.com/spreadsheets/d/fixture"}})},
+ };
+ let version="2", sheetReads=0, versionReads=0, posts=0;
+ let throttle=1, metadataThrottle=0, retryAfter="0", changeAfter=false;
+ const args={sessionId:"actual-recipient",text:"Check the fixture receipt."};
+ globalThis.fetch=async(input,init)=>{
+  const url=new URL(input.toString());
+  if(url.hostname==="oauth2.googleapis.com") return Response.json({access_token:"fixture-token"});
+  if(url.hostname==="www.googleapis.com") {
+   versionReads++;
+   if(metadataThrottle-->0) return new Response("private quota detail",{status:429,headers:{"Retry-After":retryAfter}});
+   return Response.json({version:changeAfter&&versionReads%2===0?"changed":version});
+  }
+  if(url.hostname==="sheets.googleapis.com") {
+   sheetReads++;
+   assert.equal(init?.method,"GET");
+   assert.equal(url.pathname,"/v4/spreadsheets/fixture/values:batchGet");
+   if(throttle-->0) return new Response("private quota detail",{status:429,headers:{"Retry-After":retryAfter}});
+   return Response.json({valueRanges:[{values:[[],["closed","https://example.com/decision","repairing",
+    "https://app.factory.ai/sessions/actual-recipient","capability","pending",'["fixture repair"]',false,true,'[]']]},{values:[[]]}]});
+  }
+  if(url.hostname==="raw.githubusercontent.com") return Response.json({nodes:[{id:"fixture"}]});
+  assert.equal(url.hostname,"api.factory.ai");
+  if(init?.method==="POST") {posts++;return Response.json({messageId:"fixture-receipt"});}
+  return Response.json(url.pathname.endsWith("/messages")?{messages:[]}:{sessionId:args.sessionId});
+ };
+ try {
+  assert.equal((await runTool("post_message",args,liveEnv)).ok,true);
+  assert.deepEqual([sheetReads,versionReads,posts],[2,2,1]);
+  const concurrent=await Promise.all([1,2].map(()=>runTool("post_message",args,liveEnv)));
+  assert.ok(concurrent.every(r=>r.ok));
+  assert.deepEqual([sheetReads,versionReads,posts],[2,6,3]);
+  // A version change invalidates the settled values. Even with a warm cache,
+  // persistent throttling never dispatches using the prior version.
+  version="3"; throttle=10;
+  const exhausted=await runTool("post_message",args,liveEnv);
+  assert.equal(exhausted.status,503);
+  assert.match(JSON.stringify(exhausted),/429.*Gap Sheets values/);
+  assert.doesNotMatch(JSON.stringify(exhausted),/private quota detail/);
+  assert.deepEqual([sheetReads,versionReads,posts],[5,7,3]);
+  retryAfter="60";
+  assert.equal((await runTool("post_message",args,liveEnv)).status,503);
+  assert.deepEqual([sheetReads,versionReads,posts],[6,8,3]);
+  version="2"; changeAfter=true; versionReads=0;
+  assert.equal((await runTool("post_message",args,liveEnv)).status,503);
+  assert.deepEqual([sheetReads,versionReads,posts],[6,2,3]);
+  changeAfter=false; metadataThrottle=1;
+  const unverifiable=await runTool("post_message",args,liveEnv);
+  assert.equal(unverifiable.status,503);
+  assert.match(JSON.stringify(unverifiable),/429.*Gap Drive version before/);
+  assert.deepEqual([sheetReads,versionReads,posts],[6,3,3]);
+  version="3"; throttle=0;
+  assert.ok((await runTool("post_message",args,liveEnv)).ok);
+  assert.deepEqual([sheetReads,versionReads,posts],[7,5,4]);
+ } finally {globalThis.fetch=previous;}
+});
 test("all three dispatch entry points refuse before any Factory request",async()=>{
  let calls=0;
  const previous=globalThis.fetch;

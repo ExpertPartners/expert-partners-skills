@@ -6,17 +6,35 @@ import { postMessageQuarantine, workPreflight, type WorkPolicy } from "../src/wo
 const seed: WorkPolicy = {version:1,source:{url:"https://docs.google.com/spreadsheets/d/test",revision:"old"},items:[]};
 const row = ["closed","https://example.com/decision","testing","https://app.factory.ai/sessions/existing-owner","capability","pending",'["capstone homework"]',false,true,'[]'];
 const with_=(i:number,v:string|boolean)=>{const r=[...row];r[i]=v;return r;};
+const batch = (rows: unknown[][], labels: unknown[][] = []) => ({valueRanges:[{values:rows},{values:labels}]});
+test("a throttled owning read recovers before dispatch",async()=>{
+ let retries=0;
+ const base=reader([row]);
+ const policy=await liveWorkPolicy(seed,"unused",async path=>{
+  if(path.startsWith("/v4/")&&retries++===0) return new Response("private quota detail",{status:429,headers:{"Retry-After":"0"}});
+  return base(path);
+ });
+ assert.equal(retries,2);
+ assert.equal(policy.source.revision,"2");
+ assert.equal(workPreflight(policy,{action:"continue",capabilityId:"capability"},"existing-owner").allowed,true);
+});
 test("trusted source-only rows preserve closure without creating ownership or blocking unrelated posts",async()=>{
  const url="https://docs.google.com/document/d/log/edit";
  const configured: WorkPolicy={...seed,source:{...seed.source,decisionLogUrl:url,companyToolBuilderSession:"builder",
   decisionRecoveryFallback:[{id:"gap-001",recovery:"closed",decisionId:"close",aliases:["Original workshop"],sourceUrl:url}]}};
  const closure=["closed",url,"Source closure only. Implementation unchanged."];
  const partial=with_(5,"");
- const read=async(path:string)=>new Response(JSON.stringify(path.includes("A%3AB")
-  ? {values:[[],["GAP-001","Original workshop"],["GAP-002","Unregistered closure"],["GAP-003","Partial row"],["GAP-004","Complete row"]]}
-  : path.includes("/values/")?{values:[[],closure,closure,[...partial.slice(0,3),"https://app.factory.ai/sessions/partial-owner","partial-key",...partial.slice(5)],row]}
-  : {version:"2"}));
+ let sheetReads=0;
+ const read=async(path:string)=>{
+  if(!path.includes("/values:batchGet")) return Response.json({version:"2"});
+  sheetReads++;
+  assert.deepEqual(new URL(`https://sheets.googleapis.com${path}`).searchParams.getAll("ranges"),["'Gap Build List'!K:T","'Gap Build List'!A:B"]);
+  return Response.json(batch(
+   [[],closure,closure,[...partial.slice(0,3),"https://app.factory.ai/sessions/partial-owner","partial-key",...partial.slice(5)],row],
+   [[],["GAP-001","Original workshop"],["GAP-002","Unregistered closure"],["GAP-003","Partial row"],["GAP-004","Complete row"]]));
+ };
  const p=await liveWorkPolicy(configured,"unused",read);
+ assert.equal(sheetReads,1);
  assert.deepEqual(p.source.decisionAuthority?.sourceOnlyClosures,["gap-001"]);
  assert.equal(workPreflight(p,{action:"source_search",capabilityId:"gap-001"}).code,"SOURCE_RECOVERY_CLOSED");
  assert.equal(workPreflight(p,{action:"continue",capabilityId:"gap-001"},"builder").allowed,false);
@@ -31,7 +49,7 @@ test("trusted source-only rows preserve closure without creating ownership or bl
  assert.equal(workPreflight(p,{action:"continue",capabilityId:"capability"},"existing-owner").allowed,true);
 });
 function reader(rows: unknown[][], versions = ["2","2"]) {
- return async (path: string) => new Response(JSON.stringify(path.includes("/values/") ? {values:[[],...rows]} : {version:versions.shift()}));
+ return async (path: string) => Response.json(path.includes("/values:batchGet") ? batch([[],...rows]) : {version:versions.shift()});
 }
 test("every dispatch reads live ownership, installed state and stable version",async()=>{
  const first = await liveWorkPolicy(seed,"unused",reader([row]));
@@ -69,7 +87,7 @@ test("editing the Gap recovery cell cannot supersede the founder's recorded clos
   {id:"capability",aliases:["capstone homework"],sourceRecovery:"closed" as const,decisionUrl:url,ownerSession:"existing-owner",implementation:"testing",installed:false,replacementApproved:true,evidence:[]}
  ]};
  const opened=[...row];opened[0]="open";opened[1]="not-a-verified-decision";
- const read=async(path:string)=> path.includes("/export") ? new Response(text) : new Response(JSON.stringify(path.includes("/values/")?{values:[[],opened]}:{version:path.includes("founder-log")?"9":"2"}));
+ const read=async(path:string)=> path.includes("/export") ? new Response(text) : Response.json(path.includes("/values:batchGet")?batch([[],opened]):{version:path.includes("founder-log")?"9":"2"});
  const p=await liveWorkPolicy(protectedSeed,"unused",read);
  assert.equal(p.items[0]!.sourceRecovery,"closed");
  assert.equal(p.items[0]!.decisionUrl,url);
@@ -79,7 +97,7 @@ test("editing the Gap recovery cell cannot supersede the founder's recorded clos
 test("authority outage stops recovery while retaining current approved implementation owner",async()=>{
  const opened=[...row];opened[0]="open";
  const configured={...seed,source:{...seed.source,decisionLogUrl:"https://docs.google.com/document/d/log/edit",founderDecisionActor:"Founder"}};
- const read=async(path:string)=>path.includes("/files/log")?new Response("unavailable",{status:503}):new Response(JSON.stringify(path.includes("/values/")?{values:[[],opened]}:{version:"2"}));
+ const read=async(path:string)=>path.includes("/files/log")?new Response("unavailable",{status:503}):Response.json(path.includes("/values:batchGet")?batch([[],opened]):{version:"2"});
  const p=await liveWorkPolicy(configured,"unused",read);
  assert.equal(p.source.decisionAuthority?.status,"unverified");
  assert.equal(workPreflight(p,{action:"source_search",capabilityId:"capability"}).code,"SOURCE_AUTHORITY_UNVERIFIED");
@@ -90,7 +108,7 @@ test("deleting a Gap implementation row cannot delete its recorded closure or in
  const receipt={id:"close",recordedAt:"2026-01-01T00:00:00.000Z",action:"close",founder:"Founder",supersedes:null,capabilities:[{id:"missing",aliases:["missing original"]}],provenance:{heading,quote,sourceUrl:url}};
  const text=`${heading}\n${quote}\nSOURCE RECOVERY DECISION BEGIN v1\n${JSON.stringify(receipt)}\nSOURCE RECOVERY DECISION END\n`;
  const configured={...seed,source:{...seed.source,decisionLogUrl:url,founderDecisionActor:"Founder",...await sourceAuthorityManifest(text,url,"Founder")}};
- const read=async(path:string)=>path.includes("/export")?new Response(text):new Response(JSON.stringify(path.includes("/values/")?{values:[[]]}:{version:"2"}));
+ const read=async(path:string)=>path.includes("/export")?new Response(text):Response.json(path.includes("/values:batchGet")?batch([[]]):{version:"2"});
  const p=await liveWorkPolicy(configured,"unused",read);
  assert.equal(workPreflight(p,{action:"source_search",capabilityId:"missing"}).code,"SOURCE_RECOVERY_CLOSED");
  assert.equal(workPreflight(p,{action:"continue",capabilityId:"missing"},"existing-owner").allowed,false);
@@ -105,7 +123,7 @@ test("receipt deletion or replay cannot advance the trusted history manifest",as
  const modified=original.replaceAll('"capability"','"unrelated"');
  for(const rows of [[{...row,0:"open"}],[]]) {
   const values=rows.length?[["open",...row.slice(1)]]:[];
-  const read=async(path:string)=>path.includes("/export")?new Response(modified):new Response(JSON.stringify(path.includes("/values/")?{values:[[],...values]}:{version:"99"}));
+  const read=async(path:string)=>path.includes("/export")?new Response(modified):Response.json(path.includes("/values:batchGet")?batch([[],...values]):{version:"99"});
   const p=await liveWorkPolicy(configured,"unused",read);
   assert.equal(p.source.decisionAuthority?.status,"unverified");
   assert.equal(workPreflight(p,{action:"source_search",capabilityId:"capability"}).code,"SOURCE_RECOVERY_CLOSED");
@@ -117,7 +135,7 @@ test("trusted fallback protects future closures after row loss and authority out
  const receipt={id:"future-close",recordedAt:"2026-01-01T00:00:00.000Z",action:"close",founder:"Founder",supersedes:null,capabilities:[{id:"future",aliases:["new class handout"]}],provenance:{heading,quote,sourceUrl:url}};
  const text=`${heading}\n${quote}\nSOURCE RECOVERY DECISION BEGIN v1\n${JSON.stringify(receipt)}\nSOURCE RECOVERY DECISION END\n`;
  const configured={...seed,source:{...seed.source,decisionLogUrl:url,founderDecisionActor:"Founder",...await sourceAuthorityManifest(text,url,"Founder")}};
- const read=async(path:string)=>path.includes("/files/log")?new Response("unavailable",{status:503}):new Response(JSON.stringify(path.includes("/values/")?{values:[[]]}:{version:"2"}));
+ const read=async(path:string)=>path.includes("/files/log")?new Response("unavailable",{status:503}):Response.json(path.includes("/values:batchGet")?batch([[]]):{version:"2"});
  const p=await liveWorkPolicy(configured,"unused",read);
  assert.equal(p.items[0]!.id,"future");assert.deepEqual(p.items[0]!.aliases,["new class handout"]);
  assert.equal(workPreflight(p,{action:"source_search",capabilityId:"future"}).code,"SOURCE_RECOVERY_CLOSED");
