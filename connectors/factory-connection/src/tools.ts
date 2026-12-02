@@ -1,6 +1,6 @@
 // One tool registry serves both the MCP connector (/mcp) and the Hub HTTP endpoint (/api/tools).
 import { z } from "zod";
-import { legacyIntent, postMessageOwnership, validPolicy, workPreflight } from "./work-preflight.ts";
+import { legacyIntent, postMessageQuarantine, validPolicy, workPreflight } from "./work-preflight.ts";
 import { orderedWorkPolicy } from "./ordered-work-policy.ts";
 import { HubHealthRefreshError, refreshHubSystemHealth, type HubHealthRefreshEnv } from "./hub-health-refresh.ts";
 import {
@@ -685,6 +685,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 	if (!t) return { ok: false as const, status: 404, error: `Unknown tool ${name}` };
 	const parsed = t.schema.safeParse(args ?? {});
 	if (!parsed.success) return { ok: false as const, status: 400, error: parsed.error.message };
+	const factory = new Factory(env.FACTORY_API_KEY);
 	try {
 		if (["create_session", "post_message", "start_and_watch", "work_preflight"].includes(name)) {
 			const a = parsed.data as any;
@@ -693,7 +694,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 			let policy = seed;
 			if (env.WORK_POLICY_LIVE === "required" && !env.GOOGLE_SA_KEY) return {ok: false as const, status: 503, error: "Live policy credentials unavailable; stale policy is never used."};
 			if (env.GOOGLE_SA_KEY) {
-				try { policy = await orderedWorkPolicy(seed, env.GOOGLE_SA_KEY, new Factory(env.FACTORY_API_KEY)); }
+				try { policy = await orderedWorkPolicy(seed, env.GOOGLE_SA_KEY, factory); }
 				catch (e) {
 					// Name the refusal when it is one of this check's own fixed messages, so a data fault is not mistaken for an outage. No upstream bodies or secrets are echoed.
 					const own = e instanceof Error && /^(Incomplete owning|Conflicting duplicate|Owning record|Invalid live|Invalid owning|Existing )/.test(e.message) ? ` Reason: ${e.message}.` : "";
@@ -701,23 +702,35 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 				}
 			}
 			const text = [a.firstMessage, a.text, a.message, ...(a.files ?? []).filter((x: any) => x.kind === "text").map((x: any) => x.data)].filter(Boolean).join("\n");
-			const legacy = legacyIntent(policy, text);
-			// A positive legacy search/build cannot be disguised by metadata claiming inspection.
+			const legacy = legacyIntent(policy, text, name === "post_message");
+			// A detected legacy request cannot be disguised by less restrictive metadata.
 			const intent = legacy ?? a.workIntent;
 			if (intent) {
 				const result = workPreflight(policy, intent, a.sessionId);
 				if (name === "work_preflight") return { ok: true as const, status: 200, result: {...result, ...(intent.action === "inspect" ? {policy} : {})} };
 				if (!result.allowed) return { ok: false as const, status: 409, error: result.reason, detail: result };
 			}
-			if (name === "post_message" && env.GOOGLE_SA_KEY) {
-				const refusal = postMessageOwnership(policy, a.sessionId, text);
+			if (name === "post_message") {
+				if (legacy?.action === "continue" && a.workIntent) {
+					const explicit = workPreflight(policy, a.workIntent, a.sessionId);
+					if (!explicit.allowed) return {ok:false as const,status:409,error:explicit.reason,detail:explicit};
+				}
+				const refusal = postMessageQuarantine(policy, a.sessionId, text);
 				if (refusal) return {ok:false as const,status:409,error:refusal};
+				if (!/^[\w-]+$/.test(a.sessionId)) return {ok:false as const,status:400,error:"Invalid Factory session ID."};
+				// Gap dispositions establish capability ownership, not whether a recipient exists.
+				// Look up the exact ID, including CTB, without depending on a title or a recent-list window.
+				const target = await factory.call("GET", `/api/v0/sessions/${a.sessionId}`);
+				if (target?.sessionId !== a.sessionId)
+					return {ok:false as const,status:503,error:"Factory did not verify the requested session."};
+				if (target.sessionSettings?.archivedAt || target.archivedAt)
+					return {ok:false as const,status:409,error:"The target Factory session is archived."};
 			}
 			if (!intent && ["create_session", "start_and_watch"].includes(name) && [a.firstMessage, a.message].some(x => typeof x === "string" && x.trim())) {
 				return {ok:false as const,status:409,error:"New assignments require an explicit reconciled work intent before a session starts.",detail:{code:"NEW_WORK_PREFLIGHT_REQUIRED",checks:policy.checks}};
 			}
 		}
-		const result = await t.run(parsed.data, new Factory(env.FACTORY_API_KEY), env);
+		const result = await t.run(parsed.data, factory, env);
 		return { ok: true as const, status: 200, result };
 	} catch (e) {
 		if (e instanceof HubHealthRefreshError) {

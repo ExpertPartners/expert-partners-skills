@@ -72,18 +72,16 @@ export function workPreflight(policy: WorkPolicy, intent: WorkIntent, targetSess
 }
 
 /** An unrelated malformed row cannot block dispatch to an established owner. */
-export function postMessageOwnership(policy: WorkPolicy, target: string, text: string): string | undefined {
+export function postMessageQuarantine(policy: WorkPolicy, target: string, text: string): string | undefined {
  const lower = text.toLowerCase();
  if (policy.malformed?.some(row=>row.ownerSession===target ||
   [...row.ids,...row.aliases].some(label=>lower.includes(label.toLowerCase()))))
   return "The targeted owning disposition is incomplete. Repair the existing record before dispatch.";
- if (target!==policy.source.companyToolBuilderSession && !policy.items.some(item=>item.ownerSession===target))
-  return "The target session is not an established owner in the live policy.";
 }
 
 /** A backstop for legacy free-text dispatches. Explicit metadata is the complete contract;
  * arbitrary natural-language/tool routes cannot be proven equivalent to that contract. */
-export function legacyIntent(policy: WorkPolicy, text: string): WorkIntent | null {
+export function legacyIntent(policy: WorkPolicy, text: string, checkContinuation = false): WorkIntent | null {
  const lower = text.toLowerCase();
  const search = /\b(search|hunt|recover|find|locate)\b[^.!?\n]{0,140}\b(original|video|homework|replay|source|capstone|build 101)\b/i;
  const build = /^\s*(?:please\s+)?(?:build(?!\s+101\b)|commission|rebuild|create|implement)\b|\b(?:please|you must|need you to|want you to|your task is to)\s+(?:build(?!\s+101\b)|commission|rebuild|create|implement)\b/i;
@@ -100,6 +98,13 @@ export function legacyIntent(policy: WorkPolicy, text: string): WorkIntent | nul
    return {action: "source_search", capabilityId: "unreconciled-source"};
   if (/\b(commission|start|create)\b.{0,140}\b(replacement build|reconstruction build|duplicate build)\b/.test(sentence))
    return {action: "replacement_build", capabilityId: "unreconciled-build"};
+ }
+ if (checkContinuation) {
+  const clauses = lower.split(/[.!?\n;#]+/).filter(s=>/^\s*(?:please\s+)?(?:continue|resume)\b/.test(s));
+  const matches = policy.items.filter(i=>clauses.some(s=>[i.id,...i.aliases].some(a=>s.includes(a.toLowerCase()))));
+  // A single post can be preflighted for one listed continuation at a time.
+  if (matches.length>1) return {action:"replacement_build",capabilityId:"unreconciled-build"};
+  if (matches.length===1) return {action:"continue",capabilityId:matches[0].id};
  }
  return null;
 }
