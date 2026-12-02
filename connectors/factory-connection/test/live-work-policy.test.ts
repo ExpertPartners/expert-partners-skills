@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sourceDecisionDigest, sourceAuthorityManifest } from "../src/source-decision-authority.ts";
 import { liveWorkPolicy } from "../src/live-work-policy.ts";
-import { postMessageOwnership, workPreflight, type WorkPolicy } from "../src/work-preflight.ts";
+import { postMessageQuarantine, workPreflight, type WorkPolicy } from "../src/work-preflight.ts";
 const seed: WorkPolicy = {version:1,source:{url:"https://docs.google.com/spreadsheets/d/test",revision:"old"},items:[]};
 const row = ["closed","https://example.com/decision","testing","https://app.factory.ai/sessions/existing-owner","capability","pending",'["capstone homework"]',false,true,'[]'];
 const with_=(i:number,v:string|boolean)=>{const r=[...row];r[i]=v;return r;};
@@ -23,11 +23,11 @@ test("trusted source-only rows preserve closure without creating ownership or bl
  for(const capabilityId of ["gap-002","partial-key"]) {
   assert.equal(workPreflight(p,{action:"continue",capabilityId},"builder").code,"INCOMPLETE_OWNING_DISPOSITION");
  }
- assert.equal(postMessageOwnership(p,"builder","Release receipt is ready."),undefined);
- assert.equal(postMessageOwnership(p,"existing-owner","Release receipt is ready."),undefined);
- assert.match(postMessageOwnership(p,"builder","GAP-002 needs work.")!,/incomplete/);
- assert.match(postMessageOwnership(p,"partial-owner","Release receipt is ready.")!,/incomplete/);
- assert.match(postMessageOwnership(p,"unknown-owner","Release receipt is ready.")!,/not an established owner/);
+ assert.equal(postMessageQuarantine(p,"builder","Release receipt is ready."),undefined);
+ assert.equal(postMessageQuarantine(p,"existing-owner","Release receipt is ready."),undefined);
+ assert.match(postMessageQuarantine(p,"builder","GAP-002 needs work.")!,/incomplete/);
+ assert.match(postMessageQuarantine(p,"partial-owner","Release receipt is ready.")!,/incomplete/);
+ assert.equal(postMessageQuarantine(p,"not-listed-in-gaps","Release receipt is ready."),undefined);
  assert.equal(workPreflight(p,{action:"continue",capabilityId:"capability"},"existing-owner").allowed,true);
 });
 function reader(rows: unknown[][], versions = ["2","2"]) {
