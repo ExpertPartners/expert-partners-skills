@@ -76,7 +76,18 @@ Prompt:
 The complete work request goes here.
 ```
 
-Use an existing session UUID instead of `new` to send a follow-up, including into an archived session, which the bridge reopens and the close-out archives again. Read `<Request>.json` in Receipts for its session ID, link, message ID and status. `accepted` confirms submission, not completed work. Read `<Request>-completion.json` for the finished result: every session the inbox starts publishes that completion receipt and then archives itself, so a session still unarchived has unfinished bookkeeping. Never tell a session not to archive. The request moves to Done after receipt publication. New instructions and revisions use new Request IDs. Local receipt mirrors are under `~/.factory/session-inbox/receipts`. No key goes in a request. The M4 LaunchAgent resolves it from 1Password only at runtime. See [Factory Inbox](https://github.com/ExpertPartners/expert-partners-skills/blob/main/tools/factory-inbox/README.md) for installation, failure handling and tests.
+Use an existing session UUID instead of `new` to send a follow-up, including into an archived session, which the bridge reopens. Read `<Request>.json` in Receipts for its session ID, link, message ID and status. `accepted` confirms submission, not completed work. `rejected` in `<Request>-rejected.json` means the session is not served on that Mac and nothing was sent: correct the Session or Mac line in the same file with the same Request ID, using `find_owner` rather than a guess. Read `<Request>-completion.json` for the finished result: every session the inbox messages publishes that completion receipt, and only a session the inbox started then archives itself. Never tell a session the inbox started not to archive.
+
+An AI-to-AI operational handoff (a repair, a raw receipt, a parser error, a deploy detail) goes to the accountable owner's existing session, never a founder chat. Add these lines after `Mac:` and before `Prompt:`:
+
+```text
+Handoff: operational
+Reference: <a fresh UUID>
+Record: <the existing https Docs, Drive or GitHub record>
+Next-Action: <what the owner does next, one line>
+```
+
+The receipt reports `delivery` from a read of the recipient thread, and `acknowledgement` and `outcome` stay `unverified` until the owner records them in the existing record. A handoff addressed to a founder-facing session is `not_sent` with the next step in its receipt. A request without these lines is delivered unchanged, but it gets no founder-facing protection. The request moves to Done after receipt publication. New instructions and revisions use new Request IDs. Local receipt mirrors are under `~/.factory/session-inbox/receipts`. No key goes in a request. The M4 LaunchAgent resolves it from 1Password only at runtime. See [Factory Inbox](https://github.com/ExpertPartners/expert-partners-skills/blob/main/tools/factory-inbox/README.md) for installation, failure handling and tests.
 
 ## North quick how-to
 

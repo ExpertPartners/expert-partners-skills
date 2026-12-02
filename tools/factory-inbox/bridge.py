@@ -138,9 +138,9 @@ def read_secret(reference, op):
         raise BridgeError("1Password runtime read failed; no credential output recorded.") from None
 
 
-def close_out(request_id, session_id, python, bridge, config):
-    """Close-out for sessions this bridge created: completion receipt first, then the
-    session archives itself. Existing sessions get no close-out or archive instruction."""
+def close_out(request_id, session_id, python, bridge, config, archives=True):
+    """Completion receipt first, then a session this bridge created archives itself.
+    An existing session publishes the same receipt and stays open."""
     command = " ".join(
         shlex.quote(part)
         for part in [
@@ -160,8 +160,12 @@ def close_out(request_id, session_id, python, bridge, config):
         "\n\n---\nFactory Inbox close-out. When the requested work is finished, replace "
         "<one line result> with one line naming the result, run this command, and stop.\n"
         f"{command}\n"
-        "It publishes your completion receipt to the Factory Inbox Receipts folder and then "
-        "archives this session. Archive only after the work itself is done."
+        "It publishes your completion receipt to the Factory Inbox Receipts folder"
+        + (
+            " and then archives this session. Archive only after the work itself is done."
+            if archives
+            else " and leaves this session open. Do not archive this session."
+        )
     )
 
 
@@ -320,6 +324,16 @@ class Http:
                     "Receipt ID exists outside the configured Receipts folder."
                 ) from None
 
+    def replace(self, receipt, file_id):
+        self.call(
+            "PATCH",
+            "https://www.googleapis.com/upload/drive/v3/files/" + file_id,
+            google=True,
+            params={"uploadType": "media", "supportsAllDrives": "true"},
+            headers={"Content-Type": "text/plain; charset=UTF-8"},
+            data=json.dumps(receipt, indent=2).encode(),
+        )
+
     def receipt_id(self):
         return self.drive(
             "GET", "/files/generateIds", params={"count": 1, "space": "drive"}
@@ -463,8 +477,9 @@ class Worker:
             state["phase"] = "sending"
             save(journal, state)
             body = handoff_message(request) if operational else request["Prompt"]
-            if state.get("origin") == "new":
-                body += close_out(rid, state["session_id"], *self.close_out)
+            body += close_out(
+                rid, state["session_id"], *self.close_out, archives=state.get("origin") == "new"
+            )
             try:
                 result = self.api.factory(
                     "POST",
@@ -594,11 +609,17 @@ class Worker:
             save(journal, state)
         receipt["receipt_link"] = "https://drive.google.com/file/d/" + state["receipt_id"] + "/view"
         save(self.state / "receipts" / (rid + ".json"), receipt)
+        signature = f"{receipt['status']}|{receipt.get('delivery')}"
         if not state.get("published"):
             self.api.publish(
                 receipt, self.config["receipts_id"], state["receipt_id"], rid + ".json"
             )
-            state["published"] = True
+            state.update(published=True, published_signature=signature)
+            save(journal, state)
+        elif state.get("published_signature", signature) != signature:
+            # Reconciliation changed the outcome; the canonical receipt must not stay stale.
+            self.api.replace(receipt, state["receipt_id"])
+            state["published_signature"] = signature
             save(journal, state)
         # Also move duplicate copies of the exact request without resending it.
         self.api.move_done(file["id"], self.config)

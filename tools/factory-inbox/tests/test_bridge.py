@@ -25,6 +25,7 @@ class FakeAPI:
         self.thread = []
         self.lose_post = False
         self.missing = set()
+        self.replaced = []
         self.elsewhere = False
 
     def factory(self, method, path, body=None):
@@ -51,6 +52,9 @@ class FakeAPI:
         if self.fail == "publish":
             raise bridge.BridgeError("offline")
         self.published.append(name)
+
+    def replace(self, receipt, file_id):
+        self.replaced.append((file_id, receipt["status"]))
 
     def move_done(self, file_id, config):
         if self.fail == "move":
@@ -350,10 +354,13 @@ class BridgeTests(unittest.TestCase):
         self.worker.finish("follow", SID, "done")
         self.assertNotIn("archivedAt", json.loads(self.settings().read_text()))
 
-    def test_existing_session_gets_no_close_out_and_is_never_archived(self):
+    def test_existing_session_gets_a_non_archiving_close_out_and_is_never_archived(self):
         receipt = self.worker.process(self.file, self.request("test", SID))
         sent = self.posts()[0]["text"]
-        self.assertEqual(sent, "Do this\nand this.")
+        self.assertTrue(sent.startswith("Do this\nand this.\n\n---\nFactory Inbox close-out."))
+        self.assertIn("--finish test --session " + SID, sent)
+        self.assertIn("leaves this session open", sent)
+        self.assertNotIn("archives this session", sent)
         self.assertNotIn("archives itself", receipt["meaning"])
         self.assertEqual(receipt["classification"], "unclassified")
         completion = self.worker.finish("test", SID, "done")
@@ -395,8 +402,8 @@ class BridgeTests(unittest.TestCase):
         sent = self.posts()[0]["text"]
         self.assertTrue(sent.startswith(f"Operational handoff {REF}\nExisting record: {RECORD}\n"))
         self.assertIn("Next action: Fix and reply in this thread.", sent)
-        self.assertTrue(sent.endswith("Repair the parser."))
-        self.assertNotIn("--finish", sent)
+        self.assertIn("Repair the parser.\n\n---\nFactory Inbox close-out.", sent)
+        self.assertIn("leaves this session open", sent)
         self.assertEqual(receipt["status"], "accepted")
         self.assertEqual(receipt["delivery"], "verified")
         self.assertEqual(receipt["acknowledgement"], "unverified")
@@ -427,6 +434,19 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "uncertain")
         self.assertEqual(len(self.posts()), 1)
 
+    def test_reconciled_outcome_replaces_the_published_receipt(self):
+        self.api.lose_post = True
+        with patch.object(self.worker, "delivered", return_value="not_found"):
+            self.worker.process(self.file, self.handoff())
+        self.assertEqual(self.api.replaced, [])
+        receipt = self.worker.process({**self.file, "id": "duplicate"}, self.handoff())
+        self.assertEqual((receipt["status"], receipt["delivery"]), ("accepted", "verified"))
+        self.assertEqual(self.api.published, ["test.json"])
+        self.assertEqual(self.api.replaced, [("receipt", "accepted")])
+        self.worker.process({**self.file, "id": "third"}, self.handoff())
+        self.assertEqual(len(self.api.replaced), 1)
+        self.assertEqual(len(self.posts()), 1)
+
     def test_operational_handoff_to_founder_facing_session_is_not_sent_and_says_where_to_go(self):
         self.config["founder_facing_sessions"] = [SID]
         bridge.save(self.settings(), {"archivedAt": "2026-11-09T00:00:00.000Z"})
@@ -451,7 +471,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "accepted")
         self.assertTrue(receipt["founder_facing"])
         self.assertIn("compatibility", receipt["limitation"])
-        self.assertEqual(self.posts()[0]["text"], "Do this\nand this.")
+        self.assertTrue(self.posts()[0]["text"].startswith("Do this\nand this.\n\n---\n"))
 
     def test_follow_up_to_a_live_session_touches_no_archive_state(self):
         bridge.save(self.settings(), {"model": "auto"})
