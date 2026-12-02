@@ -1,6 +1,6 @@
 // One tool registry serves both the MCP connector (/mcp) and the Hub HTTP endpoint (/api/tools).
 import { z } from "zod";
-import { legacyIntent, validPolicy, workPreflight } from "./work-preflight.ts";
+import { legacyIntent, postMessageOwnership, validPolicy, workPreflight } from "./work-preflight.ts";
 import { orderedWorkPolicy } from "./ordered-work-policy.ts";
 import { HubHealthRefreshError, refreshHubSystemHealth, type HubHealthRefreshEnv } from "./hub-health-refresh.ts";
 import {
@@ -700,13 +700,18 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 					return {ok: false as const, status: 503, error: `Live owning dispositions unavailable or changing.${own} Retry preflight; stale policy is never used.`};
 				}
 			}
-			const legacy = legacyIntent(policy, [a.firstMessage, a.text, a.message, ...(a.files ?? []).filter((x: any) => x.kind === "text").map((x: any) => x.data)].filter(Boolean).join("\n"));
+			const text = [a.firstMessage, a.text, a.message, ...(a.files ?? []).filter((x: any) => x.kind === "text").map((x: any) => x.data)].filter(Boolean).join("\n");
+			const legacy = legacyIntent(policy, text);
 			// A positive legacy search/build cannot be disguised by metadata claiming inspection.
 			const intent = legacy ?? a.workIntent;
 			if (intent) {
 				const result = workPreflight(policy, intent, a.sessionId);
 				if (name === "work_preflight") return { ok: true as const, status: 200, result: {...result, ...(intent.action === "inspect" ? {policy} : {})} };
 				if (!result.allowed) return { ok: false as const, status: 409, error: result.reason, detail: result };
+			}
+			if (name === "post_message" && env.GOOGLE_SA_KEY) {
+				const refusal = postMessageOwnership(policy, a.sessionId, text);
+				if (refusal) return {ok:false as const,status:409,error:refusal};
 			}
 			if (!intent && ["create_session", "start_and_watch"].includes(name) && [a.firstMessage, a.message].some(x => typeof x === "string" && x.trim())) {
 				return {ok:false as const,status:409,error:"New assignments require an explicit reconciled work intent before a session starts.",detail:{code:"NEW_WORK_PREFLIGHT_REQUIRED",checks:policy.checks}};
