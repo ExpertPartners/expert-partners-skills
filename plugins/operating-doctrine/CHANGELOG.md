@@ -1,3 +1,6 @@
+## 3.22.19 - 2026-12-02
+
+workspace-instruction-builder: shared digests, per-platform retrieval pointers, a 7,000-character ChatGPT counterpart cap and a 3,000-character Claude organization cap, plus a resumable batch with shared, department and employee propagation scopes, a reread guard, readback recording and a drift report.
 ## 3.22.18 - 2026-12-02
 
 Apply the approved Phase 1A inspect-and-implement directive without a separate audit or approval stage, preserving owner, access, recovery and full-read safeguards.
