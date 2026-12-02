@@ -1,3 +1,6 @@
+## 3.22.18 - 2026-12-02
+
+Apply the approved Phase 1A inspect-and-implement directive without a separate audit or approval stage, preserving owner, access, recovery and full-read safeguards.
 ## 3.22.17 - 2026-12-02
 
 Stop shipping retired skill stubs and route routine tool selection to the responsible AI owner, with Factory first and founder-reserved decisions unchanged.
