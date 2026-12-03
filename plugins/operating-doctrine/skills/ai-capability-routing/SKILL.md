@@ -62,7 +62,7 @@ Work these steps in order. Size each one to the job.
    - Persistent specialist with a lasting role, recurring judgment and its own working context. An AI employee, bot or agent.
    - Finding and synthesizing current outside information. A research process.
    - Event-driven, repeatable plumbing with no judgment. Deterministic orchestration in an automation runtime, with no model where none is needed.
-   - Code, repository, integration or infrastructure change. Implementation. Name the lane in one line, an existing Factory Workstream (found with `find_owner`), a new Workstream with a brief for Allison, or a bounded one-off job for Claude Code or Codex with the recommended model. Replit only hosts and its agent never builds. Never report subscription balances or choose between Claude Code and Codex (Decision Log November 29, 2026, factory-operator holds the model guide).
+   - Code, repository, integration or infrastructure change. Implementation. Name the lane in one line, an existing Factory Workstream (found with `find_owner`), a new Workstream with a brief for Allison, or a bounded one-off job for Claude Code or Codex with the recommended model. The responsible AI owner chooses among existing authorized implementation tools, with Factory first. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Allison retains additional spending and founder-reserved matters. Never report subscription balances. See factory-operator for the model guide (Decision Log December 1 and 2, 2026).
    - Discovery, navigation, explanation or status. A human view over truth owned elsewhere.
    Platform names are examples to check, never capability guarantees.
 

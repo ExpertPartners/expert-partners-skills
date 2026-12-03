@@ -48,7 +48,7 @@ Every Claude Code job, Codex job and Claude Code Projects thread writes a starte
 
 Usage credits are never a constraint. Never cap, pause or slow work, or raise credit or spend caps as a risk; Allison adds credits as needed. Actual provider limits do not change that rule. Projects auto-continue when limits reset.
 
-Build routing (Decision Log December 1, 2026). The responsible AI owner chooses the implementation tool for routine work among existing authorized capabilities, with Factory first. Allison retains additional spending and founder-reserved matters. Replit remains hosting-only pending Allison’s decision. Reuse existing owners and Workstreams, use Factory Auto Model, and name the selected lane and model in one line.
+Build routing (Decision Log December 1 and 2, 2026). The responsible AI owner chooses the implementation tool for routine work among existing authorized capabilities, with Factory first. Allison retains additional spending and founder-reserved matters. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Reuse existing owners and Workstreams, use Factory Auto Model, and name the selected lane and model in one line.
 
 ### Model guide for bounded jobs
 

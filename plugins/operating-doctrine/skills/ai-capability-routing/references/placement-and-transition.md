@@ -33,7 +33,7 @@ When one outcome needs more than one system, each gets exactly one job. For a sk
 
 1. Discover. Name the outcome, run the owner checks and gather current capability evidence. Build nothing while the owner is unclear.
 2. Place. Choose the home and say why. Name the canonical source, operating owner, execution surface, human view and delivery surface.
-3. Launch. Coordinate the smallest build that establishes the capability in its home, through its named lane (a Factory Workstream for continuing multi-part work, or a bounded Claude Code or Codex job, never Replit's agent) and the build-standard skill. Write the acceptance criteria first.
+3. Launch. Coordinate the smallest build that establishes the capability in its home, through its named lane (a Factory Workstream for continuing multi-part work, or another existing authorized route the responsible AI owner chooses, including Claude Code, Codex or Replit's agent) and the build-standard skill. Write the acceptance criteria first.
 4. Prove. Verify in the destination itself. Keep the five kinds of evidence apart.
 5. Reconcile. Bring the existing records up to date and make sure the human view points to the source. A destination's settings screen never becomes a second truth.
 6. Transition. Hand day-to-day work to the owner. The room keeps only what still belongs to it, such as open cross-system issues. If nothing remains, recommend closing it.
