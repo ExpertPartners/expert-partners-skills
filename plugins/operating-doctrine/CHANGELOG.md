@@ -1,3 +1,6 @@
+## 3.22.24 - 2026-12-03
+
+Restore Replit's agent as an available implementation route under the December 2 decision. Factory remains the first assumption, the responsible AI owner chooses among existing authorized tools, and additional spending stays founder-reserved.
 ## 3.22.23 - 2026-12-02
 
 The Control Room direct line in factory-operator now documents operational handoffs. These are the Handoff, Reference, Record and Next-Action lines that route AI-to-AI work to the accountable owner instead of a founder chat. It also documents the rejected receipt for a session that the requested Mac does not serve. Follow-ups to existing sessions publish a completion receipt and stay open.
