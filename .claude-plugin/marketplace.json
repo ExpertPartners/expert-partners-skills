@@ -56,7 +56,7 @@
     {
       "name": "fractional-cfo",
       "source": "./plugins/fractional-cfo",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "description": "Read-only Fractional CFO reviews (weekly cash flow, runway and burn, monthly close) over canonical categories and entity separation, for Expert Partners LLC and Moxie Signature Group."
     },
     {

@@ -1,3 +1,6 @@
+## 0.1.6 - 2026-12-05
+
+Make weekly-cash-flow-review, runway-and-burn and monthly-close-review load entity-separation and canonical-categories with the Skill tool before any source access or calculation, report both as loaded, and stop with a blocker instead of applying remembered rules when either cannot load.
 ## 0.1.5 - 2026-12-05
 
 Keep bank-account attribution separate from business classification in runway and monthly close reports. Require dated balances or complete account-linked roll-forwards, retain unresolved-purpose cash movements, and label incomplete-period calculations without inventing Operating balances, current runway or verified net income.
