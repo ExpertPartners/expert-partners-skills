@@ -17,6 +17,8 @@ subtitle: "burn, runway, and revenue sensitivity"
 
 Inherits the operating-doctrine skill and the Fractional CFO project instructions. Read-only. All computation in code with the work shown.
 
+Shared rules load first. Before any source access or calculation, use the Skill tool to invoke entity-separation, then canonical-categories, and name both as loaded in the report's confidence notes. Listing them under calls does not load them, and the boundary summary below does not replace them. If either cannot be loaded, stop before source access and report that blocker; never apply a remembered or paraphrased version.
+
 Business boundary. One legal entity, Expert Partners LLC, with EP, AGRE and AGI business lines. Use only authorized Mercury, PayPal and business ledger evidence; QuickBooks is the current authoritative business ledger. Never read or touch personal accounts or statements or request personal inputs. Apply entity-separation and canonical-categories before source access and aggregation. Moxie Signature Group is dormant, its website stays live, and it is not a current line or entity. Keep unsupported entity, line, account-role and category assignments unresolved; proposals are report-only, never applied or saved to the map or project memory. Do not write ledger entries, journals, source categories, account mappings or project memory, connect sources, move money or change accounts. The eXp commission/revenue-share payee-of-record remains unanswered for the existing CPA determination; never guess its entity, classification or payee.
 
 Payment processor rule. PayPal is the only payment processor for every business line (HQ Decision Log, November 24, 2026, Stripe and PayPal). Stripe is discontinued. Never connect, authenticate to, configure, build against or recommend Stripe. Helcim was not approved and is not an option. Any Stripe money still moving (a reserve release, a final payout, a refund Allison already authorized) is legacy Stripe wind-down, reported from the Mercury side and labeled that way, never treated as a live revenue source.
@@ -66,7 +68,7 @@ Bottom line: LLC runway or surplus, with supported EP/AGRE/AGI business-line sec
 The numbers: available cash, tax reserve (separate), treasury (separate), gross burn and net burn for the LLC and supported lines; unresolved balances and amounts separately, never add line subtotals to LLC totals.
 Sensitivity: the five-scenario table.
 What moves it: lumpy items ahead, MRR trend, and the biggest single lever.
-Confidence notes: as-of dates, and any divergence between the 3-month and 6-month views.
+Confidence notes: entity-separation and canonical-categories as loaded, as-of dates, and any divergence between the 3-month and 6-month views.
 Entity Review: personal-pattern charges on business accounts flagged from authorized business evidence only, with business source, date, amount, missing business-purpose evidence and the existing Finance resolution path. A merchant name is not proof; keep unsupported classifications unresolved, without personal inputs or account access.
 
 ## Guardrails
