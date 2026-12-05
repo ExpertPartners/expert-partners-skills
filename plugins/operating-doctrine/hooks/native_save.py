@@ -256,12 +256,23 @@ def through_pending_call(messages, event):
     (for example orchestrator steering) cannot retract an announcement made before the call."""
     name, value = event.get("tool_name"), operation(event.get("tool_input") or {})
     wanted = event.get("tool_use_id")
+    answered = {
+        item.get("tool_use_id")
+        for message in messages
+        for item in message.get("content", [])
+        if isinstance(item, dict) and item.get("type") == "tool_result"
+    }
     by_id = by_input = None
     for index, message in enumerate(messages):
         if message.get("role") != "assistant":
             continue
         for item in message.get("content", []):
-            if not isinstance(item, dict) or item.get("type") != "tool_use":
+            # An answered call is an earlier run, never the call waiting on this hook.
+            if (
+                not isinstance(item, dict)
+                or item.get("type") != "tool_use"
+                or item.get("id") in answered
+            ):
                 continue
             if wanted and item.get("id") == wanted:
                 by_id = index

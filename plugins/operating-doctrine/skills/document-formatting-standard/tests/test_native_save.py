@@ -912,6 +912,16 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertIn(
             "Announce", json.dumps(self.check_rows(rows, tool_name="Execute", tool_input=WRITE))
         )
+        # An identical earlier call that already ran is not the pending one.
+        earlier = self.wrap(*announced, *call("Execute", WRITE, key="earlier"), steering)
+        for extra in ({}, {"tool_use_id": "earlier"}):
+            with self.subTest(earlier=extra):
+                self.assertIn(
+                    "Announce",
+                    json.dumps(
+                        self.check_rows(earlier, tool_name="Execute", tool_input=WRITE, **extra)
+                    ),
+                )
 
     def test_a_local_wrapper_cannot_run_the_formatter_around_the_guard(self):
         announced = skills() + [prose(f"I am saving the formatter pass into {NAME}.")]
