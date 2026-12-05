@@ -17,11 +17,13 @@ subtitle: "review the monthly close against bank and PayPal"
 
 Inherits the operating-doctrine skill and the Fractional CFO project instructions. Read-only: this skill reviews the close, it does not perform the close. It never posts, edits, or deletes anything in QuickBooks.
 
+Business boundary. One legal entity, Expert Partners LLC, with EP, AGRE and AGI business lines. Use only authorized Mercury, PayPal and business ledger evidence; QuickBooks is the current authoritative business ledger. Never read or touch personal accounts or statements or request personal inputs. Apply entity-separation and canonical-categories before source access and aggregation. Moxie Signature Group is dormant, its website stays live, and it is not a current line or entity. Keep unsupported entity, line, account-role and category assignments unresolved; proposals are report-only, never applied or saved to the map or project memory. Do not write ledger entries, journals, source categories, account mappings or project memory, connect sources, move money or change accounts. The eXp commission/revenue-share payee-of-record remains unanswered for the existing CPA determination; never guess its entity, classification or payee.
+
 Payment processor rule. PayPal is the only payment processor for every business line (HQ Decision Log, November 24, 2026, Stripe and PayPal). Stripe is discontinued. Never connect, authenticate to, configure, build against or recommend Stripe. Helcim was not approved and is not an option. Any Stripe money still moving (a reserve release, a final payout, a refund Allison already authorized) is legacy Stripe wind-down, reported from the Mercury side and labeled that way, never treated as a live revenue source.
 
 ## What this produces
 
-A close summary per entity that answers three questions: do the books match the bank, do the books match the payment processor, and what does the month actually say about the business.
+A close summary for Expert Partners LLC, with supported EP, AGRE and AGI business-line sections, that answers three questions: do the books match the bank, do the books match the payment processor, and what does the month actually say about the business.
 
 ## Steps
 
@@ -29,7 +31,7 @@ A close summary per entity that answers three questions: do the books match the 
 
 2. Pull QuickBooks: P&L for the period, balance sheet as of period end, cash flow statement, AR aging summary, AP aging summary. Pull the prior period P&L for comparison.
 
-3. Pull Mercury: getAccountStatements for the period for every account, plus listTransactions for the period as the detail layer.
+3. Pull Mercury: getAccountStatements for the period for authorized business accounts under Expert Partners LLC, plus listTransactions for the period as the detail layer.
 
 4. Pull PayPal: sales, subscription payments, invoice payments, refunds, fees, disputes, and transfers to the bank for the period.
 
@@ -47,14 +49,14 @@ A close summary per entity that answers three questions: do the books match the 
 
 Plain text, no bold, no dividers. Structure:
 
-Bottom line: the month in two or three sentences, per entity.
+Bottom line: the month in two or three sentences for the LLC, with supported EP/AGRE/AGI business-line sections; unresolved amounts separately, never add line subtotals to LLC totals.
 Cash reconciliation: clean, or the exception list.
 Revenue reconciliation: clean, or the exception list.
 P&L story: revenue, margin, net income, and the three biggest movers with drivers.
 AR and AP: aging exceptions past 60 days.
 Close quality flags: the bookkeeping cleanup list, ready to hand to the bookkeeper.
-Unmapped categories: proposed mappings added to the map, if any.
+Unmapped categories: unresolved items and report-only proposals, if any; no mapping persistence.
 
 ## Guardrails
 
-Entities never blend. Timing differences are labeled as timing, not errors. Every reconciling item shows both sides with amounts. If a QuickBooks report and the Mercury statement disagree, the report says so plainly; it never forces them to match. Fix paths are recommendations for the bookkeeper, not actions this skill takes.
+Business lines are not separate entities. Internal transfers are excluded from income/expense. Owner draws/distributions and contributions are equity, never expense or revenue. A supported personally paid business expense uses authorized business reimbursement evidence and shows expense plus due to owner; reimbursement clears the payable without a second expense or revenue. Flag conflicting ledger codes rather than carrying them into income/expense or writing corrections. Timing differences are labeled as timing, not errors. Every reconciling item shows both sides with amounts. If a QuickBooks report and the Mercury statement disagree, the report says so plainly; it never forces them to match. Fix paths are recommendations for the bookkeeper, not actions this skill takes.

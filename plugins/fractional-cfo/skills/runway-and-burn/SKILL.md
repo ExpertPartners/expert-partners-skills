@@ -17,22 +17,24 @@ subtitle: "burn, runway, and revenue sensitivity"
 
 Inherits the operating-doctrine skill and the Fractional CFO project instructions. Read-only. All computation in code with the work shown.
 
+Business boundary. One legal entity, Expert Partners LLC, with EP, AGRE and AGI business lines. Use only authorized Mercury, PayPal and business ledger evidence; QuickBooks is the current authoritative business ledger. Never read or touch personal accounts or statements or request personal inputs. Apply entity-separation and canonical-categories before source access and aggregation. Moxie Signature Group is dormant, its website stays live, and it is not a current line or entity. Keep unsupported entity, line, account-role and category assignments unresolved; proposals are report-only, never applied or saved to the map or project memory. Do not write ledger entries, journals, source categories, account mappings or project memory, connect sources, move money or change accounts. The eXp commission/revenue-share payee-of-record remains unanswered for the existing CPA determination; never guess its entity, classification or payee.
+
 Payment processor rule. PayPal is the only payment processor for every business line (HQ Decision Log, November 24, 2026, Stripe and PayPal). Stripe is discontinued. Never connect, authenticate to, configure, build against or recommend Stripe. Helcim was not approved and is not an option. Any Stripe money still moving (a reserve release, a final payout, a refund Allison already authorized) is legacy Stripe wind-down, reported from the Mercury side and labeled that way, never treated as a live revenue source.
 
 ## What this produces
 
-Per entity: net monthly burn or surplus, months of runway at current trajectory, and a sensitivity table showing how runway moves when revenue moves.
+For Expert Partners LLC, with supported EP, AGRE and AGI business-line sections: net monthly burn or surplus, months of runway at current trajectory, and a sensitivity table showing how runway moves when revenue moves. Do not imply each line is a separate legal entity or allocate shared cash without evidence.
 
 ## Definitions (use these exactly)
 
-Gross burn: total monthly cash outflows, excluding transfers.
-Net burn: gross burn minus monthly cash inflows. Negative net burn means the business is cash flow positive; say surplus, not negative burn.
+Gross burn: supported monthly operating cash outflows through canonical categories, excluding internal transfers, equity draws/distributions and payable settlements already represented by the original expense.
+Net burn: gross burn minus supported monthly operating cash inflows, excluding internal transfers and equity contributions. Negative net burn means the business is cash flow positive; say surplus, not negative burn.
 Runway: current available cash divided by net burn, in months. If net burn is a surplus, runway is not the framing; report the monthly surplus and cushion instead.
 Available cash: Mercury operating balances. Treasury balances get shown separately with a note on liquidity timing. Tax reserve balances are excluded from available cash and shown separately; spending the tax reserve is not runway.
 
 ## Steps
 
-1. Pull Mercury balances per account per entity, tagged as operating, treasury, or tax reserve based on account names and the systems map. If an account's role is ambiguous, tag it by best judgment, say so in the report and record the tag in project memory.
+1. Pull authorized Mercury business balances under Expert Partners LLC. Tag operating, treasury or tax reserve only from documented business account-purpose evidence. If an account's role is ambiguous, keep it unresolved, show the balance separately and exclude it from assigned available cash. Report the coverage gap and an evidence-based proposal; do not guess, apply a proposal or record a tag in project memory.
 
 2. Compute trailing burn from Mercury transactions: 3-month and 6-month trailing averages of inflows and outflows through canonical categories, transfers excluded. Show both windows; if they diverge more than 20 percent, name what changed. Legacy Stripe wind-down inflows (reserve releases, final payouts) are one-time and stay out of the trailing revenue run rate.
 
@@ -50,12 +52,12 @@ Available cash: Mercury operating balances. Treasury balances get shown separate
 
 Plain text, no bold, no dividers. Structure:
 
-Bottom line: runway or surplus per entity in one sentence each.
-The numbers: available cash, tax reserve (separate), treasury (separate), gross burn, net burn, per entity.
+Bottom line: LLC runway or surplus, with supported EP/AGRE/AGI business-line sections.
+The numbers: available cash, tax reserve (separate), treasury (separate), gross burn and net burn for the LLC and supported lines; unresolved balances and amounts separately, never add line subtotals to LLC totals.
 Sensitivity: the five-scenario table.
 What moves it: lumpy items ahead, MRR trend, and the biggest single lever.
 Confidence notes: as-of dates, and any divergence between the 3-month and 6-month views.
 
 ## Guardrails
 
-Never blend entities. Never count the tax reserve as spendable. Never present a single-point runway number without the sensitivity table. Projections are trailing-average extrapolations, and the report says so; this skill does not predict revenue, it shows what current trajectory implies.
+Business lines are not separate entities. Owner draws/distributions and contributions are equity, never expense or revenue. A supported personally paid business expense uses authorized business reimbursement evidence and shows expense plus due to owner; reimbursement clears the payable without a second expense or revenue. Show equity funding, distributions and payable settlement cash effects separately from operating burn. Never count the tax reserve as spendable. Never present a single-point runway number without the sensitivity table. Projections are trailing-average extrapolations, and the report says so; this skill does not predict revenue, it shows what current trajectory implies.
