@@ -1,5 +1,0 @@
----
-operating-doctrine: patch
----
-
-The native save guard now accepts a plain announcement such as "I'll add the December 2 entry to the Decision Log" or "Recording the direction in the Run Log": add, insert, append and record count as save verbs when the same sentence and line names a document destination, so "I'll add a test to the suite" or a document noun in the next sentence does not. A formatter run is also announced by prose that names the target Doc's title without its bracketed tags, unless that sentence tags the title with a different version or tag set. On hosts whose user-facing reply is a sent message (SendUserMessage in Claude Code brief and cloud sessions, and Cowork's send_user_message), a successfully sent message counts as the announcement, because those hosts journal tool calls during a turn but assistant text only at its end. When only the announcement is missing, the refusal says the skills are already invoked, gives an example, and, when no prose since the request is recorded, names the sent-message route. Skill, target, authorization, revision and transcript-integrity checks are unchanged.
