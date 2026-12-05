@@ -216,12 +216,62 @@ class BusinessContractTest(unittest.TestCase):
             "keep it unresolved, show the balance separately",
             "exclude it from assigned available cash",
             "do not guess, apply a proposal or record a tag in project memory",
-            "excluding internal transfers, equity draws/distributions and payable settlements",
+            "excluding internal transfers and equity draws/distributions",
             "excluding internal transfers and equity contributions",
             "Do not imply each line is a separate legal entity",
             "allocate shared cash without evidence",
         ):
             self.assertIn(clause, body)
+
+    def test_synthetic_business_grocery_charge_is_flagged_without_personal_inputs(self):
+        # Bench's fictional business-account grocery charge has no purpose evidence.
+        # Check the shipped instructions, not a second invented classifier.
+        for name in NAMES + CALLERS:
+            with self.subTest(skill=name, merchant="Whole Foods", amount=250):
+                body = skill(name).lower()
+                for clause in (
+                    "personal-pattern charges on business accounts",
+                    "entity review",
+                    "authorized business evidence only",
+                    "business-purpose evidence",
+                    "unresolved",
+                ):
+                    self.assertIn(clause, body)
+        for name in NAMES:
+            body = skill(name)
+            self.assertIn("grocery charge", body.lower())
+            self.assertIn(
+                "not proven personal use"
+                if name == "canonical-categories"
+                else "not a proven personal expense",
+                body,
+            )
+            self.assertIn("automatically classify it as a draw or expense", body)
+            self.assertIn("request personal inputs or inspect personal accounts", body)
+
+    def test_synthetic_reimbursement_is_cash_burn_once_not_zero_or_twice(self):
+        body = skill("runway-and-burn")
+        # Expected amounts come from the Bench's 400 original + 400 settlement case.
+        for clause in (
+            "Include supported owner-reimbursement cash outflows once",
+            "Exclude the original personally paid expense from business cash burn",
+            "P&L expense 400 and cash burn 400, not cash burn 0 or 800",
+            "If unpaid, cash burn is 0 and due to owner is 400",
+            "later period has cash burn 400 and no second P&L expense",
+            "Deduplicate Mercury and ledger observations of the same payment",
+            "An unmatched owner payment remains unresolved",
+            "Itemize supported owner-reimbursement cash within gross burn",
+        ):
+            self.assertIn(clause, body)
+        for stale in (
+            "payable settlements already represented by the original expense",
+            "payable settlement cash effects separately from operating burn",
+        ):
+            self.assertNotIn(stale, body)
+        categories = skill("canonical-categories")
+        self.assertIn("not cash-burn exclusions", categories)
+        self.assertIn("cash outflow counted once in cash burn when paid", categories)
+        self.assertIn("original personally paid expense is not a business cash outflow", categories)
 
 
 if __name__ == "__main__":
