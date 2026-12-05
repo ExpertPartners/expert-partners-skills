@@ -42,6 +42,20 @@ def visible_progress(item):
     )
 
 
+def displayed_progress(row, content):
+    """Claude Code marks the row, not the block, when it shows thinking as progress updates."""
+    if row.get("thinkingDisplay") != "updates":
+        return content
+    return [
+        {**item, "progressUpdate": True}
+        if isinstance(item, dict)
+        and item.get("type") == "thinking"
+        and isinstance(item.get("thinking"), str)
+        else item
+        for item in content
+    ]
+
+
 def native_operation(name, value):
     """Normalize direct Codex shell tools, never an orchestrator's JavaScript."""
     if isinstance(value, dict):
@@ -196,6 +210,7 @@ def records(path):
                 content = [{"type": "text", "text": content}]
             if not isinstance(content, list) or not content:
                 raise ValueError("Invalid transcript content")
+            content = displayed_progress(row, content)
             meaningful = False
             for item in content:
                 if not isinstance(item, dict):
@@ -224,8 +239,37 @@ def records(path):
                 elif kind not in ("thinking", "redacted_thinking"):
                     raise ValueError("Unsupported transcript block")
             if meaningful:
-                result.append({**message, "content": content})
+                message = {**message, "content": content}
+                if (
+                    row.get("isMeta") is True
+                    and message["role"] == "user"
+                    and not any(x.get("type") == "tool_result" for x in content)
+                ):
+                    # Host-injected context (skill bodies, command caveats), not a user request.
+                    message["visibility"] = "meta"
+                result.append(message)
     return result
+
+
+def through_pending_call(messages, event):
+    """Evidence as of the pending call. A message that arrives while the call waits on this hook
+    (for example orchestrator steering) cannot retract an announcement made before the call."""
+    name, value = event.get("tool_name"), operation(event.get("tool_input") or {})
+    wanted = event.get("tool_use_id")
+    by_id = by_input = None
+    for index, message in enumerate(messages):
+        if message.get("role") != "assistant":
+            continue
+        for item in message.get("content", []):
+            if not isinstance(item, dict) or item.get("type") != "tool_use":
+                continue
+            if wanted and item.get("id") == wanted:
+                by_id = index
+            called, arguments = native_operation(item.get("name"), item.get("input"))
+            if called == name and operation(arguments) == value:
+                by_input = index
+    found = by_id if by_id is not None else by_input
+    return messages if found is None else messages[: found + 1]
 
 
 def operation(value):
@@ -1262,6 +1306,8 @@ def check(event, recheck=None):
             if event.get("stop_hook_active")
             else {"continue": False, "stopReason": reason}
         )
+    if kind == "PreToolUse":
+        messages = through_pending_call(messages, event)
     skills, writes, receipts, prose = evidence(messages, transcript)
     if kind == "PreToolUse" and (wrapped or is_write(event["tool_name"], event["tool_input"])):
         missing = SKILLS - skills
