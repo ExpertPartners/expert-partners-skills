@@ -1,3 +1,6 @@
+## 3.22.26 - 2026-12-05
+
+Reconcile advice and refusal guidance with Allison's informed platform and information-access decisions. Distinguish real requirements from recommendations, use existing capabilities before suggesting separate accounts or subscriptions, and preserve actual permissions, others' privacy, regulated-app money approval, requested professional judgment and founder-reserved spending.
 ## 3.22.25 - 2026-12-05
 
 The native save formatter now accepts the header text that Google Docs repeats when a table's header row is pinned and the table runs onto later pages. Before this change, the PDF check counted those repeated headers as a text mismatch and failed documents whose text was correct. Unpinned tables and any real text change still fail.
