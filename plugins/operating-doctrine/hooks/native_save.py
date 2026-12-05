@@ -771,15 +771,29 @@ def announcement(text):
 def formatter_args(command):
     try:
         parts = shlex.split(command)
+        flags = parts[2::2]
         if (
-            len(parts) != 14
+            len(parts) < 14
+            or len(parts) % 2
             or not re.fullmatch(r"(?:.*/)?python3(?:\.\d+)?", parts[0])
             or Path(parts[1]).resolve() != Path(FORMATTER)
-            or set(parts[2::2])
-            != {"--adapter", "--subject", "--document-id", "--rulebook-id", "--name", "--parent-id"}
+            or sorted(f for f in flags if f != "--section-prefix")
+            != sorted(
+                [
+                    "--adapter",
+                    "--subject",
+                    "--document-id",
+                    "--rulebook-id",
+                    "--name",
+                    "--parent-id",
+                ]
+            )
         ):
             return None
-        return dict(zip(parts[2::2], parts[3::2]))
+        pairs = list(zip(flags, parts[3::2]))
+        args = {k: v for k, v in pairs if k != "--section-prefix"}
+        sections = [v for k, v in pairs if k == "--section-prefix"]
+        return {**args, "--section-prefix": sections} if sections else args
     except ValueError:
         return None
 
@@ -1023,6 +1037,8 @@ def evidence(messages, transcript=None):
                             == f"https://docs.google.com/document/d/{args['--document-id']}/edit"
                             and isinstance(receipt.get("parents"), list)
                             and args["--parent-id"] in receipt["parents"]
+                            and (receipt.get("scope") or {}).get("section_prefixes")
+                            == args.get("--section-prefix")
                             and all(
                                 isinstance(receipt.get(k), str) and receipt[k]
                                 for k in ("revision", "native_sha256", "content_sha256")

@@ -270,6 +270,24 @@ class HookTests(unittest.TestCase):
         rows = call("Execute", FORMAT, RECEIPT) + [prose(f"Saved [{NAME}]({URL}).")]
         self.assertEqual({}, self.check(rows))
 
+    def test_scoped_receipt_must_match_its_section_prefixes(self):
+        scoped = {"command": FORMAT["command"] + " --section-prefix 'December 5, 2026.'"}
+        receipt = RECEIPT.replace(
+            '"content_sha256": "text-hash"',
+            '"content_sha256": "text-hash", "scope": '
+            '{"section_prefixes": ["December 5, 2026."], "paragraphs": 3}',
+        )
+        caption = [prose(f"Saved [{NAME}]({URL}).")]
+        self.assertEqual({}, self.check(call("Execute", scoped, receipt) + caption))
+        for command, result in [(scoped, RECEIPT), (FORMAT, receipt)]:
+            with self.subTest(command=command["command"][-30:]):
+                self.assertIn(
+                    "no successful formatting",
+                    self.check(
+                        call("Execute", WRITE) + call("Execute", command, result, "f") + caption
+                    )["reason"],
+                )
+
     def test_later_content_write_invalidates_prior_receipt(self):
         rows = (
             call("Execute", FORMAT, RECEIPT)
