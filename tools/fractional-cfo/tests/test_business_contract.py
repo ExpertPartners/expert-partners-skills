@@ -9,6 +9,7 @@ REPO = Path(__file__).resolve().parents[3]
 ROOT = Path(os.environ.get("CFO_CONTRACT_ROOT", REPO))
 PLUGIN = ROOT / "plugins/fractional-cfo"
 NAMES = ("entity-separation", "canonical-categories")
+CALLERS = ("weekly-cash-flow-review", "runway-and-burn", "monthly-close-review")
 
 
 def skill(name):
@@ -45,7 +46,7 @@ class BusinessContractTest(unittest.TestCase):
         self.assertIn("do not add the line subtotals", skill(NAMES[0]))
 
     def test_all_instruction_surfaces_remove_obsolete_personal_dependency(self):
-        for name in NAMES:
+        for name in NAMES + CALLERS:
             for path in (PLUGIN / "skills" / name).rglob("*"):
                 if path.is_file():
                     with self.subTest(path=path):
@@ -159,6 +160,66 @@ class BusinessContractTest(unittest.TestCase):
             "First apply the owner-flow, reimbursement, internal-transfer",
             "A miscode in QuickBooks is a discrepancy to flag",
             "otherwise keep the discrepancy unresolved",
+        ):
+            self.assertIn(clause, body)
+
+    def test_composed_callers_apply_business_boundaries_before_source_access(self):
+        for name in CALLERS:
+            with self.subTest(caller=name):
+                body = skill(name)
+                for clause in (
+                    "One legal entity, Expert Partners LLC, with EP, AGRE and AGI business lines",
+                    "only authorized Mercury, PayPal and business ledger evidence",
+                    "Never read or touch personal accounts or statements or request personal inputs",
+                    "Apply entity-separation and canonical-categories before source access",
+                    "Moxie Signature Group is dormant",
+                    "not a current line or entity",
+                    "Do not write ledger entries, journals, source categories",
+                    "payee-of-record remains unanswered for the existing CPA determination",
+                    "never guess its entity, classification or payee",
+                ):
+                    self.assertIn(clause, body)
+
+    def test_composed_callers_keep_synthetic_unmapped_items_unresolved(self):
+        for name in CALLERS:
+            with self.subTest(caller=name):
+                body = skill(name)
+                self.assertIn("assignments unresolved", body)
+                self.assertIn("proposals are report-only, never applied or saved", body)
+                self.assertIn("never add line subtotals to LLC totals", body)
+                for stale in (
+                    "across both entities",
+                    "Moxie Signature Group: same structure",
+                    "proposed mappings added to the map",
+                    "tag it by best judgment",
+                    "record the tag in project memory",
+                    "per entity",
+                ):
+                    self.assertNotIn(stale, body)
+
+    def test_composed_callers_preserve_synthetic_equity_and_reimbursement_treatments(self):
+        for name in CALLERS:
+            with self.subTest(caller=name):
+                body = skill(name)
+                for clause in (
+                    "draws/distributions and contributions are equity, never expense or revenue",
+                    "authorized business reimbursement evidence",
+                    "expense plus due to owner",
+                    "reimbursement clears the payable without a second expense or revenue",
+                ):
+                    self.assertIn(clause, body)
+
+    def test_runway_unknown_role_does_not_become_spendable_cash_or_persistent_mapping(self):
+        body = skill("runway-and-burn")
+        for clause in (
+            "only from documented business account-purpose evidence",
+            "keep it unresolved, show the balance separately",
+            "exclude it from assigned available cash",
+            "do not guess, apply a proposal or record a tag in project memory",
+            "excluding internal transfers, equity draws/distributions and payable settlements",
+            "excluding internal transfers and equity contributions",
+            "Do not imply each line is a separate legal entity",
+            "allocate shared cash without evidence",
         ):
             self.assertIn(clause, body)
 
