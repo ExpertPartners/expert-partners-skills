@@ -128,6 +128,39 @@ def table_layout(doc):
     return layout
 
 
+HEADING_LEVEL = {"TITLE": 0, "HEADING_1": 1, "HEADING_2": 2, "HEADING_3": 3}
+
+
+def section_scope(doc, prefixes):
+    """Start indexes of the paragraphs inside each heading section whose text starts with a prefix.
+
+    A section runs from its heading to the next heading at the same or a higher level.
+    """
+    require(
+        prefixes and all(isinstance(p, str) and p.strip() for p in prefixes),
+        "Scoped formatting needs a nonempty section heading prefix",
+    )
+    items = [p for p, _ in walk(body_of(doc)["content"])]
+    inside = table_starts(doc)
+    scope, matched, level = set(), set(), None
+    for item in items:
+        named = item["paragraph"].get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
+        rank = HEADING_LEVEL.get(named)
+        text = text_of(item).strip()
+        if rank is not None and text and item["startIndex"] not in inside:
+            hit = next((p for p in prefixes if text.startswith(p.strip())), None)
+            if hit and rank > 0:
+                matched.add(hit)
+                level = rank
+            elif level is not None and rank <= level:
+                level = None
+        if level is not None:
+            scope.add(item["startIndex"])
+    missing = [p for p in prefixes if p not in matched]
+    require(not missing, f"No heading section starts with: {missing}")
+    return scope
+
+
 def paragraphs(doc):
     result = [p for p, _ in walk(body_of(doc)["content"])]
     require(
@@ -363,7 +396,7 @@ def preparation(doc, name):
     return requests
 
 
-def style_requests(doc, spec, name):
+def style_requests(doc, spec, name, scope=None):
     items = [x for x in paragraphs(doc) if text_of(x).strip()]
     require(
         not items or items[0]["startIndex"] not in table_starts(doc),
@@ -376,6 +409,8 @@ def style_requests(doc, spec, name):
     )
     result = []
     for index, item in enumerate(items):
+        if scope is not None and item["startIndex"] not in scope:
+            continue
         p = item["paragraph"]
         actual_named = p.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
         require(
@@ -430,12 +465,12 @@ def style_requests(doc, spec, name):
     return result
 
 
-def verify_native(doc, spec, name):
+def verify_native(doc, spec, name, scope=None):
     by_start = {x["startIndex"]: x for x in paragraphs(doc)}
     styles = doc.get("namedStyles", {}).get("styles", [])
     if not styles and doc.get("tabs"):
         styles = doc["tabs"][0].get("documentTab", {}).get("namedStyles", {}).get("styles", [])
-    for request in style_requests(doc, spec, name):
+    for request in style_requests(doc, spec, name, scope):
         if "updateParagraphStyle" not in request:
             continue
         expected = request["updateParagraphStyle"]
@@ -486,7 +521,7 @@ def symbol(char):
     )
 
 
-def verify_pdf(pdf, doc, spec):
+def verify_pdf(pdf, doc, spec, scope=None):
     # Export is the independent effective-size evidence when native defaults are omitted.
     from pypdf import PdfReader
 
@@ -513,22 +548,21 @@ def verify_pdf(pdf, doc, spec):
     layout = table_layout(doc)
     for index, item in enumerate(x for x in paragraphs(doc) if text_of(x).strip()):
         named = item["paragraph"].get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
+        # Outside a formatting scope, text must still match but its style is not checked.
+        checked = scope is None or item["startIndex"] in scope
         require(
-            (index != 0 or named == "TITLE") and named in spec["sizes"],
+            not checked or ((index != 0 or named == "TITLE") and named in spec["sizes"]),
             "Native TITLE or named paragraph style missing",
         )
+        size = spec["sizes"][named] if checked else None
         table, header = layout.get(item["startIndex"], (None, False))
         kind = "text" if table is None else ("table", table)
         if not segments or segments[-1][0] != kind:
             segments.append((kind, []))
         segments[-1][1].append(
             (
-                [
-                    (c, spec["sizes"][named])
-                    for c in text_of(item)
-                    if not c.isspace() and not symbol(c)
-                ],
-                spec["sizes"][named] if item["paragraph"].get("bullet") else None,
+                [(c, size) for c in text_of(item) if not c.isspace() and not symbol(c)],
+                (size or 0) if item["paragraph"].get("bullet") else None,
                 header,
             )
         )
@@ -592,10 +626,13 @@ def verify_pdf(pdf, doc, spec):
             )
             rendered = actual[position : position + len(chars)]
             pairs = zip(
-                sorted(rendered, key=lambda x: (x[0], x[2])), sorted(chars, key=lambda x: x)
+                sorted(rendered, key=lambda x: (x[0], x[2])),
+                sorted(chars, key=lambda x: (x[0], x[1] or 0)),
             )
             position += len(chars)
         for (char, font, size), (_, want) in pairs:
+            if not want:
+                continue
             require(
                 ("Poppins" in font or ord(char) >= 0x2000)
                 and not re.search("bold|italic|oblique", font, re.I)
@@ -1306,7 +1343,7 @@ def native_verify(transcript, document_id, rulebook_id, name, parent, expected_t
     }
 
 
-def format_doc(api, document_id, rulebook_id, name, parent):
+def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
     require(
         re.fullmatch(r"[A-Za-z0-9_-]+", document_id)
         and re.fullmatch(r"[A-Za-z0-9_-]+", rulebook_id),
@@ -1337,11 +1374,16 @@ def format_doc(api, document_id, rulebook_id, name, parent):
     for attempt in range(1, REVISION_ATTEMPTS + 1):
         doc = read_native(api, document_id)
         projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
-        styles = style_requests(doc, spec, name)  # Refuse unsupported layouts before any write.
+        # A scoped run styles only the named sections and never inserts or deletes, so every
+        # paragraph keeps its index and paragraphs outside the scope must stay byte-identical.
+        scope = section_scope(doc, sections) if sections else None
+        styles = style_requests(doc, spec, name, scope)  # Refuse unsupported layouts first.
+        require(styles or scope is None, "Formatting scope holds no text")
         before_links = links_of(doc)
         before_lists = list_structure(doc)
         before = [text_of(x) for x in paragraphs(doc) if text_of(x).strip()]
-        requests = preparation(doc, name)
+        outside = [x for x in paragraphs(doc) if scope is not None and x["startIndex"] not in scope]
+        requests = preparation(doc, name) if scope is None else []
         inserted_title = any(
             request.get("insertText", {}).get("text") == title_subject(name) + "\n"
             and request["insertText"].get("location", {}).get("index") == 1
@@ -1386,8 +1428,14 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         list_structure(saved, drop_first=inserted_title) == before_lists,
         "Formatting changed list numbering or nesting",
     )
-    verify_native(saved, spec, name)
-    verify_pdf(api.pdf(document_id), saved, spec)
+    if scope is not None:
+        require(
+            section_scope(saved, sections) == scope
+            and [x for x in paragraphs(saved) if x["startIndex"] not in scope] == outside,
+            "Scoped formatting changed paragraphs outside its sections",
+        )
+    verify_native(saved, spec, name, scope)
+    verify_pdf(api.pdf(document_id), saved, spec, scope)
     require(
         saved["revisionId"] == read_native(api, document_id)["revisionId"],
         "Document changed during PDF verification",
@@ -1413,6 +1461,11 @@ def format_doc(api, document_id, rulebook_id, name, parent):
         "rulebook_version": authority["version"],
         "rendered_font_sizes": True,
         "source_projections": projection_proof,
+        **(
+            {"scope": {"section_prefixes": list(sections), "paragraphs": len(scope)}}
+            if scope is not None
+            else {}
+        ),
     }
 
 
@@ -1425,7 +1478,10 @@ def main():
     transport.add_argument("--native-transcript")
     parser.add_argument("--subject")
     parser.add_argument("--phase", choices=["plan", "verify"])
+    parser.add_argument("--section-prefix", action="append")
     args = parser.parse_args()
+    if args.section_prefix and not args.adapter:
+        parser.error("Scoped section formatting uses the Mac adapter transport")
     if args.adapter and (not args.subject or args.phase):
         parser.error("Mac adapter transport requires subject and does not use phase")
     if args.native_transcript and (not args.phase or args.subject):
@@ -1465,6 +1521,7 @@ def main():
             args.rulebook_id,
             args.name,
             args.parent_id,
+            args.section_prefix,
         )
         print(MARKER + json.dumps(receipt))
         print(f"[{receipt['name']}]({receipt['url']})")
