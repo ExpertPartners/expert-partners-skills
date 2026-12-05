@@ -126,6 +126,9 @@ jobs:
       - name: Deep Research inbox manifest tests
         run: python3 -m unittest discover -s plugins/research-ops/skills/research-intake/tests -v
 
+      - name: Fractional CFO business-only source contract tests
+        run: python3 -m unittest discover -s tools/fractional-cfo/tests -v
+
   gitleaks:
     name: gitleaks secret scan (full history)
     runs-on: ubuntu-latest

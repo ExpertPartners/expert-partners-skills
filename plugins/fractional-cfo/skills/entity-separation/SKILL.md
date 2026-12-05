@@ -1,74 +1,62 @@
 ---
 name: entity-separation
-description: Dual-view rule set for Allison's finances. One dataset, two lenses. The blended owner lens (Monarch cockpit) shows business and personal together from Allison's perspective and is the default for day-to-day money questions. The entity-clean lens keeps Expert Partners LLC, Moxie Signature Group, and personal separated for the books, taxes, and LLC protection. Use in every financial analysis in this project, and directly whenever Allison asks whether entities are clean, whether something was booked to the right company, about commingling, owner draws, intercompany transfers, or which entity a transaction belongs to.
+description: Read-only business classification rules for Expert Partners LLC and its EP, AGRE and AGI business lines. Apply in financial reporting, owner-flow reviews and questions about which business line a transaction belongs to. Uses only authorized Mercury, PayPal and business ledger evidence; never personal accounts or statements. Keeps legal entity, business line, equity flows and unresolved payee questions distinct without changing the books.
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
 tier: plugin
 zone: finance
 status: live
 inherits: operating-doctrine
 brand-scope: null
-subtitle: "blended owner lens and entity-clean books"
+subtitle: "one legal entity, three business lines, read-only"
 ---
 
-# Entity Separation (Dual-View, v2)
+# Entity Separation
 
-Inherits the operating-doctrine skill and the Fractional CFO project instructions. This skill is a rule set that other skills apply, plus a standalone audit mode.
+Inherits operating-doctrine and the Fractional CFO project instructions. Apply these rules alongside canonical-categories, including when called by another financial skill.
 
-## The two lenses (the core change in v2)
+## Business boundary
 
-Same transactions, two views. Neither replaces the other.
+One legal entity: **Expert Partners LLC**. Three business lines: **EP, AGRE and AGI**. One HQ Finance department serves the business. A business line is not a separate legal entity. Report LLC totals and supported line profitability separately; do not add the line subtotals to the LLC total.
 
-1. Blended owner lens. Business and personal in one picture, Allison's perspective, not IRS reporting. This is the DEFAULT lens for cash flow questions, spending questions, "where is my money" questions, and anything cockpit-shaped. Monarch is the home of this lens: it aggregates Mercury and personal accounts itself and Allison categorizes there.
-2. Entity-clean lens. Expert Partners LLC, Moxie Signature Group, and Personal, never combined in a total. This lens is MANDATORY for anything that touches the books, taxes, the monthly close, per-entity runway, and any output going to the bookkeeper or CPA. QuickBooks is the home of this lens and its chart of accounts is the shared category language both lenses map to.
+Moxie Signature Group is dormant. Its website stays live, but it is not a current business line or entity for these reports. A historic account or merchant label does not reactivate it.
 
-Why both: the blended view is how Allison actually runs her life and decisions. The clean view is what protects the LLC liability shield and keeps taxes defensible. Collapsing to one view sacrifices the other's job. We do not collapse.
+## Strictly read-only
 
-## The three worlds (unchanged, they live inside the clean lens)
+Allowed business sources: **Mercury, PayPal and the business ledger only**. **QuickBooks is the current authoritative business ledger**. Use existing authorized business access only. Never read or touch personal accounts or statements, request personal inputs, or use a personal financial snapshot. A private whole-life view is outside this skill.
 
-1. Expert Partners LLC: coaching company. EPIC, Expert Partners programs, events, Don Hobbs IP portfolio (Gateway to Mastery, Think Big Live Big, 2020 Vision), and revenue billing under the LLC including Free Agent Movement and AG personal brand offers.
-2. Moxie Signature Group: real estate team under eXp Realty. Commissions, eXp revenue share, MLS and license costs, team expenses.
-3. Personal: household finances, from Monarch.
+Do not create or change ledger entries, journals, source categories, account mappings, project memory or the category map. Do not connect a source, change an account, move money, migrate data or purchase a system. Return findings and review proposals only. A caller's request to clean up the books does not authorize writes through this skill.
 
-## Hard rules
+## Entity and line assignment
 
-1. Every report states which lens it is using. Blended outputs are labeled blended. Clean outputs are labeled per entity.
-2. In the entity-clean lens, no total, chart, average, or trend ever combines entities.
-3. Every transaction gets an entity assignment before it enters any clean-lens aggregate. The blended lens still carries the assignment underneath; blending is a presentation choice, not a data merge that erases labels.
-4. Cross-entity and owner flows are transfers, shown from both sides, in both lenses:
-   - Owner draws and distributions: out of the business, into personal. Never expense.
-   - Owner contributions: reverse direction. Never income.
-   - Intercompany: flagged for a documented business purpose.
-5. A draw that carries a business expense GL code in QuickBooks (vehicle, legal, or anything else) is a contamination flag, every time, until the bookkeeper resolves it. This pattern was observed live in July 2026; it is not hypothetical.
-6. Personal-pattern spending on a business account, or business-pattern spending on a personal account, gets flagged, never reclassified silently. In the blended lens it still appears, with its flag visible.
-7. Books stay clean even when the cockpit is blended. No blended number is ever written back toward QuickBooks.
+1. Confirm the business legal entity from authorized business evidence. All Mercury business accounts sit legally under Expert Partners LLC; account names do not create entities.
+2. Assign EP, AGRE or AGI only from supported business ledger, product, invoice or documented account-purpose evidence. Keep legal entity and business line as separate fields.
+3. PayPal is the business payment processor. Use documented product or invoice mappings, not a new processor connection or a guessed brand assignment.
+4. An account name such as real estate or revenue share can help locate evidence, but does not settle the line, legal payee or accounting treatment.
+5. The eXp commission/revenue-share payee-of-record is unanswered. Flag it for the **existing CPA determination**. Do not guess the entity, classification or payee, even when a deposit sits in Mercury or a legacy account name suggests an answer.
+6. Keep an unsupported entity or line **unresolved**. Exclude unresolved rows from assigned-line totals, show their amounts separately and disclose the resulting coverage gap. Do not apply a proposed assignment or save it as a recurring mapping.
 
-## Entity assignment logic
+## Owner flows and duplicate prevention
 
-Mercury: assignment follows the account. All Mercury accounts sit legally under Expert Partners LLC; functional assignment follows the account's job (the eXp Revenue Share, Moxie Passthrough Team Commissions, AG Real Estate Commissions, and Real Estate Ads accounts carry the real estate side). Record the account-to-entity mapping in project memory at first run and reuse it.
-QuickBooks: assignment follows the company file, and the QBO chart of accounts is the canonical category reference for both lenses.
-PayPal: the only payment processor (HQ Decision Log, November 24, 2026). Assignment follows the account, and within it, the plan, product or invoice item in canonical-categories. Stripe is discontinued; any legacy Stripe wind-down activity follows the same product map and is labeled legacy.
-Monarch: the blended home. Personal accounts in Monarch are Personal; business accounts Monarch aggregates (Mercury) keep their business assignment underneath the blend.
+Apply canonical-categories before income or expense aggregation:
 
-## Ambiguity protocol
+- **Mercury-to-Mercury internal transfer**: excluded from income and expense. Match both sides using business evidence; do not count account movement as new revenue or cost.
+- **Business-to-owner draw/distribution**: equity, never expense.
+- **Owner-to-business contribution**: equity, never revenue.
+- **Business expense paid personally**: use **authorized business reimbursement evidence**, not personal statements. Report the supported business expense plus **due to owner**. Missing evidence stays unresolved, not an inferred expense.
+- **Reimbursement to owner**: clears the supported payable; **no second expense or revenue**. Link it to the supported original reimbursement item. An unmatched payment stays unresolved rather than being assumed to be a draw or a new expense.
 
-When a transaction's entity is unclear, do not guess. Place it in an Entity Review section with the evidence and a recommended assignment, and apply the recommended assignment, flagged in the report. Assignments for recurring counterparties get recorded in project memory so the question does not recur.
+These are report classifications, not instructions to post entries. If QuickBooks miscodes an owner draw as an expense or a contribution as revenue, flag the discrepancy; do not let the existing code override these exclusions or silently change it.
 
-## Standalone audit mode
+## Business-side review mode
 
-When Allison asks for an entity cleanliness check, run this over the trailing 90 days:
+For a requested cleanliness review, use the requested period (trailing 90 days if none is given) and only the allowed authorized business evidence:
 
-1. Pull all Mercury transactions and scan for personal-pattern merchants on business accounts (groceries, personal retail, personal subscriptions, gym, streaming).
-2. Scan the newest Monarch snapshot for business-pattern merchants on personal accounts (business SaaS, ads platforms, contractor payments); flag as reimbursement candidates, do not move them.
-3. List every owner draw and contribution with dates and amounts, both sides, and check each one's GL code in QuickBooks for the rule 5 miscoding pattern.
-4. List every intercompany transfer and whether the purpose is evident.
-5. Produce a contamination report: item, account, amount, why it looks misplaced, and the recommended fix (reimbursement, reclassification by the bookkeeper, or confirmation that it is correctly placed).
+1. Review business transactions and supported ledger classifications, matching internal transfers and duplicate processor/ledger observations.
+2. Check owner draws, contributions and reimbursements from the business side only. A merchant name alone does not prove personal use or business purpose.
+3. Place unsupported mappings, missing reimbursement evidence, mismatches and the unresolved eXp payee question in **Entity Review**. Include business source, date, amount, evidence, missing fact and the existing Finance/CPA resolution path.
+4. Report legal-entity totals, supported EP/AGRE/AGI totals, equity and internal-transfer exclusions, payable settlements and unresolved amounts separately. State source coverage and limitations.
+5. Propose corrections for the existing authorized bookkeeping owner. Do not apply them, write the books or persist mappings.
 
-## Why this is non-negotiable
+## History
 
-Commingling weakens LLC liability protection and creates tax exposure. The blended cockpit exists so Allison sees her whole financial life her way. This skill exists so that view never costs her the legal and tax protection the clean books provide. Both, structurally, every report.
-
-## Version
-
-v2.2, November 24, 2026. PayPal replaces Stripe as the payment processor in entity assignment, per the HQ Decision Log.
-
-v2.1, July 7, 2026. Dual-view rewrite per Allison's direction: Monarch is the blended owner cockpit for Allison and Claude, QuickBooks is the category reference and entity-clean books for taxes, and the n8n bridge feeds Monarch snapshots to the project nightly so Cowork stays the driver. Replaces v1 "never blend" with "clean books plus an explicit blended owner lens."
+Earlier workflows are retained in git history, not as operational instructions.
