@@ -24,7 +24,10 @@ class SharedRuleInvocationTest(unittest.TestCase):
                 self.assertLess(start, body.index("Business boundary."))
                 self.assertLess(start, body.index("## Steps"))
                 clause = body[start : body.index("\n", start)]
-                self.assertIn("use the Skill tool to invoke entity-separation, then canonical-categories", clause)
+                self.assertIn(
+                    "use the Skill tool to invoke entity-separation, then canonical-categories",
+                    clause,
+                )
                 self.assertIn("Before any source access or calculation", clause)
                 self.assertIn("Listing them under calls does not load them", clause)
                 self.assertIn("stop before source access and report that blocker", clause)
