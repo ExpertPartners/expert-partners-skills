@@ -1,3 +1,6 @@
+## 3.22.29 - 2026-12-05
+
+The document formatter can now format the HQ Rulebook in scoped sections against its own pinned policy, so changed Rulebook sections no longer stop at "The formatter never modifies its authority". Whole-document Rulebook restyles stay refused.
 ## 3.22.28 - 2026-12-05
 
 The native Doc formatter can format only named heading sections with a repeatable `--section-prefix`, so a long log such as the Decision Log can have its newest entry formatted without restyling older entries. Paragraphs outside the sections must stay byte-identical, the receipt records the prefixes, and the save hook accepts the scoped command and binds the receipt to the same prefixes.
