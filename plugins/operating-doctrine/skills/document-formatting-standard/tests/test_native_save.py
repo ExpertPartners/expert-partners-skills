@@ -840,6 +840,89 @@ class ReviewRegressionTests(unittest.TestCase):
         result = self.check(rows, "PreToolUse", tool_name="Execute", tool_input=FORMAT)
         self.assertIn("Announce", json.dumps(result))
 
+    def check_rows(self, rows, kind="PreToolUse", **extra):
+        """Write host rows verbatim, so row-level flags such as thinkingDisplay survive."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "session.jsonl"
+            path.write_text("".join(json.dumps(x) + "\n" for x in rows))
+            event = {"hook_event_name": kind, "transcript_path": str(path), **extra}
+            return hook.check(event, recheck=lambda receipt, args: None)
+
+    def wrap(self, *messages):
+        return [{"type": "message", "message": x} for x in messages]
+
+    def test_claude_code_progress_updates_row_announces_the_write(self):
+        # Observed Claude Code shape: the row, not the block, carries thinkingDisplay.
+        shown = {
+            "type": "assistant",
+            "thinkingDisplay": "updates",
+            "message": message(
+                "assistant",
+                [
+                    {
+                        "type": "thinking",
+                        "signature": "s",
+                        "thinking": f"I'm saving the formatter pass into {NAME}.",
+                    }
+                ],
+            ),
+        }
+        rows = self.wrap(*skills()) + [shown]
+        self.assertEqual({}, self.check_rows(rows, tool_name="Execute", tool_input=FORMAT))
+        hidden = {**shown, "thinkingDisplay": "summarized"}
+        result = self.check_rows(
+            self.wrap(*skills()) + [hidden], tool_name="Execute", tool_input=FORMAT
+        )
+        self.assertIn("Announce", json.dumps(result))
+
+    def test_host_meta_row_does_not_reset_the_announcement(self):
+        meta = {
+            "type": "user",
+            "isMeta": True,
+            "message": message("user", [{"type": "text", "text": "Caveat: host context."}]),
+        }
+        rows = self.wrap(*skills(), prose(f"I am saving the edit into {NAME}.")) + [meta]
+        self.assertEqual({}, self.check_rows(rows, tool_name="Execute", tool_input=WRITE))
+        genuine = {**meta, "isMeta": False}
+        rows = self.wrap(*skills(), prose(f"I am saving the edit into {NAME}.")) + [genuine]
+        self.assertIn(
+            "Announce", json.dumps(self.check_rows(rows, tool_name="Execute", tool_input=WRITE))
+        )
+
+    def test_steering_that_arrives_after_the_pending_call_keeps_its_announcement(self):
+        pending = message(
+            "assistant",
+            [{"type": "tool_use", "id": "pending", "name": "Execute", "input": WRITE}],
+            visibility="user_only",
+        )
+        steering = message("user", [{"type": "text", "text": "Also queue the next task."}])
+        announced = [*skills(), prose(f"I am saving the edit into {NAME}.")]
+        for extra in ({}, {"tool_use_id": "pending"}):
+            with self.subTest(extra=extra):
+                rows = self.wrap(*announced, pending, steering)
+                self.assertEqual(
+                    {}, self.check_rows(rows, tool_name="Execute", tool_input=WRITE, **extra)
+                )
+        # A request that arrived before the call still starts a new announcement window.
+        rows = self.wrap(*announced, steering, pending)
+        self.assertIn(
+            "Announce", json.dumps(self.check_rows(rows, tool_name="Execute", tool_input=WRITE))
+        )
+        rows = self.wrap(*announced, steering)
+        self.assertIn(
+            "Announce", json.dumps(self.check_rows(rows, tool_name="Execute", tool_input=WRITE))
+        )
+        # An identical earlier call that already ran is not the pending one.
+        earlier = self.wrap(*announced, *call("Execute", WRITE, key="earlier"), steering)
+        for extra in ({}, {"tool_use_id": "earlier"}):
+            with self.subTest(earlier=extra):
+                self.assertIn(
+                    "Announce",
+                    json.dumps(
+                        self.check_rows(earlier, tool_name="Execute", tool_input=WRITE, **extra)
+                    ),
+                )
+
     def test_a_local_wrapper_cannot_run_the_formatter_around_the_guard(self):
         announced = skills() + [prose(f"I am saving the formatter pass into {NAME}.")]
         with tempfile.TemporaryDirectory() as folder:
