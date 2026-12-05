@@ -1191,7 +1191,9 @@ class ReviewRegressionTests(unittest.TestCase):
         ok = "Running the single post-repair format pass on the Week 4 Operations Implementation Plan now."
         self.assertEqual(
             {},
-            self.check(skills() + [prose(ok)], "PreToolUse", tool_name="Execute", tool_input=fmt_call),
+            self.check(
+                skills() + [prose(ok)], "PreToolUse", tool_name="Execute", tool_input=fmt_call
+            ),
         )
         for text in [
             "Running the single post-repair format pass on the Week 4 plan now.",
@@ -1202,10 +1204,89 @@ class ReviewRegressionTests(unittest.TestCase):
                     "Announce",
                     json.dumps(
                         self.check(
-                            skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=fmt_call
+                            skills() + [prose(text)],
+                            "PreToolUse",
+                            tool_name="Execute",
+                            tool_input=fmt_call,
                         )
                     ),
                 )
+
+    def test_sent_user_message_announces_where_turn_text_is_not_journaled(self):
+        # Shape of the December 5 CHRO refusal: the host journals tool calls during the turn
+        # but assistant text only at its end, and the visible "Saving now to ..." went out
+        # through SendUserMessage.
+        doc_id = "syntheticRulebookDocument0003"
+        write = {
+            "url": f"https://docs.googleapis.com/v1/documents/{doc_id}:batchUpdate",
+            "method": "POST",
+            "body": {"requests": [{"insertText": {"location": {"index": 1}, "text": "Body"}}]},
+        }
+        sent = "Saving now to [HQ][V1.0] HQ Rulebook, after the November 25 paragraph."
+        for tool in sorted(hook.USER_MESSAGE_TOOLS):
+            with self.subTest(tool=tool):
+                rows = skills() + call(tool, {"message": sent, "status": "normal"}, "sent", "m")
+                self.assertEqual(
+                    {}, self.check(rows, "PreToolUse", tool_name="google_api", tool_input=write)
+                )
+        failed = call("SendUserMessage", {"message": sent}, "not delivered", "m")
+        failed[-1]["content"][0]["is_error"] = True
+        negated = call("SendUserMessage", {"message": "I won't save to the Rulebook."}, "", "m")
+        refused = [
+            (skills(), True),
+            (skills() + failed, True),
+            (skills() + call("Other", {"message": sent}, "ok", "m"), True),
+            # A sent message is prose, so the refusal asks for a destination, not the tool.
+            (skills() + negated, False),
+        ]
+        for rows, hint in refused:
+            with self.subTest(rows=len(rows), hint=hint):
+                result = json.dumps(
+                    self.check(rows, "PreToolUse", tool_name="google_api", tool_input=write)
+                )
+                self.assertIn("Announce", result)
+                self.assertEqual(hint, "SendUserMessage" in result)
+
+    def test_title_and_destination_binding_stay_in_the_exact_sentence(self):
+        fmt_call = {
+            "command": f"python3 {hook.FORMATTER} --adapter /existing/server.py "
+            "--subject authorized --document-id syntheticDecisionLogDocument04 "
+            "--rulebook-id authority --name '[HQ][V2.0] Decision Log' --parent-id home"
+        }
+        for text, allowed in [
+            ("Running the format pass on the Decision Log now.", True),
+            ("Running the format pass on [HQ][V2.0] Decision Log now.", True),
+            ("Running the format pass on [HQ][V1.0] Decision Log now.", False),
+        ]:
+            with self.subTest(text=text):
+                result = self.check(
+                    skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=fmt_call
+                )
+                self.assertEqual(allowed, result == {})
+        write = {
+            "url": "https://docs.googleapis.com/v1/documents/syntheticOtherDocument0005:batchUpdate",
+            "method": "POST",
+            "body": {"requests": [{"insertText": {"location": {"index": 1}, "text": "Body"}}]},
+        }
+        for text in [
+            "I'll add error handling in parse_config.\n\nPlan:",
+            "I'll add a test to the suite. Then I'll check the Plan.",
+        ]:
+            with self.subTest(text=text):
+                result = self.check(
+                    skills() + [prose(text)], "PreToolUse", tool_name="google_api", tool_input=write
+                )
+                self.assertIn("Announce", json.dumps(result))
+        self.assertEqual(
+            {},
+            self.check(
+                skills() + [prose("I'll add the entry to [HQ][V1.0] Decision Log now.")],
+                "PreToolUse",
+                tool_name="google_api",
+                tool_input=write,
+            ),
+        )
+
     def test_claude_code_stop_feedback_rows_are_not_a_new_request(self):
         # Rows shaped like the Claude desktop session whose three formatter calls were
         # refused after its Stop hook asked for them: a user row marked as hook output

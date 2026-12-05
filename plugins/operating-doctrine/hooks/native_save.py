@@ -722,23 +722,38 @@ def write_targets(name, value):
 
 
 def target_names(targets):
-    """Each exact target, plus a versioned name's title without its bracketed tags."""
-    names = []
+    """Each exact target, plus (title, exact name) for a tagged name's title without its tags."""
+    names, titles = [], []
     for t in targets:
         if not isinstance(t, str):
             continue
         names.append(t)
         title = re.sub(r"^(?:\[[^\[\]\n]+\])+[ \t]*", "", t).strip()
         if title != t and len(title) >= 8:
-            names.append(title.casefold())
-    return names
+            titles.append((title.casefold(), t.casefold()))
+    return names, titles
+
+
+def names_title(sentence, title, exact):
+    """The untagged title binds only when every tagged mention of it is the exact target, so
+    "[HQ][V1.0] Decision Log" never announces a write to "[HQ][V2.0] Decision Log"."""
+    folded = sentence.casefold()
+    if title not in folded:
+        return False
+    for tagged in re.finditer(r"((?:\[[^\[\]\n]+\])+)[ \t]*" + re.escape(title), folded):
+        if tagged[0] != exact:
+            return False
+    return True
 
 
 def names_target(text, targets):
     """Visible prose that names the exact write target announces that destination."""
-    names = target_names(targets)
+    names, titles = target_names(targets)
     return any(
-        any(len(t) >= 8 and (t in sentence or t in sentence.casefold()) for t in names)
+        (
+            any(len(t) >= 8 and (t in sentence or t in sentence.casefold()) for t in names)
+            or any(names_title(sentence, title, exact) for title, exact in titles)
+        )
         and not re.search(rf"\b{NEGATION}\b", sentence, re.I)
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
     )
@@ -772,7 +787,8 @@ def names_document(text):
 CONTENT_VERB = re.compile(r"(?:add|insert|append|record)(?:ing)?", re.I)
 DOCUMENT_DESTINATION = re.compile(
     r"^[^.!?\n]*?\b(?:to|into|in)\s+(?:the\s+)?(?:existing\s+|current\s+|live\s+)?"
-    r"(?:[\[\]\w'’&().-]+\s+){0,8}?(?:Log|Plan|Rulebook|Blueprint|Record|Receipt|Doc|Document"
+    # Words stay inside the verb's own sentence and line; a dot only joins version digits.
+    r"(?:(?:[\[\]\w'’&()-]|\.(?=\d))+[ \t]+){0,8}?(?:Log|Plan|Rulebook|Blueprint|Record|Receipt|Doc|Document"
     r"|Brief|Guide|Ledger|Tracker|Notes|Standard|Packet)\b"
 )
 
@@ -1027,6 +1043,13 @@ def evidence(messages, transcript=None):
             if item.get("is_error"):
                 continue
             at, name, value = call
+            if (
+                name in USER_MESSAGE_TOOLS
+                and isinstance(value, dict)
+                and isinstance(value.get("message"), str)
+                and value["message"].strip()
+            ):
+                prose.append((at, value["message"]))
             body = text_content(item.get("content"))
             skill = loaded_skill(name, value, body)
             if skill:
@@ -1089,6 +1112,11 @@ def evidence(messages, transcript=None):
                         ):
                             receipts.append((index, receipt, args))
     return skills, writes, receipts, prose
+
+
+# Hosts whose user-facing reply is a tool call rather than assistant text: Claude Code brief
+# mode and cloud sessions (SendUserMessage) and Cowork. Their sent message is the visible prose.
+USER_MESSAGE_TOOLS = frozenset({"SendUserMessage", "mcp__cowork__send_user_message"})
 
 
 WARNING = "Native save unverified. A Drive, Docs or brain gateway readback must show the saved file ID, parent and nonempty content."
@@ -1405,6 +1433,13 @@ def check(event, recheck=None):
                 "document write. The required skills are already invoked; only the announcement "
                 "is missing. Name the exact document (its versioned name, its title, or its ID) "
                 "with the action, for example \"I'll add the entry to [HQ][V1.0] Decision Log.\""
+                + (
+                    ""
+                    if prose
+                    else " No assistant prose since the request is recorded in this host's "
+                    "transcript. Where replies reach the user through SendUserMessage, send the "
+                    "announcement with that tool before the write; its sent message counts."
+                )
             )
         if reason:
             return {
