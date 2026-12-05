@@ -1,3 +1,6 @@
+## 3.22.25 - 2026-12-05
+
+The native save formatter now accepts the header text that Google Docs repeats when a table's header row is pinned and the table runs onto later pages. Before this change, the PDF check counted those repeated headers as a text mismatch and failed documents whose text was correct. Unpinned tables and any real text change still fail.
 ## 3.22.24 - 2026-12-03
 
 Restore Replit's agent as an available implementation route under the December 2 decision. Factory remains the first assumption, the responsible AI owner chooses among existing authorized tools, and additional spending stays founder-reserved.
