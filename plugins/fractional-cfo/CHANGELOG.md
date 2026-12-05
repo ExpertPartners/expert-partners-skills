@@ -1,3 +1,6 @@
+## 0.1.4 - 2026-12-05
+
+Restore business-only personal-pattern charge review in the core classification skills and all three callers. Count supported owner reimbursements once in cash burn at payment while preserving one P&L expense, unpaid payable visibility and read-only business-source boundaries.
 ## 0.1.3 - 2026-12-05
 
 Repair entity-separation and canonical-categories as read-only business-only skills and align directly conflicting caller instructions. Distinguish one legal entity from EP, AGRE and AGI business lines, preserve dormant-brand status, exclude internal transfers and equity flows from income/expense, handle supported owner reimbursements without double counting, and keep unanswered payee and mapping questions unresolved. Remove obsolete personal-source dependencies and automatic mapping writes; add synthetic core and composed-caller source-contract regression coverage.
