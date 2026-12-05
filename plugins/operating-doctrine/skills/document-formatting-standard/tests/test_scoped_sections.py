@@ -95,6 +95,41 @@ class SectionScopeTests(unittest.TestCase):
             scope,
         )
 
+    def test_a_deeper_matching_heading_stays_inside_the_open_section(self):
+        doc = log_doc()
+        scope = fmt.section_scope(doc, ["December 2026", "December 4, 2026."])
+        self.assertEqual(
+            starts(
+                doc,
+                "December 2026",
+                ENTRY,
+                "Decision text for the newest entry.",
+                "A second paragraph in the same entry.",
+                "December 4, 2026. Older entry",
+                "Older text keeps its historical style.",
+            ),
+            scope,
+        )
+
+    def test_scoped_run_needs_an_existing_title_outside_the_scope(self):
+        doc = log_doc()
+        content = doc["body"]["content"]
+        content[1]["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
+        content[1]["paragraph"]["elements"][0]["textRun"]["content"] = "Untitled\n"
+        for prefix in ["Untitled", ENTRY]:
+            with self.subTest(prefix=prefix), self.assertRaisesRegex(ValueError, "existing TITLE"):
+                fmt.style_requests(doc, fmt.policy(POLICY), NAME, fmt.section_scope(doc, [prefix]))
+
+    def test_tables_outside_the_scope_do_not_block_it(self):
+        doc = log_doc()
+        scope = fmt.section_scope(doc, [ENTRY])
+        outside = max(p["startIndex"] for p in fmt.paragraphs(doc))
+        doc["body"]["content"][-1]["paragraph"]["bullet"] = {"listId": "l"}
+        with patch.object(fmt, "table_starts", return_value={outside}):
+            fmt.style_requests(doc, fmt.policy(POLICY), NAME, scope)
+            with self.assertRaisesRegex(ValueError, "inside table cells"):
+                fmt.style_requests(doc, fmt.policy(POLICY), NAME)
+
     def test_a_higher_heading_ends_the_section(self):
         doc = log_doc()
         scope = fmt.section_scope(doc, ["December 4, 2026."])

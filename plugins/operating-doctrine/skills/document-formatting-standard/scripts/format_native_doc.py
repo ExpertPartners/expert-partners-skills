@@ -149,9 +149,12 @@ def section_scope(doc, prefixes):
         text = text_of(item).strip()
         if rank is not None and text and item["startIndex"] not in inside:
             hit = next((p for p in prefixes if text.startswith(p.strip())), None)
-            if hit and rank > 0:
+            if hit and rank > 0 and (level is None or rank <= level):
                 matched.add(hit)
                 level = rank
+            elif hit and rank > 0:
+                # A deeper matching heading stays inside the section already open.
+                matched.add(hit)
             elif level is not None and rank <= level:
                 level = None
         if level is not None:
@@ -404,9 +407,22 @@ def style_requests(doc, spec, name, scope=None):
     )
     inside = table_starts(doc)
     require(
-        not any(x["paragraph"].get("bullet") and x["startIndex"] in inside for x in items),
+        not any(
+            x["paragraph"].get("bullet")
+            and x["startIndex"] in inside
+            and (scope is None or x["startIndex"] in scope)
+            for x in items
+        ),
         "List items inside table cells need their owning layout procedure",
     )
+    if scope is not None:
+        # Only the whole-document run may create or promote the title.
+        require(
+            items
+            and items[0]["paragraph"].get("paragraphStyle", {}).get("namedStyleType") == "TITLE"
+            and items[0]["startIndex"] not in scope,
+            "Scoped formatting needs an existing TITLE outside the named sections",
+        )
     result = []
     for index, item in enumerate(items):
         if scope is not None and item["startIndex"] not in scope:
