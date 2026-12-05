@@ -1,3 +1,6 @@
+## 0.1.5 - 2026-12-05
+
+Keep bank-account attribution separate from business classification in runway and monthly close reports. Require dated balances or complete account-linked roll-forwards, retain unresolved-purpose cash movements, and label incomplete-period calculations without inventing Operating balances, current runway or verified net income.
 ## 0.1.4 - 2026-12-05
 
 Restore business-only personal-pattern charge review in the core classification skills and all three callers. Count supported owner reimbursements once in cash burn at payment while preserving one P&L expense, unpaid payable visibility and read-only business-source boundaries.

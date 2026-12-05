@@ -1,6 +1,6 @@
 {
   "name": "fractional-cfo",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Fractional CFO review skills for Expert Partners LLC and its EP, AGRE and AGI business lines: weekly-cash-flow-review, runway-and-burn and monthly-close-review, built on the read-only business-only canonical-categories and entity-separation rule sets. These rules use authorized Mercury, PayPal and business ledger evidence, with QuickBooks as the current authoritative ledger. They exclude internal transfers and equity flows from income/expense, prevent reimbursement double counting, and keep unsupported mappings and unanswered payee questions unresolved. No personal-account inputs or bookkeeping writes. Inherits operating-doctrine.",
   "author": {
     "name": "Allison Gaddy"
