@@ -721,10 +721,39 @@ def write_targets(name, value):
     return sorted(request_ids(name, value))
 
 
+def target_names(targets):
+    """Each exact target, plus (title, exact name) for a tagged name's title without its tags."""
+    names, titles = [], []
+    for t in targets:
+        if not isinstance(t, str):
+            continue
+        names.append(t)
+        title = re.sub(r"^(?:\[[^\[\]\n]+\])+[ \t]*", "", t).strip()
+        if title != t and len(title) >= 8:
+            titles.append((title.casefold(), t.casefold()))
+    return names, titles
+
+
+def names_title(sentence, title, exact):
+    """The untagged title binds only when every tagged mention of it is the exact target, so
+    "[HQ][V1.0] Decision Log" never announces a write to "[HQ][V2.0] Decision Log"."""
+    folded = sentence.casefold()
+    if title not in folded:
+        return False
+    for tagged in re.finditer(r"((?:\[[^\[\]\n]+\])+)[ \t]*" + re.escape(title), folded):
+        if tagged[0] != exact:
+            return False
+    return True
+
+
 def names_target(text, targets):
     """Visible prose that names the exact write target announces that destination."""
+    names, titles = target_names(targets)
     return any(
-        any(isinstance(t, str) and len(t) >= 8 and t in sentence for t in targets)
+        (
+            any(len(t) >= 8 and (t in sentence or t in sentence.casefold()) for t in names)
+            or any(names_title(sentence, title, exact) for title, exact in titles)
+        )
         and not re.search(rf"\b{NEGATION}\b", sentence, re.I)
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
     )
@@ -752,9 +781,24 @@ def names_document(text):
     )
 
 
+# "Add", "insert", "append" and "record" also describe work that is not a document save
+# ("I'll add a test to the suite"), so they announce a save only when the same sentence
+# names a document destination after "to", "into" or "in".
+CONTENT_VERB = re.compile(r"(?:add|insert|append|record)(?:ing)?", re.I)
+DOCUMENT_DESTINATION = re.compile(
+    r"^[^.!?\n]*?\b(?:to|into|in)\s+(?:the\s+)?(?:existing\s+|current\s+|live\s+)?"
+    # Words stay inside the verb's own sentence and line; a dot only joins version digits.
+    r"(?:(?:[\[\]\w'’&()-]|\.(?=\d))+[ \t]+){0,8}?(?:Log|Plan|Rulebook|Blueprint|Record|Receipt|Doc|Document"
+    r"|Brief|Guide|Ledger|Tracker|Notes|Standard|Packet)\b"
+)
+
+
 def announcement(text):
     for match in re.finditer(
-        r"\b(save|saving|update|updating|file|filing|write|writing)\b", text, re.I
+        r"\b(save|saving|update|updating|file|filing|write|writing|add|adding|insert|inserting"
+        r"|append|appending|record|recording)\b",
+        text,
+        re.I,
     ):
         before = text[: match.start()]
         if re.search(rf"\b{NEGATION}\s+(?:\w+\s+){{0,2}}$", before, re.I):
@@ -763,7 +807,12 @@ def announcement(text):
         affirmative = match[1].lower().endswith("ing") or re.search(
             r"(?:\bwill|['’]ll|\bgoing to|\babout to)(?:\s[^.!?\n]*?\band)?\s*$", before, re.I
         )
-        if affirmative and re.search(r"\b(in|into|to)\b", text[match.end() :], re.I):
+        after = text[match.end() :]
+        if CONTENT_VERB.fullmatch(match[1]):
+            destination = DOCUMENT_DESTINATION.search(after)
+        else:
+            destination = re.search(r"\b(in|into|to)\b", after, re.I)
+        if affirmative and destination:
             return True
     return False
 
@@ -994,6 +1043,13 @@ def evidence(messages, transcript=None):
             if item.get("is_error"):
                 continue
             at, name, value = call
+            if (
+                name in USER_MESSAGE_TOOLS
+                and isinstance(value, dict)
+                and isinstance(value.get("message"), str)
+                and value["message"].strip()
+            ):
+                prose.append((at, value["message"]))
             body = text_content(item.get("content"))
             skill = loaded_skill(name, value, body)
             if skill:
@@ -1056,6 +1112,11 @@ def evidence(messages, transcript=None):
                         ):
                             receipts.append((index, receipt, args))
     return skills, writes, receipts, prose
+
+
+# Hosts whose user-facing reply is a tool call rather than assistant text: Claude Code brief
+# mode and cloud sessions (SendUserMessage) and Cowork. Their sent message is the visible prose.
+USER_MESSAGE_TOOLS = frozenset({"SendUserMessage", "mcp__cowork__send_user_message"})
 
 
 WARNING = "Native save unverified. A Drive, Docs or brain gateway readback must show the saved file ID, parent and nonempty content."
@@ -1367,7 +1428,19 @@ def check(event, recheck=None):
             or names_target(p, write_targets(event["tool_name"], event["tool_input"]))
             for _, p in prose
         ):
-            reason = "Announce the actual resolved save destination in assistant prose before the document write."
+            reason = (
+                "Announce the actual resolved save destination in assistant prose before the "
+                "document write. The required skills are already invoked; only the announcement "
+                "is missing. Name the exact document (its versioned name, its title, or its ID) "
+                "with the action, for example \"I'll add the entry to [HQ][V1.0] Decision Log.\""
+                + (
+                    ""
+                    if prose
+                    else " No assistant prose since the request is recorded in this host's "
+                    "transcript. Where replies reach the user through SendUserMessage, send the "
+                    "announcement with that tool before the write; its sent message counts."
+                )
+            )
         if reason:
             return {
                 "hookSpecificOutput": {
