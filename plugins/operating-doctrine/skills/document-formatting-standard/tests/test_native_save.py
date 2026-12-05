@@ -1360,6 +1360,49 @@ class ReviewRegressionTests(unittest.TestCase):
             result = run(transcript, "PreToolUse", tool_name="Bash", tool_input=fmt_call)
             self.assertIn("Announce", json.dumps(result))
 
+    def test_negation_word_inside_the_target_name_does_not_cancel_the_announcement(self):
+        # Shape of three refused December 5 formatter runs: the Doc's own title contains "Never".
+        doc_id = "syntheticResearchWeek11Document03"
+        name = "[HQ-People][V1.0] Research Week 11 The Company That Never Stops Learning"
+        fmt_call = {
+            "command": f"python3 {hook.FORMATTER} --adapter /existing/server.py "
+            f"--subject authorized --document-id {doc_id} --rulebook-id authority "
+            f"--name '{name}' --parent-id home"
+        }
+        for text in [
+            f"I'll format `{name}` (ID `{doc_id}`) in its existing HQ People folder. "
+            "This changes styles only, not wording.",
+            "I'll format Research Week 11 The Company That Never Stops Learning in HQ People.",
+            f"I'll format the existing Google Doc `{doc_id}` in the People folder.",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(
+                    {},
+                    self.check(
+                        skills() + [prose(text)],
+                        "PreToolUse",
+                        tool_name="Execute",
+                        tool_input=fmt_call,
+                    ),
+                )
+        for text in [
+            f"I won't format `{name}` yet.",
+            f"I will not run the formatter on {doc_id}.",
+            "Never mind the Research Week 11 The Company That Never Stops Learning run.",
+        ]:
+            with self.subTest(text=text):
+                self.assertIn(
+                    "Announce",
+                    json.dumps(
+                        self.check(
+                            skills() + [prose(text)],
+                            "PreToolUse",
+                            tool_name="Execute",
+                            tool_input=fmt_call,
+                        )
+                    ),
+                )
+
     def test_negative_prose_is_not_a_destination_announcement(self):
         for text in [
             "I am not saving this to HQ Operations.",
