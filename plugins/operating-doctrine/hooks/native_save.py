@@ -746,6 +746,16 @@ def names_title(sentence, title, exact):
     return True
 
 
+def outside_targets(sentence, names, titles):
+    """The sentence with each exact target name and title removed, so a negation word that is
+    part of the Doc's own name ("The Company That Never Stops Learning") is not read as prose
+    declining the write."""
+    for target in sorted(names + [title for title, _ in titles], key=len, reverse=True):
+        if len(target) >= 8:
+            sentence = re.sub(re.escape(target), " ", sentence, flags=re.I)
+    return sentence
+
+
 def names_target(text, targets):
     """Visible prose that names the exact write target announces that destination."""
     names, titles = target_names(targets)
@@ -754,7 +764,7 @@ def names_target(text, targets):
             any(len(t) >= 8 and (t in sentence or t in sentence.casefold()) for t in names)
             or any(names_title(sentence, title, exact) for title, exact in titles)
         )
-        and not re.search(rf"\b{NEGATION}\b", sentence, re.I)
+        and not re.search(rf"\b{NEGATION}\b", outside_targets(sentence, names, titles), re.I)
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
     )
 
