@@ -223,6 +223,30 @@ class BusinessContractTest(unittest.TestCase):
         ):
             self.assertIn(clause, body)
 
+    def test_synthetic_missing_account_attribution_does_not_create_balances(self):
+        # Bench supplied 60,000 opening cash and +5,850 external net movement.
+        # It did not assign the sales, equity, reimbursement or vendor to a bank account.
+        for name in ("runway-and-burn", "monthly-close-review"):
+            with self.subTest(caller=name):
+                body = skill(name)
+                for clause in (
+                    "Transaction classification does not establish bank-account attribution",
+                    "Never assign an unspecified transaction to Operating",
+                    "65,850 consolidated known-account cash",
+                    "not a supported 53,850 Operating ending balance",
+                    "current available cash remains unverified",
+                    "unresolved purpose still changes cash",
+                    "not a reconciled QuickBooks P&L or verified net income",
+                ):
+                    self.assertIn(clause, body)
+
+    def test_close_reimbursement_cash_does_not_become_period_expense(self):
+        body = skill("monthly-close-review")
+        self.assertIn("supported cash outflow 1,900", body)
+        self.assertIn("not period expense evidence", body)
+        self.assertIn("only in its supported accounting period", body)
+        self.assertNotIn("supported expense evidence 1,900", body)
+
     def test_synthetic_business_grocery_charge_is_flagged_without_personal_inputs(self):
         # Bench's fictional business-account grocery charge has no purpose evidence.
         # Check the shipped instructions, not a second invented classifier.

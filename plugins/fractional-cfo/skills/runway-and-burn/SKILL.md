@@ -32,6 +32,16 @@ Net burn: gross burn minus supported monthly operating cash inflows, excluding i
 Runway: current available cash divided by net burn, in months. If net burn is a surplus, runway is not the framing; report the monthly surplus and cushion instead.
 Available cash: Mercury operating balances. Treasury balances get shown separately with a note on liquidity timing. Tax reserve balances are excluded from available cash and shown separately; spending the tax reserve is not runway.
 
+## Balance evidence and incomplete periods
+
+Transaction classification does not establish bank-account attribution. Track legal entity, business line, accounting treatment and bank account independently. Never assign an unspecified transaction to Operating because it is a business transaction, a PayPal transfer, an owner flow or the only named non-reserve account. Use a dated reported balance or a complete account-linked roll-forward to establish each ending balance. Opening balances are not current balances. If account attribution is missing, current available cash remains unverified; do not infer a spendable cushion or numeric runway from consolidated cash minus reserves. Show supported consolidated movement separately and state the missing account evidence.
+
+A transaction with unresolved purpose still changes cash when its business-account movement is supported, even though it stays excluded from assigned revenue, expense or burn. Keep cash movement and classification exclusions separate. An unresolved deposit into an account with no opening balance is an observed inflow, not that account's ending balance.
+
+Synthetic example: opening Operating 50,000 and Tax Reserve 10,000, sales inflow 6,000, matched internal reserve transfer 2,000, owner draw 3,000, contribution 5,000, linked reimbursement 400, vendor outflow 1,500 and unresolved-purpose business charge 250 give 65,850 consolidated known-account cash (60,000 + 6,000 - 3,000 + 5,000 - 400 - 1,500 - 250), not a supported 53,850 Operating ending balance when the other transactions lack bank-account attribution. A separate 4,200 unknown-payee deposit with no opening balance stays outside that known-account roll-forward. The matched transfer alone adds 2,000 to the reserve; it does not establish a complete closing balance without complete account evidence.
+
+With only one period, report supported period operating inflow 6,000 and cash burn 1,900, yielding period surplus 4,100, not trailing monthly burn. That is not a reconciled QuickBooks P&L or verified net income. Missing history, ledger, aging or MRR evidence is unavailable, not zero activity or a clean reconciliation. Sensitivity may show explicitly labeled period-only scenarios, but no trailing runway or current cushion is established.
+
 ## Steps
 
 1. Pull authorized Mercury business balances under Expert Partners LLC. Tag operating, treasury or tax reserve only from documented business account-purpose evidence. If an account's role is ambiguous, keep it unresolved, show the balance separately and exclude it from assigned available cash. Report the coverage gap and an evidence-based proposal; do not guess, apply a proposal or record a tag in project memory.

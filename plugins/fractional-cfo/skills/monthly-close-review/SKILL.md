@@ -25,6 +25,16 @@ Payment processor rule. PayPal is the only payment processor for every business 
 
 A close summary for Expert Partners LLC, with supported EP, AGRE and AGI business-line sections, that answers three questions: do the books match the bank, do the books match the payment processor, and what does the month actually say about the business.
 
+## Balance evidence and incomplete periods
+
+Transaction classification does not establish bank-account attribution. Track legal entity, business line, accounting treatment and bank account independently. Never assign an unspecified transaction to Operating because it is a business transaction, a PayPal transfer, an owner flow or the only named non-reserve account. Use a dated reported balance or a complete account-linked roll-forward to establish each ending balance. Opening balances are not current balances. If account attribution is missing, current available cash remains unverified; do not infer a spendable cushion from consolidated cash minus reserves. Show supported consolidated movement separately and state the missing account evidence.
+
+A transaction with unresolved purpose still changes cash when its business-account movement is supported, even though it stays excluded from assigned revenue or expense. Keep cash movement and classification exclusions separate. An unresolved deposit into an account with no opening balance is an observed inflow, not that account's ending balance.
+
+Synthetic example: opening Operating 50,000 and Tax Reserve 10,000, sales inflow 6,000, matched internal reserve transfer 2,000, owner draw 3,000, contribution 5,000, linked reimbursement 400, vendor outflow 1,500 and unresolved-purpose business charge 250 give 65,850 consolidated known-account cash (60,000 + 6,000 - 3,000 + 5,000 - 400 - 1,500 - 250), not a supported 53,850 Operating ending balance when the other transactions lack bank-account attribution. A separate 4,200 unknown-payee deposit with no opening balance stays outside that known-account roll-forward. The matched transfer alone adds 2,000 to the reserve; it does not establish a complete closing balance without complete account evidence.
+
+Without QuickBooks and processor evidence, supported sales-associated cash 6,000 and supported cash outflow 1,900 give an illustrative cash difference 4,100, not a reconciled QuickBooks P&L or verified net income. The reimbursement payment is cash outflow, not period expense evidence; include the original personally paid expense in P&L only in its supported accounting period, never again on settlement. Do not call a bank payout booked revenue or claim a clean reconciliation without both sides. Missing prior-period, aging or source evidence is unavailable, not zero activity or no exceptions.
+
 ## Steps
 
 1. Confirm the period. Default is the most recently completed calendar month. State the as-of timestamp for every source.
