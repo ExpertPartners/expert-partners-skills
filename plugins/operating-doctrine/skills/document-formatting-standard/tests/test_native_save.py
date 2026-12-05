@@ -1142,6 +1142,70 @@ class ReviewRegressionTests(unittest.TestCase):
                 )
                 self.assertIn("Announce", json.dumps(result))
 
+    def test_plain_add_or_record_wording_and_formatter_title_announce_the_write(self):
+        # Shapes of refused December 3-5 saves: "add ... to" a named Doc with an unversioned
+        # title, and a formatter run whose prose named the Doc title without its tags.
+        doc_id = "syntheticDecisionLogDocument02"
+        write = {
+            "url": f"https://docs.googleapis.com/v1/documents/{doc_id}:batchUpdate",
+            "method": "POST",
+            "body": {"requests": [{"insertText": {"location": {"index": 1}, "text": "Body"}}]},
+        }
+        for text in [
+            "I'll add a December 2 entry to the Decision Log, above the November 30 entry.",
+            "I'll record the founder direction in the Decision Log now.",
+            "Appending the dated entry into the Run Log.",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(
+                    {},
+                    self.check(
+                        skills() + [prose(text)],
+                        "PreToolUse",
+                        tool_name="google_api",
+                        tool_input=write,
+                    ),
+                )
+        for text in [
+            "I'll add it at the top, above the repair clarification.",
+            "I won't add anything to the Decision Log yet.",
+        ]:
+            with self.subTest(text=text):
+                self.assertIn(
+                    "Announce",
+                    json.dumps(
+                        self.check(
+                            skills() + [prose(text)],
+                            "PreToolUse",
+                            tool_name="google_api",
+                            tool_input=write,
+                        )
+                    ),
+                )
+        name = "[A2A][V1.0] Week 4 Operations Implementation Plan"
+        fmt_call = {
+            "command": f"python3 {hook.FORMATTER} --adapter /existing/server.py "
+            f"--subject authorized --document-id {doc_id} --rulebook-id authority "
+            f"--name '{name}' --parent-id home"
+        }
+        ok = "Running the single post-repair format pass on the Week 4 Operations Implementation Plan now."
+        self.assertEqual(
+            {},
+            self.check(skills() + [prose(ok)], "PreToolUse", tool_name="Execute", tool_input=fmt_call),
+        )
+        for text in [
+            "Running the single post-repair format pass on the Week 4 plan now.",
+            "I won't touch the Week 4 Operations Implementation Plan.",
+        ]:
+            with self.subTest(text=text):
+                self.assertIn(
+                    "Announce",
+                    json.dumps(
+                        self.check(
+                            skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=fmt_call
+                        )
+                    ),
+                )
     def test_claude_code_stop_feedback_rows_are_not_a_new_request(self):
         # Rows shaped like the Claude desktop session whose three formatter calls were
         # refused after its Stop hook asked for them: a user row marked as hook output
