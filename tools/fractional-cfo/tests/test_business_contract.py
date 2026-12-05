@@ -240,6 +240,13 @@ class BusinessContractTest(unittest.TestCase):
                 ):
                     self.assertIn(clause, body)
 
+    def test_close_reimbursement_cash_does_not_become_period_expense(self):
+        body = skill("monthly-close-review")
+        self.assertIn("supported cash outflow 1,900", body)
+        self.assertIn("not period expense evidence", body)
+        self.assertIn("only in its supported accounting period", body)
+        self.assertNotIn("supported expense evidence 1,900", body)
+
     def test_synthetic_business_grocery_charge_is_flagged_without_personal_inputs(self):
         # Bench's fictional business-account grocery charge has no purpose evidence.
         # Check the shipped instructions, not a second invented classifier.
