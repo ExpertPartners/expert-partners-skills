@@ -1379,7 +1379,10 @@ class ReviewRegressionTests(unittest.TestCase):
                 self.assertEqual(
                     {},
                     self.check(
-                        skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=fmt_call
+                        skills() + [prose(text)],
+                        "PreToolUse",
+                        tool_name="Execute",
+                        tool_input=fmt_call,
                     ),
                 )
         for text in [
@@ -1392,7 +1395,10 @@ class ReviewRegressionTests(unittest.TestCase):
                     "Announce",
                     json.dumps(
                         self.check(
-                            skills() + [prose(text)], "PreToolUse", tool_name="Execute", tool_input=fmt_call
+                            skills() + [prose(text)],
+                            "PreToolUse",
+                            tool_name="Execute",
+                            tool_input=fmt_call,
                         )
                     ),
                 )
