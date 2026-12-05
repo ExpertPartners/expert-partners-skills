@@ -309,5 +309,115 @@ class HookArgsTests(unittest.TestCase):
                 self.assertIsNone(hook.formatter_args(self.BASE + extra))
 
 
+RULEBOOK = "[HQ][V1.0] Synthetic Rulebook"
+SECTION = "Human managers."
+
+
+def rulebook_doc():
+    doc = {**log_doc(), "documentId": "rulebook"}
+    content = doc["body"]["content"]
+    rows = [
+        ("Synthetic Rulebook\n", "TITLE"),
+        (SECTION + "\n", "HEADING_2"),
+        ("Every AI worker has a named human manager.\n", "NORMAL_TEXT"),
+        ("Formatting\n", "HEADING_2"),
+        (POLICY, "NORMAL_TEXT"),
+    ]
+    content[1:], index = [], 1
+    for text, style in rows:
+        content.append(para(text, index, style, fontSize={"magnitude": 9, "unit": "PT"}))
+        index = content[-1]["endIndex"]
+    # A real includeTabsContent read carries the body inside its single tab.
+    tab = {"body": doc.pop("body"), "documentStyle": doc.pop("documentStyle")}
+    return {**doc, "tabs": [{"documentTab": tab}]}
+
+
+class SelfApi(Api):
+    """The Rulebook as both target and authority, with a Drive version that writes bump."""
+
+    def __init__(self, export=POLICY, bump_on_meta=None):
+        super().__init__()
+        self.doc = rulebook_doc()
+        self.export = export
+        self.version = 7
+        self.meta_reads = 0
+        self.bump_on_meta = bump_on_meta
+
+    def request(self, url, *args):
+        return self.export
+
+    def json(self, url, method="GET", body=None):
+        result = super().json(url, method, body)
+        if method == "POST":
+            self.version += 1
+            return result
+        if urlsplit(url).hostname == "docs.googleapis.com":
+            return result
+        self.meta_reads += 1
+        if self.meta_reads == self.bump_on_meta:
+            self.version += 1
+        return {**result, "id": "rulebook", "name": RULEBOOK, "version": str(self.version)}
+
+
+class SelfAuthorityTests(unittest.TestCase):
+    def run_self(self, api, sections):
+        with patch.object(fmt, "verify_pdf"):
+            return fmt.format_doc(api, "rulebook", "rulebook", RULEBOOK, "home", sections)
+
+    def test_whole_document_self_run_refuses_before_any_write(self):
+        api = SelfApi()
+        with self.assertRaisesRegex(ValueError, "only in scoped sections"):
+            self.run_self(api, None)
+        self.assertEqual([], api.writes)
+
+    def test_scoped_self_run_styles_the_section_against_the_pinned_policy(self):
+        api = SelfApi()
+        original = copy.deepcopy(api.doc)
+        scope = fmt.section_scope(original, [SECTION])
+        receipt = self.run_self(api, [SECTION])
+        self.assertTrue(receipt["verified"])
+        self.assertTrue(receipt["self_authority"])
+        self.assertEqual("7", receipt["rulebook_version"])
+        self.assertEqual({"section_prefixes": [SECTION], "paragraphs": 2}, receipt["scope"])
+        self.assertEqual(1, len(api.writes))
+        for old, new in zip(fmt.paragraphs(original), fmt.paragraphs(api.doc)):
+            if old["startIndex"] not in scope:
+                self.assertEqual(old, new)
+        self.assertEqual(fmt.policy(POLICY), fmt.policy(fmt.native_authority_text(api.doc)))
+
+    def test_rulebook_version_moving_after_the_policy_read_refuses(self):
+        api = SelfApi(bump_on_meta=4)
+        with self.assertRaisesRegex(ValueError, "pinned policy read"):
+            self.run_self(api, [SECTION])
+        self.assertEqual([], api.writes)
+
+    def test_native_text_policy_differing_from_the_pinned_read_refuses(self):
+        api = SelfApi(export=POLICY.replace("Line spacing is 1.5", "Line spacing is 1.15"))
+        with self.assertRaisesRegex(ValueError, "pinned policy read"):
+            self.run_self(api, [SECTION])
+        self.assertEqual([], api.writes)
+
+    def test_revision_mismatch_on_its_own_authority_never_retries(self):
+        api = SelfApi()
+        calls = []
+
+        def mismatch(*args, **kwargs):
+            calls.append(args)
+            raise fmt.RevisionMismatch("newer revision")
+
+        with patch.object(fmt, "batch_update", side_effect=mismatch):
+            with self.assertRaisesRegex(ValueError, "changed under its own formatting run"):
+                self.run_self(api, [SECTION])
+        self.assertEqual(1, len(calls))
+
+    def test_native_journal_still_refuses_its_own_authority(self):
+        with self.assertRaisesRegex(ValueError, "--section-prefix"):
+            fmt.native_plan("/nonexistent", "rulebook", "rulebook", RULEBOOK, "home")
+
+    def test_other_documents_keep_the_retrying_unpinned_path(self):
+        receipt = ScopedFormatTests().run_scoped(Api(), [ENTRY])[0]
+        self.assertNotIn("self_authority", receipt)
+
+
 if __name__ == "__main__":
     unittest.main()
