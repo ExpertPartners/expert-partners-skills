@@ -1,8 +1,8 @@
 {
   "schema": "expert-partners-ai-workforce/v1",
   "source": "canonical",
-  "generatedAt": "2026-12-05T19:40:52Z",
-  "verifiedAt": "2026-12-05T19:40:52Z",
+  "generatedAt": "2026-12-05T20:00:15Z",
+  "verifiedAt": "2026-12-05T20:00:15Z",
   "records": [
     {
       "id": "real-estate-agent-toolkit",
@@ -368,11 +368,11 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged as the fractional-cfo plugin, version 0.1.4, in the expert-partners plugin marketplace.",
+        "Packaged as the fractional-cfo plugin, version 0.1.5, in the expert-partners plugin marketplace.",
         "Contains 5 skills. Each one activates when a request matches its purpose."
       ],
       "sourceLinks": [],
-      "lastVerified": "Not yet verified on any platform. Package version 0.1.4.",
+      "lastVerified": "Not yet verified on any platform. Package version 0.1.5.",
       "containsSkillIds": [
         "canonical-categories",
         "entity-separation",
@@ -384,7 +384,7 @@
       "accessNote": "Where this is available has not been verified yet.",
       "technicalDetail": {
         "canonicalSource": "expert-partners-skills/plugins/fractional-cfo",
-        "packageVersion": "0.1.4",
+        "packageVersion": "0.1.5",
         "marketplace": "expert-partners",
         "presentedAs": "plugin",
         "skillCount": "5"
@@ -2182,7 +2182,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.4.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.5.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2198,7 +2198,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.4 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.5 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "entity-separation"
       },
@@ -3675,7 +3675,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.4.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.5.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3690,7 +3690,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.4 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.5 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -6673,7 +6673,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.4.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.5.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6690,7 +6690,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.4 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.5 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "canonical-categories, entity-separation"
       },
@@ -8349,7 +8349,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.4.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.5.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8366,7 +8366,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.4 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.5 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "canonical-categories, entity-separation"
       },
@@ -9775,7 +9775,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.4.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.5.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9792,7 +9792,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.4 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.5 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "canonical-categories, entity-separation"
       },
