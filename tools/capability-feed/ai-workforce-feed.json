@@ -1,8 +1,8 @@
 {
   "schema": "expert-partners-ai-workforce/v1",
   "source": "canonical",
-  "generatedAt": "2026-12-05T17:52:38Z",
-  "verifiedAt": "2026-12-05T17:52:38Z",
+  "generatedAt": "2026-12-05T18:10:06Z",
+  "verifiedAt": "2026-12-05T18:10:06Z",
   "records": [
     {
       "id": "real-estate-agent-toolkit",
@@ -368,11 +368,11 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged as the fractional-cfo plugin, version 0.1.2, in the expert-partners plugin marketplace.",
+        "Packaged as the fractional-cfo plugin, version 0.1.3, in the expert-partners plugin marketplace.",
         "Contains 5 skills. Each one activates when a request matches its purpose."
       ],
       "sourceLinks": [],
-      "lastVerified": "Not yet verified on any platform. Package version 0.1.2.",
+      "lastVerified": "Not yet verified on any platform. Package version 0.1.3.",
       "containsSkillIds": [
         "canonical-categories",
         "entity-separation",
@@ -384,7 +384,7 @@
       "accessNote": "Where this is available has not been verified yet.",
       "technicalDetail": {
         "canonicalSource": "expert-partners-skills/plugins/fractional-cfo",
-        "packageVersion": "0.1.2",
+        "packageVersion": "0.1.3",
         "marketplace": "expert-partners",
         "presentedAs": "plugin",
         "skillCount": "5"
@@ -2172,7 +2172,7 @@
       "id": "canonical-categories",
       "humanName": "Canonical Categories",
       "kind": "skill",
-      "summary": "Background translation layer for normalizing financial data across Mercury, QuickBooks, PayPal, and Monarch (plus legacy Stripe history) into one canonical category scheme.",
+      "summary": "Read-only translation layer for authorized Mercury, PayPal and business ledger evidence into the QuickBooks canonical business category scheme.",
       "status": "Unknown",
       "maintainer": "Allison Gaddy",
       "collectionIds": [],
@@ -2182,7 +2182,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.2.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.3.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2198,37 +2198,32 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.2 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.3 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "entity-separation"
       },
       "keywords": [
-        "across",
-        "background",
+        "authorized",
+        "business",
         "canonical",
         "categories",
         "category",
         "cfo",
-        "data",
-        "financial",
+        "evidence",
         "fractional",
-        "history",
         "layer",
-        "legacy",
+        "ledger",
         "mercury",
-        "monarch",
         "money",
-        "normalizing",
+        "only",
         "paypal",
-        "plus",
         "quickbooks",
+        "read",
         "scheme",
-        "source",
-        "stripe",
         "translation"
       ],
       "bestFor": [
-        "one category scheme across every money source"
+        "business-only categories, read-only"
       ],
       "useCases": [],
       "askExamples": [],
@@ -3670,7 +3665,7 @@
       "id": "entity-separation",
       "humanName": "Entity Separation",
       "kind": "skill",
-      "summary": "Dual-view rule set for Allison's finances.",
+      "summary": "Read-only business classification rules for Expert Partners LLC and its EP, AGRE and AGI business lines.",
       "status": "Unknown",
       "maintainer": "Allison Gaddy",
       "collectionIds": [],
@@ -3680,7 +3675,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.2.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.3.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3695,29 +3690,31 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.2 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.3 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
-        "allison",
-        "blended",
-        "books",
+        "agi",
+        "agre",
+        "business",
         "cfo",
-        "clean",
-        "dual",
+        "classification",
         "entity",
-        "finances",
+        "expert",
         "fractional",
-        "lens",
+        "legal",
+        "lines",
+        "llc",
         "money",
-        "owner",
-        "rule",
+        "only",
+        "partners",
+        "read",
+        "rules",
         "separation",
-        "set",
-        "view"
+        "three"
       ],
       "bestFor": [
-        "blended owner lens and entity-clean books"
+        "one legal entity, three business lines, read-only"
       ],
       "useCases": [],
       "askExamples": [],
@@ -6676,7 +6673,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.2.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.3.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6693,7 +6690,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.2 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.3 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "canonical-categories, entity-separation"
       },
@@ -8352,7 +8349,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.2.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.3.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8369,7 +8366,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.2 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.3 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "canonical-categories, entity-separation"
       },
@@ -9778,7 +9775,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Fractional Cfo plugin, version 0.1.2.",
+        "Packaged in the Fractional Cfo plugin, version 0.1.3.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9795,18 +9792,19 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "finance",
-        "packaging": "fractional-cfo plugin v0.1.2 (expert-partners marketplace)",
+        "packaging": "fractional-cfo plugin v0.1.3 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "canonical-categories, entity-separation"
       },
       "keywords": [
         "across",
         "allison",
+        "business",
         "cash",
         "cfo",
-        "entity",
         "flow",
         "fractional",
+        "line",
         "mercury",
         "money",
         "out",
@@ -9816,7 +9814,7 @@
         "weekly"
       ],
       "bestFor": [
-        "weekly cash in and out, per entity"
+        "weekly business cash in and out, by line"
       ],
       "useCases": [
         "Use whenever she asks for a cash flow review, weekly money check, \"where's my cash\", \"how did this week look\", what came in and went out, or any request to review recent business cash movement."

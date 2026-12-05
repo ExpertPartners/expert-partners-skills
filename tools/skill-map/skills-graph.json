@@ -1,7 +1,7 @@
 {
   "schema": "skill-map/v1",
   "generatedFrom": {
-    "eps": "3242310d1364c00afabc183b59eb6255dec9415d"
+    "eps": "dc6487c58a74f269b396a0b34309ed84a546a6c5"
   },
   "zones": [
     "surfaces",
@@ -56,7 +56,7 @@
       "subtitle": "monthly ACN staying-current check",
       "renderNote": null,
       "layout": {
-        "x": 1613,
+        "x": 1631,
         "y": 4254.3,
         "width": 206,
         "height": 77,
@@ -84,7 +84,7 @@
       "subtitle": "ACN inbox sweep, deadlines first",
       "renderNote": null,
       "layout": {
-        "x": 1598,
+        "x": 1616,
         "y": 6145.3,
         "width": 236,
         "height": 63,
@@ -111,7 +111,7 @@
       "subtitle": "no advice-only endings",
       "renderNote": null,
       "layout": {
-        "x": 891.5,
+        "x": 909.5,
         "y": 2018,
         "width": 192,
         "height": 63,
@@ -140,7 +140,7 @@
       "subtitle": "luxury real estate voice under Allison’s name",
       "renderNote": null,
       "layout": {
-        "x": 1155,
+        "x": 1173,
         "y": 906,
         "width": 224,
         "height": 77,
@@ -170,7 +170,7 @@
       "subtitle": "Allison’s first person voice",
       "renderNote": null,
       "layout": {
-        "x": 1160,
+        "x": 1178,
         "y": 622,
         "width": 212,
         "height": 63,
@@ -195,7 +195,7 @@
       "subtitle": "HQ-owned recruiting conversation practice",
       "renderNote": null,
       "layout": {
-        "x": 161,
+        "x": 179,
         "y": 2614,
         "width": 236,
         "height": 77,
@@ -221,7 +221,7 @@
       "subtitle": "social bios and headlines",
       "renderNote": null,
       "layout": {
-        "x": 182,
+        "x": 200,
         "y": 4331,
         "width": 194,
         "height": 63,
@@ -246,7 +246,7 @@
       "subtitle": "writes the shared agent profile",
       "renderNote": null,
       "layout": {
-        "x": 1573,
+        "x": 1591,
         "y": 2834.3,
         "width": 230,
         "height": 63,
@@ -279,7 +279,7 @@
       "subtitle": "one durable home for every AI capability",
       "renderNote": null,
       "layout": {
-        "x": 910,
+        "x": 928,
         "y": 2969,
         "width": 218,
         "height": 77,
@@ -307,7 +307,7 @@
       "subtitle": "ask before working",
       "renderNote": null,
       "layout": {
-        "x": 906,
+        "x": 924,
         "y": 2781,
         "width": 163,
         "height": 63,
@@ -336,7 +336,7 @@
       "subtitle": "ordered work, done in one pass",
       "renderNote": null,
       "layout": {
-        "x": 904,
+        "x": 922,
         "y": 1729,
         "width": 224,
         "height": 63,
@@ -363,7 +363,7 @@
       "subtitle": "Allison's own words, saved to the right book",
       "renderNote": null,
       "layout": {
-        "x": 1579,
+        "x": 1597,
         "y": 2632.3,
         "width": 218,
         "height": 77,
@@ -391,7 +391,7 @@
       "subtitle": "Authority Engine, Brand Blueprint Interviewer",
       "renderNote": null,
       "layout": {
-        "x": 157,
+        "x": 175,
         "y": 6110,
         "width": 244,
         "height": 77,
@@ -417,7 +417,7 @@
       "subtitle": "one-page brand direction",
       "renderNote": null,
       "layout": {
-        "x": 858,
+        "x": 876,
         "y": 664.5,
         "width": 215,
         "height": 63,
@@ -444,7 +444,7 @@
       "subtitle": "reverse-engineer a reference brand film",
       "renderNote": null,
       "layout": {
-        "x": 146,
+        "x": 164,
         "y": 4693,
         "width": 266,
         "height": 77,
@@ -472,7 +472,7 @@
       "subtitle": "current canon and voice applied to real writing",
       "renderNote": null,
       "layout": {
-        "x": 850.5,
+        "x": 868.5,
         "y": 454.5,
         "width": 230,
         "height": 77,
@@ -500,7 +500,7 @@
       "subtitle": "Authority Engine, Brand Story Architect",
       "renderNote": null,
       "layout": {
-        "x": 170,
+        "x": 188,
         "y": 706,
         "width": 218,
         "height": 77,
@@ -535,7 +535,7 @@
       "subtitle": "canonical brand context, registry per ADR 0045",
       "renderNote": null,
       "layout": {
-        "x": 889,
+        "x": 907,
         "y": 911.5,
         "width": 188,
         "height": 77,
@@ -566,7 +566,7 @@
       "subtitle": "signed-in Chrome automation on Ember's M2, GHL first",
       "renderNote": null,
       "layout": {
-        "x": 1886,
+        "x": 1904,
         "y": 5236.3,
         "width": 224,
         "height": 77,
@@ -594,7 +594,7 @@
       "subtitle": "how every skill and tool is built, changed and retested",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 5236.3,
         "width": 206,
         "height": 77,
@@ -622,7 +622,7 @@
       "subtitle": "fills or audits a complete brain from held evidence",
       "renderNote": null,
       "layout": {
-        "x": 1569.5,
+        "x": 1587.5,
         "y": 2921.3,
         "width": 237,
         "height": 77,
@@ -648,7 +648,7 @@
       "subtitle": "90-day plan book and weekly dashboard",
       "renderNote": null,
       "layout": {
-        "x": 1613,
+        "x": 1631,
         "y": 4442.3,
         "width": 206,
         "height": 77,
@@ -676,7 +676,7 @@
       "subtitle": "one breath in, clean calendar links out",
       "renderNote": null,
       "layout": {
-        "x": 1607,
+        "x": 1625,
         "y": 5943.3,
         "width": 218,
         "height": 77,
@@ -704,7 +704,7 @@
       "subtitle": "canon and rule changes reach every surface, automatically",
       "renderNote": null,
       "layout": {
-        "x": 881.5,
+        "x": 899.5,
         "y": 2868,
         "width": 212,
         "height": 77,
@@ -731,18 +731,18 @@
       ],
       "defersTo": [],
       "brandScope": [],
-      "subtitle": "one category scheme across every money source",
+      "subtitle": "business-only categories, read-only",
       "renderNote": null,
       "layout": {
         "x": 306,
         "y": 154.2,
-        "width": 236,
+        "width": 194,
         "height": 77,
         "rectHeight": 62,
         "annotationHeight": 15,
         "subtitleLines": [
-          "one category scheme across every",
-          "money source"
+          "business-only categories,",
+          "read-only"
         ]
       }
     },
@@ -760,7 +760,7 @@
       "subtitle": "written pieces sent to Canva",
       "renderNote": null,
       "layout": {
-        "x": 1610,
+        "x": 1628,
         "y": 4052.3,
         "width": 212,
         "height": 63,
@@ -787,7 +787,7 @@
       "subtitle": "twice-monthly estate capability sweep",
       "renderNote": null,
       "layout": {
-        "x": 1601,
+        "x": 1619,
         "y": 6044.3,
         "width": 230,
         "height": 77,
@@ -815,7 +815,7 @@
       "subtitle": "monthly capability refresh for any specialist",
       "renderNote": null,
       "layout": {
-        "x": 1604,
+        "x": 1622,
         "y": 5640.3,
         "width": 224,
         "height": 77,
@@ -841,7 +841,7 @@
       "subtitle": "carousel copy and design brief",
       "renderNote": null,
       "layout": {
-        "x": 167,
+        "x": 185,
         "y": 1573,
         "width": 224,
         "height": 63,
@@ -866,7 +866,7 @@
       "subtitle": "sold post, case study, review request",
       "renderNote": null,
       "layout": {
-        "x": 168,
+        "x": 186,
         "y": 6009,
         "width": 222,
         "height": 77,
@@ -892,7 +892,7 @@
       "subtitle": "relationship-first follow-up messages",
       "renderNote": null,
       "layout": {
-        "x": 171.5,
+        "x": 189.5,
         "y": 1862,
         "width": 215,
         "height": 77,
@@ -918,7 +918,7 @@
       "subtitle": "welcome email and roadmap",
       "renderNote": null,
       "layout": {
-        "x": 160.5,
+        "x": 178.5,
         "y": 5734,
         "width": 237,
         "height": 63,
@@ -945,7 +945,7 @@
       "subtitle": "real client wins, filed with evidence and checked on arrival",
       "renderNote": null,
       "layout": {
-        "x": 1573,
+        "x": 1591,
         "y": 3123.3,
         "width": 230,
         "height": 77,
@@ -971,7 +971,7 @@
       "subtitle": "competitor differentiation plan",
       "renderNote": null,
       "layout": {
-        "x": 1573,
+        "x": 1591,
         "y": 3412.3,
         "width": 230,
         "height": 63,
@@ -998,7 +998,7 @@
       "subtitle": "one launch workflow with clearly attributed methods",
       "renderNote": null,
       "layout": {
-        "x": 161,
+        "x": 179,
         "y": 3756,
         "width": 236,
         "height": 77,
@@ -1026,7 +1026,7 @@
       "subtitle": "hold the connection before you hold the screenshot",
       "renderNote": null,
       "layout": {
-        "x": 1178,
+        "x": 1196,
         "y": 2455.3,
         "width": 274,
         "height": 77,
@@ -1054,7 +1054,7 @@
       "subtitle": "content engine orchestrator",
       "renderNote": null,
       "layout": {
-        "x": 176,
+        "x": 194,
         "y": 5821,
         "width": 206,
         "height": 63,
@@ -1079,7 +1079,7 @@
       "subtitle": "one idea into a week of content",
       "renderNote": null,
       "layout": {
-        "x": 164,
+        "x": 182,
         "y": 5459,
         "width": 230,
         "height": 63,
@@ -1106,7 +1106,7 @@
       "subtitle": "direct execution on surfaces that hold the access",
       "renderNote": null,
       "layout": {
-        "x": 880,
+        "x": 898,
         "y": 2492,
         "width": 215,
         "height": 77,
@@ -1134,7 +1134,7 @@
       "subtitle": "evidence-grounded marketing workspace instructions",
       "renderNote": null,
       "layout": {
-        "x": 847,
+        "x": 865,
         "y": 1009.5,
         "width": 237,
         "height": 77,
@@ -1160,7 +1160,7 @@
       "subtitle": "time-blocked day, money task first",
       "renderNote": null,
       "layout": {
-        "x": 1610,
+        "x": 1628,
         "y": 5842.3,
         "width": 212,
         "height": 77,
@@ -1186,7 +1186,7 @@
       "subtitle": "HQ-owned issue and decision coaching",
       "renderNote": null,
       "layout": {
-        "x": 175.5,
+        "x": 193.5,
         "y": 5633,
         "width": 207,
         "height": 77,
@@ -1214,7 +1214,7 @@
       "subtitle": "deliverables land as named markdown links",
       "renderNote": null,
       "layout": {
-        "x": 1178,
+        "x": 1196,
         "y": 1917,
         "width": 200,
         "height": 77,
@@ -1242,7 +1242,7 @@
       "subtitle": "DM to Dollars content engine",
       "renderNote": null,
       "layout": {
-        "x": 173,
+        "x": 191,
         "y": 3293,
         "width": 212,
         "height": 63,
@@ -1271,7 +1271,7 @@
       "subtitle": "the Rulebook sets the look, this skill applies it",
       "renderNote": null,
       "layout": {
-        "x": 861.5,
+        "x": 879.5,
         "y": 1917,
         "width": 252,
         "height": 77,
@@ -1301,7 +1301,7 @@
       "subtitle": "Don’s personal brand voice",
       "renderNote": null,
       "layout": {
-        "x": 1176,
+        "x": 1194,
         "y": 1091,
         "width": 200,
         "height": 63,
@@ -1328,7 +1328,7 @@
       "subtitle": "browser work on Ember's M2, never Allison's M4",
       "renderNote": null,
       "layout": {
-        "x": 847,
+        "x": 865,
         "y": 1816,
         "width": 206,
         "height": 77,
@@ -1353,18 +1353,18 @@
       "calls": [],
       "defersTo": [],
       "brandScope": [],
-      "subtitle": "blended owner lens and entity-clean books",
+      "subtitle": "one legal entity, three business lines, read-only",
       "renderNote": null,
       "layout": {
-        "x": 572,
+        "x": 530,
         "y": 161.9,
-        "width": 176,
+        "width": 236,
         "height": 77,
         "rectHeight": 62,
         "annotationHeight": 15,
         "subtitleLines": [
-          "blended owner lens and",
-          "entity-clean books"
+          "one legal entity, three business",
+          "lines, read-only"
         ]
       }
     },
@@ -1386,7 +1386,7 @@
       "subtitle": "Expert Partners parent voice",
       "renderNote": null,
       "layout": {
-        "x": 1160,
+        "x": 1178,
         "y": 1190,
         "width": 212,
         "height": 63,
@@ -1413,7 +1413,7 @@
       "subtitle": "one classifier, six existing destinations, no new store",
       "renderNote": null,
       "layout": {
-        "x": 881.5,
+        "x": 899.5,
         "y": 2680,
         "width": 212,
         "height": 77,
@@ -1441,7 +1441,7 @@
       "subtitle": "Authority Engine, Execution Deployment Engine",
       "renderNote": null,
       "layout": {
-        "x": 157,
+        "x": 175,
         "y": 3004,
         "width": 244,
         "height": 77,
@@ -1469,7 +1469,7 @@
       "subtitle": "find the current owner, route and verified result",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 3022.3,
         "width": 244,
         "height": 77,
@@ -1497,7 +1497,7 @@
       "subtitle": "lowest-cost reliable Factory settings, checked against live limits",
       "renderNote": null,
       "layout": {
-        "x": 875.5,
+        "x": 893.5,
         "y": 2380,
         "width": 224,
         "height": 91,
@@ -1529,7 +1529,7 @@
       "subtitle": "FAM and EPIC voice",
       "renderNote": null,
       "layout": {
-        "x": 1155,
+        "x": 1173,
         "y": 1327,
         "width": 152,
         "height": 63,
@@ -1556,7 +1556,7 @@
       "subtitle": "turns any source file into clean, structured knowledge base Markdown",
       "renderNote": null,
       "layout": {
-        "x": 1575.5,
+        "x": 1593.5,
         "y": 4919.3,
         "width": 281,
         "height": 91,
@@ -1585,7 +1585,7 @@
       "subtitle": "if AI can find it, we don't ask",
       "renderNote": null,
       "layout": {
-        "x": 872.5,
+        "x": 890.5,
         "y": 2293,
         "width": 230,
         "height": 63,
@@ -1614,7 +1614,7 @@
       "subtitle": "build a funnel that does not exist yet",
       "renderNote": null,
       "layout": {
-        "x": 1654,
+        "x": 1672,
         "y": 3676.3,
         "width": 212,
         "height": 77,
@@ -1642,7 +1642,7 @@
       "subtitle": "one complete Notion record per funnel",
       "renderNote": null,
       "layout": {
-        "x": 1886,
+        "x": 1904,
         "y": 3588.2,
         "width": 224,
         "height": 77,
@@ -1672,7 +1672,7 @@
       "subtitle": "per-funnel walk from old location to clean location",
       "renderNote": null,
       "layout": {
-        "x": 1666,
+        "x": 1684,
         "y": 3575.3,
         "width": 200,
         "height": 77,
@@ -1698,7 +1698,7 @@
       "subtitle": "decks planned and built in Gamma",
       "renderNote": null,
       "layout": {
-        "x": 1597.5,
+        "x": 1615.5,
         "y": 4832.3,
         "width": 237,
         "height": 63,
@@ -1729,7 +1729,7 @@
       "subtitle": "Gemini Notebook training packs and video logging",
       "renderNote": null,
       "layout": {
-        "x": 447,
+        "x": 465,
         "y": 1099.5,
         "width": 296,
         "height": 77,
@@ -1757,7 +1757,7 @@
       "subtitle": "read-only snapshot of the GHL account",
       "renderNote": null,
       "layout": {
-        "x": 1886,
+        "x": 1904,
         "y": 5741.3,
         "width": 218,
         "height": 77,
@@ -1787,7 +1787,7 @@
       "subtitle": "design a GHL or n8n automation before building",
       "renderNote": null,
       "layout": {
-        "x": 1642,
+        "x": 1660,
         "y": 5741.3,
         "width": 224,
         "height": 77,
@@ -1815,7 +1815,7 @@
       "subtitle": "tag audit, then dry-run-first cleanup",
       "renderNote": null,
       "layout": {
-        "x": 1601.5,
+        "x": 1619.5,
         "y": 4644.3,
         "width": 229,
         "height": 77,
@@ -1841,7 +1841,7 @@
       "subtitle": "emails loaded into Gmail drafts",
       "renderNote": null,
       "layout": {
-        "x": 1601,
+        "x": 1619,
         "y": 4355.3,
         "width": 230,
         "height": 63,
@@ -1866,7 +1866,7 @@
       "subtitle": "Google Business Profile package",
       "renderNote": null,
       "layout": {
-        "x": 149.5,
+        "x": 167.5,
         "y": 5546,
         "width": 259,
         "height": 63,
@@ -1893,7 +1893,7 @@
       "subtitle": "document Custom GPTs in the Notion GPT Library",
       "renderNote": null,
       "layout": {
-        "x": 1581,
+        "x": 1599,
         "y": 2152.3,
         "width": 206,
         "height": 77,
@@ -1921,7 +1921,7 @@
       "subtitle": "hero video pre-production through the shot map",
       "renderNote": null,
       "layout": {
-        "x": 168,
+        "x": 186,
         "y": 2715,
         "width": 222,
         "height": 77,
@@ -1949,7 +1949,7 @@
       "subtitle": "recover reusable systems from authorized past work",
       "renderNote": null,
       "layout": {
-        "x": 170,
+        "x": 188,
         "y": 1761,
         "width": 218,
         "height": 77,
@@ -1977,7 +1977,7 @@
       "subtitle": "scroll-stopping hooks and headlines",
       "renderNote": null,
       "layout": {
-        "x": 182,
+        "x": 200,
         "y": 2513,
         "width": 194,
         "height": 77,
@@ -2003,7 +2003,7 @@
       "subtitle": "30 scroll-stopping hooks",
       "renderNote": null,
       "layout": {
-        "x": 185,
+        "x": 203,
         "y": 2816,
         "width": 188,
         "height": 63,
@@ -2030,7 +2030,7 @@
       "subtitle": "customer research that fills the ICP file",
       "renderNote": null,
       "layout": {
-        "x": 1598,
+        "x": 1616,
         "y": 4543.3,
         "width": 236,
         "height": 77,
@@ -2058,7 +2058,7 @@
       "subtitle": "Source-linked Instagram format research",
       "renderNote": null,
       "layout": {
-        "x": 167,
+        "x": 185,
         "y": 3380,
         "width": 224,
         "height": 77,
@@ -2084,7 +2084,7 @@
       "subtitle": "Instagram story sequences",
       "renderNote": null,
       "layout": {
-        "x": 179,
+        "x": 197,
         "y": 5271,
         "width": 200,
         "height": 63,
@@ -2113,7 +2113,7 @@
       "subtitle": "file content into the owning brain in Drive",
       "renderNote": null,
       "layout": {
-        "x": 1240,
+        "x": 1258,
         "y": 2354.3,
         "width": 212,
         "height": 77,
@@ -2141,7 +2141,7 @@
       "subtitle": "plain language walkthroughs",
       "renderNote": null,
       "layout": {
-        "x": 884.5,
+        "x": 902.5,
         "y": 2593,
         "width": 206,
         "height": 63,
@@ -2168,7 +2168,7 @@
       "subtitle": "the preserved Jeff Walker launch coach",
       "renderNote": null,
       "layout": {
-        "x": 161,
+        "x": 179,
         "y": 1284,
         "width": 236,
         "height": 77,
@@ -2194,7 +2194,7 @@
       "subtitle": "3-email lead follow-up sequence",
       "renderNote": null,
       "layout": {
-        "x": 157,
+        "x": 175,
         "y": 3582,
         "width": 244,
         "height": 63,
@@ -2219,7 +2219,7 @@
       "subtitle": "local guides worth an email",
       "renderNote": null,
       "layout": {
-        "x": 176,
+        "x": 194,
         "y": 4982,
         "width": 206,
         "height": 63,
@@ -2244,7 +2244,7 @@
       "subtitle": "scripts to give a guide away",
       "renderNote": null,
       "layout": {
-        "x": 153,
+        "x": 171,
         "y": 3958,
         "width": 252,
         "height": 63,
@@ -2269,7 +2269,7 @@
       "subtitle": "Meta ad copy for listings",
       "renderNote": null,
       "layout": {
-        "x": 179,
+        "x": 197,
         "y": 4418,
         "width": 200,
         "height": 63,
@@ -2294,7 +2294,7 @@
       "subtitle": "HQ-owned buyer-needs analysis and listing copy",
       "renderNote": null,
       "layout": {
-        "x": 142,
+        "x": 160,
         "y": 1096,
         "width": 274,
         "height": 77,
@@ -2320,7 +2320,7 @@
       "subtitle": "listing presentation and launch copy",
       "renderNote": null,
       "layout": {
-        "x": 164,
+        "x": 182,
         "y": 1660,
         "width": 230,
         "height": 77,
@@ -2346,7 +2346,7 @@
       "subtitle": "long-form YouTube scripts",
       "renderNote": null,
       "layout": {
-        "x": 171.5,
+        "x": 189.5,
         "y": 4895,
         "width": 215,
         "height": 63,
@@ -2373,7 +2373,7 @@
       "subtitle": "Authority Engine, Market Domination Architecture",
       "renderNote": null,
       "layout": {
-        "x": 146,
+        "x": 164,
         "y": 2903,
         "width": 266,
         "height": 77,
@@ -2401,7 +2401,7 @@
       "subtitle": "Authority Engine, Market Ownership Engine",
       "renderNote": null,
       "layout": {
-        "x": 171.5,
+        "x": 189.5,
         "y": 4230,
         "width": 215,
         "height": 77,
@@ -2427,7 +2427,7 @@
       "subtitle": "cited market research brief",
       "renderNote": null,
       "layout": {
-        "x": 1585,
+        "x": 1603,
         "y": 3224.3,
         "width": 206,
         "height": 63,
@@ -2452,7 +2452,7 @@
       "subtitle": "market update video package",
       "renderNote": null,
       "layout": {
-        "x": 176,
+        "x": 194,
         "y": 1385,
         "width": 206,
         "height": 63,
@@ -2481,7 +2481,7 @@
       "subtitle": "marketing strategy in Allison’s voice",
       "renderNote": null,
       "layout": {
-        "x": 131,
+        "x": 149,
         "y": 2238,
         "width": 296,
         "height": 77,
@@ -2509,7 +2509,7 @@
       "subtitle": "Public Meta ad creative intelligence",
       "renderNote": null,
       "layout": {
-        "x": 188,
+        "x": 206,
         "y": 5358,
         "width": 182,
         "height": 77,
@@ -2537,7 +2537,7 @@
       "subtitle": "Read-only Meta ad performance analysis",
       "renderNote": null,
       "layout": {
-        "x": 170,
+        "x": 188,
         "y": 4505,
         "width": 218,
         "height": 77,
@@ -2563,7 +2563,7 @@
       "subtitle": "posts queued in Metricool",
       "renderNote": null,
       "layout": {
-        "x": 1605,
+        "x": 1623,
         "y": 4745.3,
         "width": 222,
         "height": 63,
@@ -2621,7 +2621,7 @@
       "subtitle": "gets a person or AI employee to verified day-one access",
       "renderNote": null,
       "layout": {
-        "x": 1573,
+        "x": 1591,
         "y": 2531.3,
         "width": 230,
         "height": 77,
@@ -2651,7 +2651,7 @@
       "subtitle": "run the repo-standards gate, then file a justified build as a job",
       "renderNote": null,
       "layout": {
-        "x": 1216,
+        "x": 1234,
         "y": 1506,
         "width": 236,
         "height": 91,
@@ -2678,7 +2678,7 @@
       "subtitle": "monthly database newsletter",
       "renderNote": null,
       "layout": {
-        "x": 176,
+        "x": 194,
         "y": 3105,
         "width": 206,
         "height": 63,
@@ -2703,7 +2703,7 @@
       "subtitle": "content board built in Notion",
       "renderNote": null,
       "layout": {
-        "x": 1590,
+        "x": 1608,
         "y": 5034.3,
         "width": 252,
         "height": 63,
@@ -2728,7 +2728,7 @@
       "subtitle": "client-centered objection responses",
       "renderNote": null,
       "layout": {
-        "x": 164.5,
+        "x": 182.5,
         "y": 5069,
         "width": 229,
         "height": 77,
@@ -2754,7 +2754,7 @@
       "subtitle": "offer and USP document",
       "renderNote": null,
       "layout": {
-        "x": 191,
+        "x": 209,
         "y": 532,
         "width": 176,
         "height": 63,
@@ -2781,7 +2781,7 @@
       "subtitle": "opens a workspace with its brain, tools and first real task",
       "renderNote": null,
       "layout": {
-        "x": 1590,
+        "x": 1608,
         "y": 5539.3,
         "width": 252,
         "height": 77,
@@ -2807,7 +2807,7 @@
       "subtitle": "open house kit from one listing",
       "renderNote": null,
       "layout": {
-        "x": 164,
+        "x": 182,
         "y": 619,
         "width": 230,
         "height": 63,
@@ -2832,7 +2832,7 @@
       "subtitle": "the standard every skill inherits",
       "renderNote": "single faint anchor, inheritance edges collapsed",
       "layout": {
-        "x": 1594,
+        "x": 1612,
         "y": 2733.3,
         "width": 188,
         "height": 77,
@@ -2858,7 +2858,7 @@
       "subtitle": "one participant, four sourced fields",
       "renderNote": null,
       "layout": {
-        "x": 164.5,
+        "x": 182.5,
         "y": 5170,
         "width": 229,
         "height": 77,
@@ -2886,7 +2886,7 @@
       "subtitle": "grade a post for virality and brand fit",
       "renderNote": null,
       "layout": {
-        "x": 170,
+        "x": 188,
         "y": 3481,
         "width": 218,
         "height": 77,
@@ -2914,7 +2914,7 @@
       "subtitle": "publish and schedule posts through Blotato",
       "renderNote": null,
       "layout": {
-        "x": 179,
+        "x": 197,
         "y": 894,
         "width": 200,
         "height": 77,
@@ -2942,7 +2942,7 @@
       "subtitle": "seven-filter quality gate for posts",
       "renderNote": null,
       "layout": {
-        "x": 170,
+        "x": 188,
         "y": 4794,
         "width": 218,
         "height": 77,
@@ -2968,7 +2968,7 @@
       "subtitle": "pre-listing email and one-pager",
       "renderNote": null,
       "layout": {
-        "x": 160.5,
+        "x": 178.5,
         "y": 4606,
         "width": 237,
         "height": 63,
@@ -2995,7 +2995,7 @@
       "subtitle": "Authority Engine, Quarterly Recalibration Engine",
       "renderNote": null,
       "layout": {
-        "x": 146,
+        "x": 164,
         "y": 1472,
         "width": 266,
         "height": 77,
@@ -3023,7 +3023,7 @@
       "subtitle": "three short lists",
       "renderNote": null,
       "layout": {
-        "x": 914.5,
+        "x": 932.5,
         "y": 2206,
         "width": 146,
         "height": 63,
@@ -3050,7 +3050,7 @@
       "subtitle": "RARE content engine",
       "renderNote": null,
       "layout": {
-        "x": 186.5,
+        "x": 204.5,
         "y": 2426,
         "width": 185,
         "height": 63,
@@ -3077,7 +3077,7 @@
       "subtitle": "how the room reacted, topic by topic",
       "renderNote": null,
       "layout": {
-        "x": 167,
+        "x": 185,
         "y": 3192,
         "width": 224,
         "height": 77,
@@ -3103,7 +3103,7 @@
       "subtitle": "farm-area postcard copy",
       "renderNote": null,
       "layout": {
-        "x": 157,
+        "x": 175,
         "y": 1197,
         "width": 244,
         "height": 63,
@@ -3128,7 +3128,7 @@
       "subtitle": "filmable 45-second reel scripts",
       "renderNote": null,
       "layout": {
-        "x": 164,
+        "x": 182,
         "y": 3669,
         "width": 230,
         "height": 63,
@@ -3155,7 +3155,7 @@
       "subtitle": "future obligations get a durable home and a wake condition",
       "renderNote": null,
       "layout": {
-        "x": 1570,
+        "x": 1588,
         "y": 3311.3,
         "width": 236,
         "height": 77,
@@ -3183,7 +3183,7 @@
       "subtitle": "repo birth, readiness, and evidence-led content audits",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 5337.3,
         "width": 206,
         "height": 77,
@@ -3211,7 +3211,7 @@
       "subtitle": "look it up before you guess",
       "renderNote": null,
       "layout": {
-        "x": 1178,
+        "x": 1196,
         "y": 3001.7,
         "width": 222,
         "height": 63,
@@ -3238,7 +3238,7 @@
       "subtitle": "file a research report into the brain that owns its subject",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 2354.3,
         "width": 230,
         "height": 77,
@@ -3264,7 +3264,7 @@
       "subtitle": "review requests, replies, proof posts",
       "renderNote": null,
       "layout": {
-        "x": 164,
+        "x": 182,
         "y": 4042,
         "width": 230,
         "height": 77,
@@ -3323,7 +3323,7 @@
       "subtitle": "route work to its current owning home",
       "renderNote": null,
       "layout": {
-        "x": 869.5,
+        "x": 887.5,
         "y": 1628,
         "width": 236,
         "height": 77,
@@ -3351,7 +3351,7 @@
       "subtitle": "model and effort fit-check at conversation start",
       "renderNote": null,
       "layout": {
-        "x": 1178,
+        "x": 1196,
         "y": 1722,
         "width": 218,
         "height": 77,
@@ -3381,7 +3381,7 @@
       "subtitle": "the one canonical session close-out",
       "renderNote": null,
       "layout": {
-        "x": 1258,
+        "x": 1276,
         "y": 1621,
         "width": 194,
         "height": 77,
@@ -3409,7 +3409,7 @@
       "subtitle": "five real experts score the work, debate it and rebuild it toward 100",
       "renderNote": null,
       "layout": {
-        "x": 1604,
+        "x": 1622,
         "y": 4139.3,
         "width": 224,
         "height": 91,
@@ -3440,7 +3440,7 @@
       "subtitle": "notice the lesson, keep it on the one Share List",
       "renderNote": null,
       "layout": {
-        "x": 447,
+        "x": 465,
         "y": 3869.8,
         "width": 218,
         "height": 77,
@@ -3468,7 +3468,7 @@
       "subtitle": "document skills in the Notion Skill Library",
       "renderNote": null,
       "layout": {
-        "x": 1575,
+        "x": 1593,
         "y": 2051.3,
         "width": 218,
         "height": 77,
@@ -3496,7 +3496,7 @@
       "subtitle": "90-day Instagram audit into post formulas",
       "renderNote": null,
       "layout": {
-        "x": 161,
+        "x": 179,
         "y": 5908,
         "width": 236,
         "height": 77,
@@ -3524,7 +3524,7 @@
       "subtitle": "log every SOP to the Notion SOPs Database",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 2253.3,
         "width": 236,
         "height": 77,
@@ -3554,7 +3554,7 @@
       "subtitle": "recovers on-screen and public course material into private evidence",
       "renderNote": null,
       "layout": {
-        "x": 1648,
+        "x": 1666,
         "y": 5121.3,
         "width": 218,
         "height": 91,
@@ -3585,7 +3585,7 @@
       "subtitle": "speaker introductions that create desire to listen",
       "renderNote": null,
       "layout": {
-        "x": 499,
+        "x": 517,
         "y": 911.5,
         "width": 244,
         "height": 77,
@@ -3613,7 +3613,7 @@
       "subtitle": "any text laid onto 4x6 note cards",
       "renderNote": null,
       "layout": {
-        "x": 176,
+        "x": 194,
         "y": 2137,
         "width": 206,
         "height": 77,
@@ -3643,7 +3643,7 @@
       "subtitle": "every step opens and closes as teaching",
       "renderNote": null,
       "layout": {
-        "x": 203,
+        "x": 221,
         "y": 3857,
         "width": 224,
         "height": 77,
@@ -3673,7 +3673,7 @@
       "subtitle": "The Strong Ones voice inside AG Personal Brand",
       "renderNote": null,
       "layout": {
-        "x": 1176,
+        "x": 1194,
         "y": 739,
         "width": 230,
         "height": 77,
@@ -3699,7 +3699,7 @@
       "subtitle": "weekly local roundup post",
       "renderNote": null,
       "layout": {
-        "x": 168,
+        "x": 186,
         "y": 2339,
         "width": 222,
         "height": 63,
@@ -3726,7 +3726,7 @@
       "subtitle": "competitive intelligence briefing",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 5438.3,
         "width": 300,
         "height": 77,
@@ -3754,7 +3754,7 @@
       "subtitle": "retired imported research prompt",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 3864.3,
         "width": 300,
         "height": 63,
@@ -3781,7 +3781,7 @@
       "subtitle": "GEO and SEO ranking audit",
       "renderNote": null,
       "layout": {
-        "x": 1566,
+        "x": 1584,
         "y": 3777.3,
         "width": 300,
         "height": 63,
@@ -3808,7 +3808,7 @@
       "subtitle": "public video discovery with evidence and bounded playback checks",
       "renderNote": null,
       "layout": {
-        "x": 1886,
+        "x": 1904,
         "y": 5121.3,
         "width": 218,
         "height": 91,
@@ -3835,7 +3835,7 @@
       "subtitle": "long video into 3 shorts",
       "renderNote": null,
       "layout": {
-        "x": 175.5,
+        "x": 193.5,
         "y": 4143,
         "width": 207,
         "height": 63,
@@ -3862,7 +3862,7 @@
       "subtitle": "video to transcript relay",
       "renderNote": null,
       "layout": {
-        "x": 175.5,
+        "x": 193.5,
         "y": 2050,
         "width": 207,
         "height": 63,
@@ -3889,7 +3889,7 @@
       "subtitle": "authentic samples to a reusable voice guide",
       "renderNote": null,
       "layout": {
-        "x": 850.5,
+        "x": 868.5,
         "y": 555.5,
         "width": 230,
         "height": 77,
@@ -3923,7 +3923,7 @@
       "subtitle": "from implemented learning to teachable advantage",
       "renderNote": null,
       "layout": {
-        "x": 531,
+        "x": 549,
         "y": 1200.5,
         "width": 212,
         "height": 77,
@@ -3951,18 +3951,18 @@
       ],
       "defersTo": [],
       "brandScope": [],
-      "subtitle": "weekly cash in and out, per entity",
+      "subtitle": "weekly business cash in and out, by line",
       "renderNote": null,
       "layout": {
-        "x": 61,
+        "x": 40,
         "y": 66,
-        "width": 215,
+        "width": 236,
         "height": 77,
         "rectHeight": 62,
         "annotationHeight": 15,
         "subtitleLines": [
-          "weekly cash in and out, per",
-          "entity"
+          "weekly business cash in and out,",
+          "by line"
         ]
       }
     },
@@ -3984,7 +3984,7 @@
       "subtitle": "source-grounded weekly webinar rehearsal",
       "renderNote": null,
       "layout": {
-        "x": 203,
+        "x": 221,
         "y": 995,
         "width": 224,
         "height": 77,
@@ -4012,7 +4012,7 @@
       "subtitle": "pick the layer that owns the WordPress result",
       "renderNote": null,
       "layout": {
-        "x": 847,
+        "x": 865,
         "y": 2105,
         "width": 281,
         "height": 77,
@@ -4040,7 +4040,7 @@
       "subtitle": "one canonical instruction source, rendered per platform",
       "renderNote": null,
       "layout": {
-        "x": 1586.5,
+        "x": 1604.5,
         "y": 3951.3,
         "width": 259,
         "height": 77,
@@ -4068,7 +4068,7 @@
       "subtitle": "offer construction and audit",
       "renderNote": null,
       "layout": {
-        "x": 447,
+        "x": 465,
         "y": 1012.5,
         "width": 212,
         "height": 63,
@@ -4093,7 +4093,7 @@
       "subtitle": "YouTube channel setup checklist",
       "renderNote": null,
       "layout": {
-        "x": 157,
+        "x": 175,
         "y": 1963,
         "width": 244,
         "height": 63,
@@ -4118,7 +4118,7 @@
       "subtitle": "YouTube upload package",
       "renderNote": null,
       "layout": {
-        "x": 191,
+        "x": 209,
         "y": 445,
         "width": 176,
         "height": 63,
@@ -4143,7 +4143,7 @@
       "subtitle": "20 searchable YouTube ideas",
       "renderNote": null,
       "layout": {
-        "x": 164.5,
+        "x": 182.5,
         "y": 807,
         "width": 229,
         "height": 63,
@@ -4192,27 +4192,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1128,
+          "x": 1146,
           "y": 2994.7
         },
         {
-          "x": 1148,
+          "x": 1166,
           "y": 2994.7
         },
         {
-          "x": 1148,
+          "x": 1166,
           "y": 2968.7
         },
         {
-          "x": 1509,
+          "x": 1527,
           "y": 2968.7
         },
         {
-          "x": 1509,
+          "x": 1527,
           "y": 5274.8
         },
         {
-          "x": 1566,
+          "x": 1584,
           "y": 5274.8
         }
       ]
@@ -4223,19 +4223,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1128,
+          "x": 1146,
           "y": 2981.8
         },
         {
-          "x": 1138,
+          "x": 1156,
           "y": 2981.8
         },
         {
-          "x": 1138,
+          "x": 1156,
           "y": 2506.7
         },
         {
-          "x": 1178,
+          "x": 1196,
           "y": 2506.7
         }
       ]
@@ -4246,27 +4246,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1128,
+          "x": 1146,
           "y": 3007.5
         },
         {
-          "x": 1158,
+          "x": 1176,
           "y": 3007.5
         },
         {
-          "x": 1158,
+          "x": 1176,
           "y": 2979.7
         },
         {
-          "x": 1499,
+          "x": 1517,
           "y": 2979.7
         },
         {
-          "x": 1499,
+          "x": 1517,
           "y": 3060.8
         },
         {
-          "x": 1566,
+          "x": 1584,
           "y": 3060.8
         }
       ]
@@ -4277,27 +4277,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1128,
+          "x": 1146,
           "y": 3020.3
         },
         {
-          "x": 1168,
+          "x": 1186,
           "y": 3020.3
         },
         {
-          "x": 1168,
+          "x": 1186,
           "y": 2990.7
         },
         {
-          "x": 1489,
+          "x": 1507,
           "y": 2990.7
         },
         {
-          "x": 1489,
+          "x": 1507,
           "y": 5388.7
         },
         {
-          "x": 1566,
+          "x": 1584,
           "y": 5388.7
         }
       ]
@@ -4308,11 +4308,11 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1128,
+          "x": 1146,
           "y": 3033.2
         },
         {
-          "x": 1178,
+          "x": 1196,
           "y": 3033.2
         }
       ]
@@ -4335,11 +4335,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 1128,
+          "x": 1146,
           "y": 1760.5
         },
         {
-          "x": 1178,
+          "x": 1196,
           "y": 1760.5
         }
       ]
@@ -4386,11 +4386,11 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1077,
+          "x": 1095,
           "y": 944.5
         },
         {
-          "x": 1155,
+          "x": 1173,
           "y": 944.5
         }
       ]
@@ -4401,19 +4401,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1077,
+          "x": 1095,
           "y": 922.5
         },
         {
-          "x": 1094,
+          "x": 1112,
           "y": 922.5
         },
         {
-          "x": 1094,
+          "x": 1112,
           "y": 669.3
         },
         {
-          "x": 1160,
+          "x": 1178,
           "y": 669.3
         }
       ]
@@ -4424,19 +4424,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1077,
+          "x": 1095,
           "y": 955.5
         },
         {
-          "x": 1124,
+          "x": 1142,
           "y": 955.5
         },
         {
-          "x": 1124,
+          "x": 1142,
           "y": 1122.5
         },
         {
-          "x": 1176,
+          "x": 1194,
           "y": 1122.5
         }
       ]
@@ -4447,19 +4447,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1077,
+          "x": 1095,
           "y": 966.5
         },
         {
-          "x": 1114,
+          "x": 1132,
           "y": 966.5
         },
         {
-          "x": 1114,
+          "x": 1132,
           "y": 1211
         },
         {
-          "x": 1160,
+          "x": 1178,
           "y": 1211
         }
       ]
@@ -4470,19 +4470,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1077,
+          "x": 1095,
           "y": 977.5
         },
         {
-          "x": 1094,
+          "x": 1112,
           "y": 977.5
         },
         {
-          "x": 1094,
+          "x": 1112,
           "y": 1348
         },
         {
-          "x": 1155,
+          "x": 1173,
           "y": 1348
         }
       ]
@@ -4493,19 +4493,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1077,
+          "x": 1095,
           "y": 933.5
         },
         {
-          "x": 1104,
+          "x": 1122,
           "y": 933.5
         },
         {
-          "x": 1104,
+          "x": 1122,
           "y": 777.5
         },
         {
-          "x": 1176,
+          "x": 1194,
           "y": 777.5
         }
       ]
@@ -4522,27 +4522,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 2110,
+          "x": 2128,
           "y": 5262
         },
         {
-          "x": 2157,
+          "x": 2175,
           "y": 5262
         },
         {
-          "x": 2157,
+          "x": 2175,
           "y": 6250.3
         },
         {
-          "x": 810,
+          "x": 828,
           "y": 6250.3
         },
         {
-          "x": 810,
+          "x": 828,
           "y": 2481
         },
         {
-          "x": 1178,
+          "x": 1196,
           "y": 2481
         }
       ]
@@ -4553,27 +4553,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 2110,
+          "x": 2128,
           "y": 5287.7
         },
         {
-          "x": 2147,
+          "x": 2165,
           "y": 5287.7
         },
         {
-          "x": 2147,
+          "x": 2165,
           "y": 6240.3
         },
         {
-          "x": 800,
+          "x": 818,
           "y": 6240.3
         },
         {
-          "x": 800,
+          "x": 818,
           "y": 1841.7
         },
         {
-          "x": 847,
+          "x": 865,
           "y": 1841.7
         }
       ]
@@ -4614,11 +4614,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 542,
+          "x": 500,
           "y": 192.7
         },
         {
-          "x": 572,
+          "x": 530,
           "y": 192.7
         }
       ]
@@ -4695,11 +4695,11 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1113.5,
+          "x": 1131.5,
           "y": 1955.5
         },
         {
-          "x": 1178,
+          "x": 1196,
           "y": 1955.5
         }
       ]
@@ -4782,19 +4782,19 @@
       "type": "calls",
       "points": [
         {
-          "x": 1866,
+          "x": 1884,
           "y": 3714.8
         },
         {
-          "x": 1876,
+          "x": 1894,
           "y": 3714.8
         },
         {
-          "x": 1876,
+          "x": 1894,
           "y": 3639.5
         },
         {
-          "x": 1886,
+          "x": 1904,
           "y": 3639.5
         }
       ]
@@ -4817,11 +4817,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 1866,
+          "x": 1884,
           "y": 3613.8
         },
         {
-          "x": 1886,
+          "x": 1904,
           "y": 3613.8
         }
       ]
@@ -4838,27 +4838,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 1118.8
         },
         {
-          "x": 780,
+          "x": 798,
           "y": 1118.8
         },
         {
-          "x": 780,
+          "x": 798,
           "y": 642.5
         },
         {
-          "x": 1094,
+          "x": 1112,
           "y": 642.5
         },
         {
-          "x": 1094,
+          "x": 1112,
           "y": 637.8
         },
         {
-          "x": 1160,
+          "x": 1178,
           "y": 637.8
         }
       ]
@@ -4869,27 +4869,27 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 1138
         },
         {
-          "x": 800,
+          "x": 818,
           "y": 1138
         },
         {
-          "x": 800,
+          "x": 818,
           "y": 998.5
         },
         {
-          "x": 1104,
+          "x": 1122,
           "y": 998.5
         },
         {
-          "x": 1104,
+          "x": 1122,
           "y": 1232
         },
         {
-          "x": 1160,
+          "x": 1178,
           "y": 1232
         }
       ]
@@ -4900,19 +4900,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 1157.3
         },
         {
-          "x": 800,
+          "x": 818,
           "y": 1157.3
         },
         {
-          "x": 800,
+          "x": 818,
           "y": 1369
         },
         {
-          "x": 1155,
+          "x": 1173,
           "y": 1369
         }
       ]
@@ -4935,11 +4935,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 1866,
+          "x": 1884,
           "y": 5779.8
         },
         {
-          "x": 1886,
+          "x": 1904,
           "y": 5779.8
         }
       ]
@@ -4998,11 +4998,11 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 1452,
+          "x": 1470,
           "y": 2392.8
         },
         {
-          "x": 1566,
+          "x": 1584,
           "y": 2392.8
         }
       ]
@@ -5043,19 +5043,19 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 427,
+          "x": 445,
           "y": 2276.5
         },
         {
-          "x": 437,
+          "x": 455,
           "y": 2276.5
         },
         {
-          "x": 437,
+          "x": 455,
           "y": 1054.5
         },
         {
-          "x": 447,
+          "x": 465,
           "y": 1054.5
         }
       ]
@@ -5111,15 +5111,15 @@
           "y": 241.2
         },
         {
-          "x": 552,
+          "x": 510,
           "y": 241.2
         },
         {
-          "x": 552,
+          "x": 510,
           "y": 208.1
         },
         {
-          "x": 572,
+          "x": 530,
           "y": 208.1
         }
       ]
@@ -5142,19 +5142,19 @@
       "type": "calls",
       "points": [
         {
-          "x": 1452,
+          "x": 1470,
           "y": 1551.5
         },
         {
-          "x": 1519,
+          "x": 1537,
           "y": 1551.5
         },
         {
-          "x": 1519,
+          "x": 1537,
           "y": 5363
         },
         {
-          "x": 1566,
+          "x": 1584,
           "y": 5363
         }
       ]
@@ -5270,15 +5270,15 @@
           "y": 319.3
         },
         {
-          "x": 562,
+          "x": 520,
           "y": 319.3
         },
         {
-          "x": 562,
+          "x": 520,
           "y": 223.5
         },
         {
-          "x": 572,
+          "x": 530,
           "y": 223.5
         }
       ]
@@ -5307,15 +5307,15 @@
       "type": "calls",
       "points": [
         {
-          "x": 1452,
+          "x": 1470,
           "y": 1659.5
         },
         {
-          "x": 1529,
+          "x": 1547,
           "y": 1659.5
         },
         {
-          "x": 1529,
+          "x": 1547,
           "y": 8
         },
         {
@@ -5327,15 +5327,15 @@
           "y": 4031
         },
         {
-          "x": 437,
+          "x": 455,
           "y": 4031
         },
         {
-          "x": 437,
+          "x": 455,
           "y": 3921.2
         },
         {
-          "x": 447,
+          "x": 465,
           "y": 3921.2
         }
       ]
@@ -5382,11 +5382,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 1866,
+          "x": 1884,
           "y": 5166.8
         },
         {
-          "x": 1886,
+          "x": 1904,
           "y": 5166.8
         }
       ]
@@ -5403,11 +5403,11 @@
       "type": "defers-to",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 950
         },
         {
-          "x": 889,
+          "x": 907,
           "y": 950
         }
       ]
@@ -5430,11 +5430,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 427,
+          "x": 445,
           "y": 3895.5
         },
         {
-          "x": 447,
+          "x": 465,
           "y": 3895.5
         }
       ]
@@ -5493,19 +5493,19 @@
       "type": "calls",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 1219.8
         },
         {
-          "x": 790,
+          "x": 808,
           "y": 1219.8
         },
         {
-          "x": 790,
+          "x": 808,
           "y": 653.5
         },
         {
-          "x": 1160,
+          "x": 1178,
           "y": 653.5
         }
       ]
@@ -5516,19 +5516,19 @@
       "type": "calls",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 1239
         },
         {
-          "x": 780,
+          "x": 798,
           "y": 1239
         },
         {
-          "x": 780,
+          "x": 798,
           "y": 1955.5
         },
         {
-          "x": 861.5,
+          "x": 879.5,
           "y": 1955.5
         }
       ]
@@ -5539,19 +5539,19 @@
       "type": "calls",
       "points": [
         {
-          "x": 743,
+          "x": 761,
           "y": 1258.3
         },
         {
-          "x": 790,
+          "x": 808,
           "y": 1258.3
         },
         {
-          "x": 790,
+          "x": 808,
           "y": 1867.3
         },
         {
-          "x": 847,
+          "x": 865,
           "y": 1867.3
         }
       ]
@@ -5595,15 +5595,15 @@
           "y": 91.7
         },
         {
-          "x": 552,
+          "x": 510,
           "y": 91.7
         },
         {
-          "x": 552,
+          "x": 510,
           "y": 177.3
         },
         {
-          "x": 572,
+          "x": 530,
           "y": 177.3
         }
       ]
@@ -5620,11 +5620,11 @@
       "type": "calls",
       "points": [
         {
-          "x": 427,
+          "x": 445,
           "y": 1033.5
         },
         {
-          "x": 447,
+          "x": 465,
           "y": 1033.5
         }
       ]
@@ -5663,14 +5663,14 @@
   "excluded": [],
   "layout": {
     "engine": "elkjs layered, single INCLUDE_CHILDREN hierarchy over zones and brand rooms, build-time only",
-    "width": 2165,
+    "width": 2183,
     "height": 6259,
     "zones": [
       {
         "id": "brain",
         "label": "The brain",
         "caption": "the law and the map of the house",
-        "x": 1544,
+        "x": 1562,
         "y": 2483.3,
         "width": 288,
         "height": 1014,
@@ -5680,7 +5680,7 @@
         "id": "brands",
         "label": "The voices",
         "caption": "one room per brand, registry per ADR 0045",
-        "x": 825,
+        "x": 843,
         "y": 406.5,
         "width": 635,
         "height": 1021.5,
@@ -5692,7 +5692,7 @@
             ],
             "label": "AG Luxury",
             "parent": null,
-            "x": 1139,
+            "x": 1157,
             "y": 872,
             "width": 256,
             "height": 127
@@ -5704,7 +5704,7 @@
             ],
             "label": "AG Personal Brand",
             "parent": null,
-            "x": 1139,
+            "x": 1157,
             "y": 588,
             "width": 299,
             "height": 260
@@ -5716,7 +5716,7 @@
             ],
             "label": "The Strong Ones",
             "parent": "ag-personal-brand",
-            "x": 1160,
+            "x": 1178,
             "y": 705,
             "width": 262,
             "height": 127
@@ -5728,7 +5728,7 @@
             ],
             "label": "Expert Partners",
             "parent": null,
-            "x": 1139,
+            "x": 1157,
             "y": 1023,
             "width": 269,
             "height": 246
@@ -5740,7 +5740,7 @@
             ],
             "label": "Don Hobbs",
             "parent": "expert-partners",
-            "x": 1160,
+            "x": 1178,
             "y": 1057,
             "width": 232,
             "height": 113
@@ -5753,7 +5753,7 @@
             ],
             "label": "FAM and EPIC",
             "parent": null,
-            "x": 1139,
+            "x": 1157,
             "y": 1293,
             "width": 184,
             "height": 113
@@ -5764,7 +5764,7 @@
         "id": "content",
         "label": "The marketing engines",
         "caption": "strategy, offers, content, conversations",
-        "x": 109,
+        "x": 127,
         "y": 397,
         "width": 656,
         "height": 5812,
@@ -5774,7 +5774,7 @@
         "id": "hands",
         "label": "The hands",
         "caption": "funnel work and account operations",
-        "x": 1544,
+        "x": 1562,
         "y": 3527.3,
         "width": 588,
         "height": 2703,
@@ -5784,7 +5784,7 @@
         "id": "routing",
         "label": "Session machinery",
         "caption": "routing, ledgers, session lifecycle",
-        "x": 825,
+        "x": 843,
         "y": 1458,
         "width": 649,
         "height": 1628.7,
@@ -5796,7 +5796,7 @@
         "caption": "cash, close, runway",
         "x": 18,
         "y": 18,
-        "width": 752,
+        "width": 770,
         "height": 349,
         "rooms": []
       },
@@ -5804,7 +5804,7 @@
         "id": "cataloging",
         "label": "The librarians",
         "caption": "catalogs and registries",
-        "x": 1544,
+        "x": 1562,
         "y": 2003.3,
         "width": 280,
         "height": 450,
