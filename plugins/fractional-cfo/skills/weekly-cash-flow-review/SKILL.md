@@ -63,6 +63,7 @@ Entity Review: personal-pattern charges and other unresolved entity/line questio
 PayPal transfer reconciliation: clean or listed exceptions.
 Unmapped categories: unresolved items and report-only proposals, if any; no mapping persistence.
 Week over week: the delta and what drove it.
+Confidence notes: entity-separation and canonical-categories as loaded, as-of dates, and any source that failed or is missing.
 
 ## Guardrails
 

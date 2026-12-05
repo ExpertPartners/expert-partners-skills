@@ -69,6 +69,7 @@ AR and AP: aging exceptions past 60 days.
 Close quality flags: the bookkeeping cleanup list, ready to hand to the bookkeeper.
 Entity Review: personal-pattern charges and other unresolved entity/line questions, with business source, date, amount, missing fact and the existing Finance resolution path.
 Unmapped categories: unresolved items and report-only proposals, if any; no mapping persistence.
+Confidence notes: entity-separation and canonical-categories as loaded, as-of dates, and any source that failed or is missing.
 
 ## Guardrails
 

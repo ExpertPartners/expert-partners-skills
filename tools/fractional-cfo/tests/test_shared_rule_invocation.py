@@ -33,6 +33,19 @@ class SharedRuleInvocationTest(unittest.TestCase):
                 self.assertIn("stop before source access and report that blocker", clause)
                 self.assertIn("never apply a remembered or paraphrased version", clause)
 
+    def test_every_caller_report_has_confidence_notes_naming_both_rules(self):
+        for name in CALLERS:
+            with self.subTest(caller=name):
+                body = skill(name)
+                report = body[body.index("## Report format") : body.index("## Guardrails")]
+                line = next(
+                    (row for row in report.splitlines() if row.startswith("Confidence notes:")),
+                    None,
+                )
+                self.assertIsNotNone(line)
+                for rule in RULES:
+                    self.assertIn(rule, line)
+
     def test_callers_still_declare_both_rules_in_calls_metadata(self):
         for name in CALLERS:
             with self.subTest(caller=name):

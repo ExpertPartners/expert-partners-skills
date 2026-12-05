@@ -68,7 +68,7 @@ Bottom line: LLC runway or surplus, with supported EP/AGRE/AGI business-line sec
 The numbers: available cash, tax reserve (separate), treasury (separate), gross burn and net burn for the LLC and supported lines; unresolved balances and amounts separately, never add line subtotals to LLC totals.
 Sensitivity: the five-scenario table.
 What moves it: lumpy items ahead, MRR trend, and the biggest single lever.
-Confidence notes: as-of dates, and any divergence between the 3-month and 6-month views.
+Confidence notes: entity-separation and canonical-categories as loaded, as-of dates, and any divergence between the 3-month and 6-month views.
 Entity Review: personal-pattern charges on business accounts flagged from authorized business evidence only, with business source, date, amount, missing business-purpose evidence and the existing Finance resolution path. A merchant name is not proof; keep unsupported classifications unresolved, without personal inputs or account access.
 
 ## Guardrails
