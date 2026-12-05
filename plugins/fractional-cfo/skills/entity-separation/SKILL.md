@@ -52,7 +52,7 @@ These are report classifications, not instructions to post entries. If QuickBook
 For a requested cleanliness review, use the requested period (trailing 90 days if none is given) and only the allowed authorized business evidence:
 
 1. Review business transactions and supported ledger classifications, matching internal transfers and duplicate processor/ledger observations.
-2. Check owner draws, contributions and reimbursements from the business side only. A merchant name alone does not prove personal use or business purpose.
+2. Check owner draws, contributions and reimbursements from the business side only. Flag personal-pattern charges on business accounts in **Entity Review** using authorized business evidence only. For example, a grocery charge with no documented business purpose is a suspected personal-pattern charge, not a proven personal expense. A merchant name alone does not prove personal use or business purpose. Keep the charge unresolved pending business-purpose evidence; do not automatically classify it as a draw or expense, request personal inputs or inspect personal accounts.
 3. Place unsupported mappings, missing reimbursement evidence, mismatches and the unresolved eXp payee question in **Entity Review**. Include business source, date, amount, evidence, missing fact and the existing Finance/CPA resolution path.
 4. Report legal-entity totals, supported EP/AGRE/AGI totals, equity and internal-transfer exclusions, payable settlements and unresolved amounts separately. State source coverage and limitations.
 5. Propose corrections for the existing authorized bookkeeping owner. Do not apply them, write the books or persist mappings.

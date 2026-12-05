@@ -53,6 +53,10 @@ Read the existing authorized business `canonical-categories.md` map fresh from p
 | eXp commission/revenue-share with unanswered payee-of-record | Unresolved; existing CPA determination, no guessed entity, classification or payee | Unresolved, excluded pending determination | Existing CPA determination required |
 | Unsupported category or missing reimbursement evidence | Unresolved; proposal only | Unresolved, excluded pending evidence | Authorized business evidence required |
 
+The table's income/expense column is for financial-statement totals, not cash-burn exclusions. A supported reimbursement to owner is an actual business operating cash outflow counted once in cash burn when paid, even though it clears a payable and is not a second P&L expense. The original personally paid expense is not a business cash outflow. Match duplicate business-source observations of the payment; never count both the original expense and settlement as cash burn.
+
+Flag personal-pattern charges on business accounts in **Entity Review** using authorized business evidence only. A grocery charge without documented business purpose is suspected, not proven personal use. Keep its classification unresolved pending business-purpose evidence; do not guess from the merchant, automatically classify it as a draw or expense, request personal inputs or inspect personal accounts.
+
 The table classifies reports only; it never authorizes a journal or bookkeeping write.
 
 ## Unmapped handling

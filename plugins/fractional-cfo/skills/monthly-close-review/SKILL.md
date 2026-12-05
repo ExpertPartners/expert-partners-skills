@@ -43,7 +43,7 @@ A close summary for Expert Partners LLC, with supported EP, AGRE and AGI busines
 
 8. Review AR and AP aging: anything past 60 days gets named individually with the counterparty and amount.
 
-9. Flag close quality issues: uncategorized transactions in QuickBooks, negative balances that should not be negative, transfers booked as income or expense, and any account that moved more than 25 percent month over month without an obvious driver.
+9. Flag close quality issues: uncategorized transactions in QuickBooks, negative balances that should not be negative, transfers booked as income or expense, and any account that moved more than 25 percent month over month without an obvious driver. Flag personal-pattern charges on business accounts in Entity Review from authorized business evidence only; keep unsupported classifications unresolved pending business-purpose evidence, never assume personal use from a merchant or request personal inputs.
 
 ## Report format
 
@@ -55,6 +55,7 @@ Revenue reconciliation: clean, or the exception list.
 P&L story: revenue, margin, net income, and the three biggest movers with drivers.
 AR and AP: aging exceptions past 60 days.
 Close quality flags: the bookkeeping cleanup list, ready to hand to the bookkeeper.
+Entity Review: personal-pattern charges and other unresolved entity/line questions, with business source, date, amount, missing fact and the existing Finance resolution path.
 Unmapped categories: unresolved items and report-only proposals, if any; no mapping persistence.
 
 ## Guardrails

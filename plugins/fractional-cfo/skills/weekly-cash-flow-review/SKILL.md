@@ -44,6 +44,7 @@ One report: bottom line first, then inflows, outflows, anomalies, and week-over-
    - Duplicate-looking charges (same counterparty, same amount, within 3 days)
    - Any dispute or refund, individually listed
    - Internal transfers that do not net to zero
+   - Personal-pattern charges on business accounts, flagged in Entity Review from authorized business evidence only; keep unsupported classifications unresolved pending business-purpose evidence, never assume personal use from a merchant or request personal inputs
    - Any Stripe deposit or debit in Mercury, listed as legacy Stripe wind-down
 
 7. Reconcile PayPal to Mercury at the transfer level: every PayPal transfer to the bank in the window should appear as a Mercury deposit. List any transfer older than 3 business days that has not landed.
@@ -56,6 +57,7 @@ Bottom line: one or two sentences on cash position and the single most important
 Expert Partners LLC: inflows, outflows, net, ending cash, notable items.
 EP, AGRE and AGI business lines: supported line inflows, outflows, net and notable items, inside the LLC report; never add line subtotals to LLC totals.
 Anomalies and flags: the list from step 6, with the evidence.
+Entity Review: personal-pattern charges and other unresolved entity/line questions, with business source, date, amount, missing fact and the existing Finance resolution path.
 PayPal transfer reconciliation: clean or listed exceptions.
 Unmapped categories: unresolved items and report-only proposals, if any; no mapping persistence.
 Week over week: the delta and what drove it.
