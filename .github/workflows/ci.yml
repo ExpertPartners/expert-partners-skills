@@ -102,6 +102,9 @@ jobs:
       - name: New hire onboarding workflow tests
         run: python3 -m unittest discover -s plugins/operating-doctrine/skills/new-hire-onboarding/tests -v
 
+      - name: Operating doctrine advice and refusal source contracts
+        run: python3 -m unittest discover -s plugins/operating-doctrine/skills/operating-doctrine/tests -v
+
       - name: AGENTS.md link validator tests
         run: python3 -m unittest discover -s tools/readiness/tests -p 'test_agents_links.py' -v
 
