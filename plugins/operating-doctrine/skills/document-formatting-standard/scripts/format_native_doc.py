@@ -1237,7 +1237,11 @@ def native_baseline(events, transcript, source, authority, document_id, rulebook
 
 
 def native_plan(transcript, document_id, rulebook_id, name, parent):
-    require(document_id != rulebook_id, "The formatter never modifies its authority")
+    require(
+        document_id != rulebook_id,
+        "The native journal never formats its own authority; format the Rulebook with the "
+        "Mac adapter transport and --section-prefix for each changed section",
+    )
     events = native_events(transcript)
     source = native_latest(events, NATIVE_READ, "documentId", document_id)
     authority_event = native_latest(events, NATIVE_READ, "documentId", rulebook_id)
@@ -1369,7 +1373,14 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
         isinstance(name, str) and name.strip() == name and name and "\n" not in name,
         "Resolve the current canonical document name before formatting",
     )
-    require(document_id != rulebook_id, "The formatter never modifies its authority")
+    # The Rulebook may format itself only section by section, against the policy pinned by
+    # this run's version-checked read, so a style write can never change the rules it applies.
+    self_authority = document_id == rulebook_id
+    require(
+        not self_authority or sections,
+        "The Rulebook formats itself only in scoped sections: name each changed section "
+        "with --section-prefix; a whole-document restyle never runs on its own authority",
+    )
     base = "https://www.googleapis.com/drive/v3/files/"
     fields = "?fields=id,name,mimeType,parents,trashed,version&supportsAllDrives=true"
     meta = api.json(base + document_id + fields)
@@ -1389,6 +1400,12 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
     )
     for attempt in range(1, REVISION_ATTEMPTS + 1):
         doc = read_native(api, document_id)
+        if self_authority:
+            require(
+                api.json(base + document_id + fields)["version"] == authority["version"]
+                and policy(native_authority_text(doc)) == spec,
+                "Rulebook changed between its pinned policy read and the formatting plan",
+            )
         projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
         # A scoped run styles only the named sections and never inserts or deletes, so every
         # paragraph keeps its index and paragraphs outside the scope must stay byte-identical.
@@ -1409,6 +1426,10 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
             batch_update(api, document_id, doc["revisionId"], requests or styles)
             break
         except RevisionMismatch as error:
+            require(
+                not self_authority,
+                "Rulebook changed under its own formatting run; no formatting was applied",
+            )
             if attempt == REVISION_ATTEMPTS:
                 raise ValueError(
                     f"Document kept changing under other writers: the first formatting chunk "
@@ -1450,6 +1471,10 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
             and [x for x in paragraphs(saved) if x["startIndex"] not in scope] == outside,
             "Scoped formatting changed paragraphs outside its sections",
         )
+    require(
+        not self_authority or policy(native_authority_text(saved)) == spec,
+        "Formatting changed its own authority policy",
+    )
     verify_native(saved, spec, name, scope)
     verify_pdf(api.pdf(document_id), saved, spec, scope)
     require(
@@ -1477,6 +1502,7 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
         "rulebook_version": authority["version"],
         "rendered_font_sizes": True,
         "source_projections": projection_proof,
+        **({"self_authority": True} if self_authority else {}),
         **(
             {"scope": {"section_prefixes": list(sections), "paragraphs": len(scope)}}
             if scope is not None
