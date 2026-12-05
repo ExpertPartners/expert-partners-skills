@@ -576,6 +576,62 @@ class FormattingTests(unittest.TestCase):
         with patch.dict(sys.modules, {"pypdf": fake}):
             fmt.verify_pdf(b"native export", document, fmt.policy(POLICY))
 
+    def paged_pdf(self, pages, document):
+        class Page:
+            def __init__(self, spans):
+                self.spans = spans
+
+            def get(self, key, default):
+                return default
+
+            def extract_text(self, visitor_text):
+                for text, font, size in self.spans:
+                    visitor_text(
+                        text, [1, 0, 0, 1, 0, 0], [1, 0, 0, -1, 0, 0], {"/BaseFont": font}, size
+                    )
+
+        reader = types.SimpleNamespace(pages=[Page(spans) for spans in pages])
+        fake = types.SimpleNamespace(PdfReader=lambda _: reader)
+        with patch.dict(sys.modules, {"pypdf": fake}):
+            fmt.verify_pdf(b"native export", document, fmt.policy(POLICY))
+
+    def pinned_table(self, pinned=True):
+        def row(texts, start, header):
+            cells = [
+                {"content": [paragraph(t + "\n", start + 10 * i)]} for i, t in enumerate(texts)
+            ]
+            style = {"tableHeader": True} if header else {}
+            return {"tableRowStyle": style, "tableCells": cells}
+
+        table = {
+            "startIndex": 16,
+            "table": {
+                "tableRows": [
+                    row(["Layer", "Owner"], 20, pinned),
+                    row(["Hook", "Builder"], 40, False),
+                    row(["Memory", "Allison"], 60, False),
+                ]
+            },
+        }
+        return doc(paragraph("Synthetic Save\n", 1, "TITLE"), table, paragraph("After\n", 90))
+
+    def test_pinned_table_header_repeats_on_continued_pages(self):
+        title = ("Synthetic Save", "Poppins-Regular", 22)
+        body = lambda text: (text, "Poppins-Regular", 11)
+        pages = [
+            [title, body("Layer"), body("Owner"), body("Hook"), body("Builder")],
+            [body("Layer"), body("Owner"), body("Memory"), body("Allison"), body("After")],
+        ]
+        self.paged_pdf(pages, self.pinned_table())
+        with self.assertRaisesRegex(ValueError, "table text does not match"):
+            self.paged_pdf(pages, self.pinned_table(pinned=False))
+        changed = [
+            pages[0],
+            [body("Layer"), body("Owner"), body("Memory"), body("Alison"), body("After")],
+        ]
+        with self.assertRaisesRegex(ValueError, "table text does not match"):
+            self.paged_pdf(changed, self.pinned_table())
+
     def test_native_pdf_text_space_size_is_transformed_to_points(self):
         document = doc(paragraph("Synthetic Save\n", style="TITLE"), paragraph("Count 23\n", 16))
         self.pdf(

@@ -115,6 +115,19 @@ def table_starts(doc):
     return {p["startIndex"] for p, inside in walk(body_of(doc)["content"]) if inside}
 
 
+def table_layout(doc):
+    """Map each table paragraph start to its top-level table and whether its row is a pinned header."""
+    layout = {}
+    tables = (x for x in body_of(doc)["content"] if "table" in x)
+    for number, item in enumerate(tables):
+        for row in item["table"].get("tableRows", []):
+            header = bool(row.get("tableRowStyle", {}).get("tableHeader"))
+            for cell in row.get("tableCells", []):
+                for p, _ in walk(cell.get("content", []), True):
+                    layout[p["startIndex"]] = (number, header)
+    return layout
+
+
 def paragraphs(doc):
     result = [p for p, _ in walk(body_of(doc)["content"])]
     require(
@@ -478,7 +491,8 @@ def verify_pdf(pdf, doc, spec):
     from pypdf import PdfReader
 
     actual = []
-    for page in PdfReader(io.BytesIO(pdf)).pages:
+    pages = PdfReader(io.BytesIO(pdf)).pages
+    for page in pages:
 
         def visit(text, cm, tm, font, size):
             # Font size is in text space. Docs exports 4/3-sized glyphs under a 0.75 CTM.
@@ -493,15 +507,18 @@ def verify_pdf(pdf, doc, spec):
     # Ordered segments: running text must match exactly; a table's cells may be
     # extracted line by line across columns, so each table matches as a multiset.
     # A list paragraph may be preceded by its generated glyph, such as "1." or "a)".
+    # Pinned header rows (tableHeader) repeat on every page a table continues onto, so a
+    # table may render its header text more than once.
     segments = []
-    inside = table_starts(doc)
+    layout = table_layout(doc)
     for index, item in enumerate(x for x in paragraphs(doc) if text_of(x).strip()):
         named = item["paragraph"].get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
         require(
             (index != 0 or named == "TITLE") and named in spec["sizes"],
             "Native TITLE or named paragraph style missing",
         )
-        kind = "table" if item["startIndex"] in inside else "text"
+        table, header = layout.get(item["startIndex"], (None, False))
+        kind = "text" if table is None else ("table", table)
         if not segments or segments[-1][0] != kind:
             segments.append((kind, []))
         segments[-1][1].append(
@@ -512,16 +529,17 @@ def verify_pdf(pdf, doc, spec):
                     if not c.isspace() and not symbol(c)
                 ],
                 spec["sizes"][named] if item["paragraph"].get("bullet") else None,
+                header,
             )
         )
-    expected = sum(len(chars) for _, items in segments for chars, _ in items)
+    expected = sum(len(chars) for _, items in segments for chars, _, _ in items)
     require(expected, "No rendered text verified")
     glyphs = 0
     position = 0
     for kind, items in segments:
         if kind == "text":
             pairs = []
-            for chars, glyph_size in items:
+            for chars, glyph_size, _ in items:
                 skip = 0
                 if glyph_size is not None:
                     skip = next(
@@ -556,12 +574,23 @@ def verify_pdf(pdf, doc, spec):
                 pairs.extend(zip(rendered, chars))
                 position += len(chars)
         else:
-            chars = [pair for chars, _ in items for pair in chars]
-            rendered = actual[position : position + len(chars)]
+            body = [pair for chars, _, _ in items for pair in chars]
+            header = [pair for chars, _, pinned in items if pinned for pair in chars]
+            repeats = range(len(pages) if header else 1)
+            chars = next(
+                (
+                    candidate
+                    for candidate in (body + header * k for k in repeats)
+                    if sorted(c for c, _, _ in actual[position : position + len(candidate)])
+                    == sorted(c for c, _ in candidate)
+                ),
+                None,
+            )
             require(
-                sorted(c for c, _, _ in rendered) == sorted(c for c, _ in chars),
+                chars is not None,
                 f"Native PDF table text does not match the saved table at character {position}",
             )
+            rendered = actual[position : position + len(chars)]
             pairs = zip(
                 sorted(rendered, key=lambda x: (x[0], x[2])), sorted(chars, key=lambda x: x)
             )
