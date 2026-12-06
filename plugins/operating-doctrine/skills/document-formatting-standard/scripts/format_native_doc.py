@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import shlex
 import sys
+import tempfile
 import time
 import unicodedata
 import urllib.error
@@ -39,6 +40,12 @@ REVISION_DELAYS = (2, 5)
 GLYPH = re.compile(r"[0-9A-Za-z.()\-]")
 MAX_GLYPH = 12
 SPILL_ROOT = Path("/tmp/claude-tool-results")
+# Hosts keep only part of a long shell record, so a plan larger than this travels in a
+# digest-pinned sidecar and the journal keeps a short record that cannot be cut.
+PLAN_RECORD_LIMIT = 8000
+PLAN_SIDECAR_ROOT = Path(tempfile.gettempdir()) / "native-doc-plans"
+# json.dumps writes this exact separator before the plan's trailing mutation.
+PLAN_MUTATION_SPLIT = ', "mutation": {'
 
 
 def digest(value):
@@ -1283,6 +1290,112 @@ def native_mutations(events, transcript, document_id, after=-1):
     return result
 
 
+def plan_sidecar_dir(transcript):
+    """One planner directory per journal, named by that journal's resolved path."""
+    key = hashlib.sha256(str(Path(transcript).resolve()).encode()).hexdigest()[:16]
+    return PLAN_SIDECAR_ROOT / key
+
+
+def native_plan_output(plan, transcript):
+    """Emit a record short enough to survive the host's shell output cap."""
+    if len(json.dumps(plan)) <= PLAN_RECORD_LIMIT:
+        return plan
+    mutation = json.dumps(plan["mutation"])
+    pinned = hashlib.sha256(mutation.encode()).hexdigest()
+    directory = plan_sidecar_dir(transcript)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / (pinned + ".json")
+    path.write_text(mutation)
+    record = {key: value for key, value in plan.items() if key != "mutation"}
+    record["mutation_path"] = str(path)
+    record["mutation_sha256"] = pinned
+    return record
+
+
+def native_plan_sidecar(record, transcript):
+    """Resolve only this journal's own planner sidecar, pinned by the record's digest."""
+    path = Path(record["mutation_path"])
+    pinned = record.get("mutation_sha256")
+    require(
+        isinstance(pinned, str)
+        and path.parent == plan_sidecar_dir(transcript)
+        and path.name == pinned + ".json",
+        "Native plan sidecar is not this journal's pinned planner file",
+    )
+    try:
+        raw = path.read_text()
+    except OSError as error:
+        raise ValueError(
+            "The planned native mutation sidecar is missing; plan this document again"
+        ) from error
+    require(
+        hashlib.sha256(raw.encode()).hexdigest() == pinned,
+        "Native plan sidecar does not match the planned mutation digest",
+    )
+    plan = {k: v for k, v in record.items() if k not in ("mutation_path", "mutation_sha256")}
+    plan["mutation"] = json.loads(raw)
+    return plan
+
+
+def native_plan_prefix(payload):
+    """A host cut lands inside the trailing mutation, leaving the identity prefix readable."""
+    head, separator, _ = payload.partition(PLAN_MUTATION_SPLIT)
+    if not separator:
+        return None
+    try:
+        plan = json.loads(head + "}")
+    except ValueError:
+        return None
+    return plan if isinstance(plan, dict) else None
+
+
+def native_replanned_mutation(events, plan, document_id, name):
+    """Rebuild a cut plan's mutation from the reads it named, never from the observed write."""
+    source = next((e for e in events if e["id"] == plan.get("source_read_id")), None)
+    authority_event = next((e for e in events if e["id"] == plan.get("authority_read_id")), None)
+    require(
+        source is not None and authority_event is not None,
+        "A truncated native plan record lacks the reads it was planned from",
+    )
+    doc = native_document(source, document_id)
+    authority = native_document(authority_event, plan.get("rulebook_id"), layout=False)
+    require(
+        digest(doc) == plan.get("source_native_sha256")
+        and digest(authority) == plan.get("rulebook_native_sha256"),
+        "A truncated native plan record disagrees with the reads it names",
+    )
+    core = native_core_plan(doc, authority, name)
+    require(
+        core["stage"] == plan.get("stage")
+        and core["source_projections"] == plan.get("source_projections"),
+        "A truncated native plan record cannot be rebuilt from its own reads",
+    )
+    return {
+        "documentId": document_id,
+        "requests": core["requests"],
+        "writeControl": {"requiredRevisionId": doc["revisionId"]},
+    }
+
+
+def native_plan_payload(payload, events, transcript, document_id, name):
+    """One emitted plan, following its sidecar or rebuilding a host-truncated record."""
+    try:
+        plan = json.loads(payload)
+    except ValueError:
+        plan = native_plan_prefix(payload)
+        require(
+            plan is not None,
+            "UNSUPPORTED native journal: the host truncated a NATIVE_DOC_PLAN record past its "
+            "planned identity, so this document needs a fresh journal",
+        )
+        plan["mutation"] = native_replanned_mutation(events, plan, document_id, name)
+        plan["mutation_rebuilt"] = True
+        return plan
+    if isinstance(plan, dict) and "mutation_path" in plan:
+        return native_plan_sidecar(plan, transcript)
+    return plan
+
+
 def native_plan_records(events, transcript, document_id, rulebook_id, name, parent):
     result = []
     for event in events:
@@ -1305,7 +1418,7 @@ def native_plan_records(events, transcript, document_id, rulebook_id, name, pare
             if line.startswith(PLAN_MARKER)
         ]
         if len(lines) == 1:
-            plan = json.loads(lines[0])
+            plan = native_plan_payload(lines[0], events, transcript, document_id, name)
             require(isinstance(plan, dict), "Native plan is malformed")
             result.append((event, plan))
     return result
@@ -1335,7 +1448,10 @@ def native_completed_cycle(events, transcript, document_id, rulebook_id, name, p
         ]
         if len(lines) != 1:
             continue
-        receipt = json.loads(lines[0])
+        try:
+            receipt = json.loads(lines[0])
+        except ValueError:
+            continue  # A host-truncated candidate record closes no formatting cycle.
         require(isinstance(receipt, dict), "Native candidate is malformed")
         if (
             receipt.get("verified") is True
@@ -1750,12 +1866,15 @@ def main():
                 print(
                     PLAN_MARKER
                     + json.dumps(
-                        native_plan(
+                        native_plan_output(
+                            native_plan(
+                                args.native_transcript,
+                                args.document_id,
+                                args.rulebook_id,
+                                args.name,
+                                args.parent_id,
+                            ),
                             args.native_transcript,
-                            args.document_id,
-                            args.rulebook_id,
-                            args.name,
-                            args.parent_id,
                         )
                     )
                 )
