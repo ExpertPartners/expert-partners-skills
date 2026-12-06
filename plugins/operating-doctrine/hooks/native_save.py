@@ -934,13 +934,62 @@ def executed_programs(command, depth=0):
     return found
 
 
+SHELL_SUFFIXES = {".sh", ".bash", ".zsh", ".ksh", ".dash"}
+PROGRAM_SUFFIXES = SHELL_SUFFIXES | {
+    ".py",
+    ".pyw",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".mts",
+    ".rb",
+    ".pl",
+    ".command",
+}
+FORMATTER_STEM = Path(FORMATTER_NAME).stem
+# A quoted string that is only a path or module name for the formatter. Prose that merely
+# mentions the name (evidence, notes) has other words in the same string.
+FORMATTER_REFERENCE = re.compile(
+    r"""(['"`])[^'"`\s]*\b""" + re.escape(FORMATTER_STEM) + r"""(?:\.py)?\1"""
+)
+FORMATTER_IMPORT = re.compile(
+    r"^\s*(?:from\s+"
+    + re.escape(FORMATTER_STEM)
+    + r"\s+import|import\s+"
+    + re.escape(FORMATTER_STEM)
+    + r"\b)",
+    re.M,
+)
+
+
+def program_kind(path, body):
+    """'shell', 'code', or None for a data or note file that nothing executes."""
+    first = body.split("\n", 1)[0]
+    if first.startswith("#!"):
+        return "shell" if re.search(r"\b(?:ba|z|k|da)?sh\b", first) else "code"
+    if path.suffix in SHELL_SUFFIXES:
+        return "shell"
+    if path.suffix in PROGRAM_SUFFIXES:
+        return "code"
+    return "unknown" if not path.suffix else None
+
+
+def runs_formatter(kind, body):
+    if kind in ("shell", "unknown") and formatter_invocation(body):
+        return True
+    return kind in ("code", "unknown") and bool(
+        FORMATTER_IMPORT.search(body) or (FORMATTER_REFERENCE.search(body) and LOADER.search(body))
+    )
+
+
 def formatter_wrapper(command, cwd=None):
     """A local script that runs or loads the canonical formatter is not its standalone call."""
     base = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
-    pending = [(path, 0) for path in executed_programs(command)]
+    pending = [(path, 0, True) for path in executed_programs(command)]
     seen = set()
     while pending and len(seen) < 32:
-        raw, depth = pending.pop()
+        raw, depth, executed = pending.pop()
         try:
             path = (base / Path(raw).expanduser()).resolve()
             if path in seen or path == Path(FORMATTER).resolve() or not path.is_file():
@@ -951,10 +1000,18 @@ def formatter_wrapper(command, cwd=None):
             body = path.read_text(errors="ignore")
         except (OSError, ValueError):
             continue
-        if "format_native_doc" in body:
+        kind = program_kind(path, body)
+        if kind is None and executed:
+            kind = "unknown"
+        if kind is None:
+            continue  # A referenced data or note file is read, not run.
+        if runs_formatter(kind, body):
             return True
         if depth < 3:
-            pending += [(x, depth + 1) for x in SCRIPT_PATH.findall(body)]
+            referenced = SCRIPT_PATH.findall(body)
+            if kind in ("shell", "unknown"):
+                referenced += executed_programs(body.replace("\n", ";"))
+            pending += [(x, depth + 1, False) for x in referenced]
     return False
 
 

@@ -1089,7 +1089,7 @@ class ReviewRegressionTests(unittest.TestCase):
     def test_redirect_and_process_substitution_targets_are_not_run_programs(self):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "loads.py"
-            script.write_text("F = 'format_native_doc.py'\n")
+            script.write_text("import runpy\nrunpy.run_path('format_native_doc.py')\n")
             for command in [
                 f"diff <(git show HEAD:hooks/native_save.py) {script}",
                 f"cat notes.txt > {script}",
@@ -1098,6 +1098,56 @@ class ReviewRegressionTests(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertFalse(hook.formatter_wrapper(command, folder))
             for command in [f"(python3 {script})", f"echo x | python3 {script} 2>&1"]:
+                with self.subTest(command=command):
+                    self.assertTrue(hook.formatter_wrapper(command, folder))
+
+    def test_a_helper_that_only_quotes_the_formatter_name_is_not_a_wrapper(self):
+        # Shape of two refused shared-space appends: the helper ran droid through subprocess,
+        # its note text spelled the formatter's file name, and a referenced evidence file
+        # quoted the formatter path. Nothing ran or loaded the formatter.
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            evidence = base / "evidence.md"
+            evidence.write_text(f"Formatter pass ran: '{hook.FORMATTER}' --name x\n")
+            (base / "notes.json").write_text(json.dumps({"cmd": hook.FORMATTER}) + "\n")
+            (base / "append.py").write_text(
+                "import subprocess\n"
+                "NOTE = 'Mac pass recorded; format_native_doc.py was not rerun.'\n"
+                f"SOURCE = {str(evidence)!r}\n"
+                f"DATA = {str(base / 'notes.json')!r}\n"
+                "subprocess.run(['droid', 'space', 'doc', 'edit', 'space', 'map.md',"
+                " '--old', 'a', '--new', NOTE], check=True)\n"
+            )
+            (base / "append.sh").write_text(
+                "#!/bin/sh\n"
+                f"cat {evidence} >> /tmp/out.md\n"
+                "echo 'format_native_doc.py stays untouched' >> /tmp/out.md\n"
+            )
+            (base / "names.py").write_text("print('format_native_doc.py is the formatter')\n")
+            for command in [
+                f"python3 {base}/append.py",
+                f"sh {base}/append.sh",
+                f"python3 {base}/names.py",
+            ]:
+                with self.subTest(command=command):
+                    self.assertFalse(hook.formatter_wrapper(command, folder))
+            # A real wrapper reached through a referenced program is still found.
+            (base / "real.sh").write_text(FORMAT["command"] + "\n")
+            (base / "calls.py").write_text(
+                f"import subprocess\nsubprocess.run(['bash', {str(base / 'real.sh')!r}])\n"
+            )
+            (base / "chain.sh").write_text(f"echo start\nbash {base}/real.sh\n")
+            (base / "mod.py").write_text("import format_native_doc\nformat_native_doc.main()\n")
+            (base / "path.py").write_text(
+                "import runpy\nfrom pathlib import Path\n"
+                "runpy.run_path(str(Path.home() / 'x' / 'format_native_doc.py'))\n"
+            )
+            for command in [
+                f"python3 {base}/calls.py",
+                f"sh {base}/chain.sh",
+                f"python3 {base}/mod.py",
+                f"python3 {base}/path.py",
+            ]:
                 with self.subTest(command=command):
                     self.assertTrue(hook.formatter_wrapper(command, folder))
 
