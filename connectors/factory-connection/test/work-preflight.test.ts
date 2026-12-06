@@ -60,3 +60,10 @@ test("unlisted work continues in its session, while unlisted builds and searches
  assert.equal(workPreflight(policy,{action:"replacement_build",capabilityId:"paypal-payments-setup"}).code,"RECONCILE_FIRST");
  assert.equal(workPreflight(policy,{action:"source_search",capabilityId:"paypal-payments-setup"}).code,"RECONCILE_FIRST");
 });
+
+test("implementation increments citing a source are not source recovery",()=>{
+ const p={...policy,items:[{...policy.items[0]!,id:"w10-sentiment",aliases:["Read the Room"]}]};
+ assert.equal(legacyIntent(p,"Apply the 25 Week 3 decisions: use Read the Room to find the source of each objection in the Decision Log."),null);
+ for(const text of ["Find the original Read the Room dashboard.","Search for the missing source of Read the Room.","Recover the Read the Room source recording."])
+  assert.equal(legacyIntent(p,text)?.action,"source_search");
+});

@@ -433,6 +433,73 @@ class WorkPreflightTests(unittest.TestCase):
                 result = module.check(self.policy, {"tool_name": name, "tool_input": value})
                 self.assertEqual(result[0], "SOURCE_RECOVERY_CLOSED")
 
+    def test_implementation_increments_are_not_source_recovery(self):
+        policy = {
+            "version": 1,
+            "source": {"url": "u", "decisionAuthority": {"status": "unverified"}},
+            "items": [
+                {
+                    "id": "business-brain-auditor",
+                    "aliases": ["Business Brain Auditor", "GAP-202"],
+                    "sourceRecovery": "closed",
+                    "installed": True,
+                    "replacementApproved": False,
+                    "ownerSession": "owner",
+                    "decisionUrl": "u",
+                },
+                {
+                    "id": "w10-sentiment",
+                    "aliases": ["GAP-226", "Read the Room"],
+                    "sourceRecovery": "closed",
+                    "installed": True,
+                    "replacementApproved": False,
+                    "ownerSession": "owner",
+                    "decisionUrl": "u",
+                },
+            ],
+        }
+        draft = (
+            "*** Begin Patch\n*** Add File: requirements.md\n"
+            "+Requirements: the Business Brain Auditor finds gaps; search uses firecrawl and list_files.\n"
+            "*** End Patch"
+        )
+        for name, value in [
+            ("ApplyPatch", {"input": draft}),
+            ("Edit", {"old_str": "a", "new_str": draft}),
+            ("exec_command", {"cmd": "apply_patch <<'EOF'\n" + draft + "\nEOF"}),
+        ]:
+            with self.subTest(name=name):
+                self.assertIsNone(module.check(policy, {"tool_name": name, "tool_input": value}))
+        handoff = (
+            "Apply the 25 Week 3 decisions: use Read the Room to find the source of each "
+            "objection in the Decision Log."
+        )
+        self.assertIsNone(
+            module.check(policy, {"tool_name": "SendMessage", "tool_input": {"message": handoff}})
+        )
+        for text in [
+            "Find the original Read the Room dashboard.",
+            "Search for the missing source of the Business Brain Auditor.",
+            "Recover the Read the Room source recording.",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(
+                    module.check(
+                        policy, {"tool_name": "SendMessage", "tool_input": {"message": text}}
+                    )[0],
+                    "SOURCE_RECOVERY_CLOSED",
+                )
+        self.assertEqual(
+            module.check(
+                policy,
+                {
+                    "tool_name": "Execute",
+                    "tool_input": {"command": "search 'Business Brain Auditor original'"},
+                },
+            )[0],
+            "SOURCE_RECOVERY_CLOSED",
+        )
+
     def test_inspection_and_existing_work_are_usable(self):
         self.assertIsNone(
             module.check(
