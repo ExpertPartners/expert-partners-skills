@@ -1,3 +1,6 @@
+## 3.22.32 - 2026-12-06
+
+Resolve paired cloud native document spill results and content envelopes, normalize Drive metadata aliases, and bind explicit inline PDF evidence without accepting ambiguous identities. Add revision-pinned exact NORMAL_TEXT paragraph formatting with unchanged outside content and matching hook scope receipts.
 ## 3.22.31 - 2026-12-05
 
 The native save guard no longer reads a negation word inside the target Doc's own name as prose declining the write. A formatter run for "[HQ-People][V1.0] Research Week 11 The Company That Never Stops Learning" was refused three times as "announcement missing" even though the prose named the exact Doc and ID, because "Never" in the title matched the negation check. The check now ignores the exact target names and titles when it looks for a negation, so "I won't format …" or "Never mind …" outside the name still refuses. Skill, target, authorization, revision and transcript-integrity checks are unchanged.
