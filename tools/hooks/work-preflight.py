@@ -29,10 +29,56 @@ def _on_deadline(signum, frame):
     raise LiveDeadline()
 
 
+# Writing a file or patch authors content; it never searches or commissions,
+# so naming a closed capability inside a requirements draft cannot reopen it.
+AUTHORING_TOOLS = {
+    "ApplyPatch",
+    "apply_patch",
+    "Edit",
+    "MultiEdit",
+    "Create",
+    "Write",
+    "NotebookEdit",
+    "str_replace_editor",
+}
+# A searched-for "source" is a recovery object, except in citation forms:
+# "Source: Decision Log" or "find the source of each objection".
+# Keep in step with RECOVERY_OBJECT in work-preflight-context.py.
+RECOVERY_OBJECT = (
+    r"(?:original|video|homework|replay|recording|capstone|build 101|"
+    r"sources?(?!:|\s+(?:of|for)\s+(?:each|every|all|any)\b)(?:\s+code)?)"
+)
+
+
+def _authoring(tool, ti):
+    if tool in AUTHORING_TOOLS:
+        return True
+    command = ti.get("command") or ti.get("cmd")
+    if isinstance(command, list):
+        command = " ".join(str(part) for part in command)
+    return isinstance(command, str) and _plain_apply_patch(command)
+
+
+def _plain_apply_patch(command):
+    # Only a lone apply_patch is authoring; anything chained after it still runs
+    # through every policy check.
+    lines = command.strip().split("\n")
+    head = re.fullmatch(r"apply_patch\s*<<-?\s*(['\"]?)(\w+)\1", lines[0].strip())
+    if head:
+        tag = head.group(2)
+        end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == tag), None)
+        return end is not None and all(not line.strip() for line in lines[end + 1 :])
+    return len(lines) == 1 and bool(
+        re.fullmatch(r"apply_patch(?:\s+[^;&|`$()<>]*)?", lines[0].strip())
+    )
+
+
 def check(policy, data):
     ti = data.get("tool_input") or {}
     if isinstance(ti, str):
         ti = {"code": ti}
+    if _authoring(data.get("tool_name", ""), ti):
+        return None
     intent = ti.get("workIntent") or ti.get("work_intent")
     target = ti.get("sessionId")
     tool = data.get("tool_name", "")
@@ -162,7 +208,9 @@ def check(policy, data):
             ):
                 continue
             if commissioning and re.search(
-                r"\b(search|hunt|recover|find|locate)\b.{0,140}\b(original|source|video|homework|prompt)\b",
+                r"\b(search|hunt|recover|find|locate)\b.{0,140}\b(?:"
+                + RECOVERY_OBJECT
+                + r"|prompt)\b",
                 lower,
             ):
                 code = (
@@ -178,7 +226,9 @@ def check(policy, data):
                     search_tool
                     or commissioning
                     and re.search(
-                        r"\b(search|hunt|recover|find|locate)\b.{0,140}\b(original|source|video|homework)\b",
+                        r"\b(search|hunt|recover|find|locate)\b.{0,140}\b"
+                        + RECOVERY_OBJECT
+                        + r"\b",
                         lower,
                     )
                 )

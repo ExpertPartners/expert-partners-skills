@@ -85,6 +85,14 @@ def context(policy, prompt):
     )
 
 
+# Keep in step with RECOVERY_OBJECT in work-preflight.py so a prompt and a tool
+# call carrying the same sentence classify the same way.
+RECOVERY_OBJECT = (
+    r"(?:original|video|homework|replay|recording|capstone|build 101|"
+    r"sources?(?!:|\s+(?:of|for)\s+(?:each|every|all|any)\b)(?:\s+code)?)"
+)
+
+
 def closed_searches(policy, prompt):
     sentences = re.split(
         r"[.!?\n;#]+|\b(?:and|but|then)\s+(?=(?:do not|don\x27t|never|stop|search|hunt|recover|find|locate|build(?!\s+101\b)|commission|rebuild|create|implement)\b)",
@@ -104,7 +112,7 @@ def closed_searches(policy, prompt):
             ):
                 continue
             if re.search(
-                r"\b(find|search|recover|hunt|locate)\b.{0,140}\b(original|source|video|homework)\b",
+                r"\b(find|search|recover|hunt|locate)\b.{0,140}\b" + RECOVERY_OBJECT + r"\b",
                 sentence,
             ) and any(a.lower() in sentence for a in [item["id"]] + item["aliases"]):
                 requested.append(item["id"])
