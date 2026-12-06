@@ -13,7 +13,6 @@ from pathlib import Path
 import re
 import shlex
 import sys
-import tempfile
 import time
 import unicodedata
 import urllib.error
@@ -43,7 +42,8 @@ SPILL_ROOT = Path("/tmp/claude-tool-results")
 # Hosts keep only part of a long shell record, so a plan larger than this travels in a
 # digest-pinned sidecar and the journal keeps a short record that cannot be cut.
 PLAN_RECORD_LIMIT = 8000
-PLAN_SIDECAR_ROOT = Path(tempfile.gettempdir()) / "native-doc-plans"
+# Fixed like SPILL_ROOT: plan, CLI verify and the save hook may see different TMPDIRs.
+PLAN_SIDECAR_ROOT = Path("/tmp/native-doc-plans")
 # json.dumps writes this exact separator before the plan's trailing mutation.
 PLAN_MUTATION_SPLIT = ', "mutation": {'
 
@@ -1312,28 +1312,31 @@ def native_plan_output(plan, transcript):
     return record
 
 
-def native_plan_sidecar(record, transcript):
-    """Resolve only this journal's own planner sidecar, pinned by the record's digest."""
-    path = Path(record["mutation_path"])
+def native_plan_sidecar(record, events, transcript, document_id, name):
+    """Bind a long plan's mutation by its pinned digest, from its file or from its own reads."""
     pinned = record.get("mutation_sha256")
     require(
-        isinstance(pinned, str)
-        and path.parent == plan_sidecar_dir(transcript)
-        and path.name == pinned + ".json",
-        "Native plan sidecar is not this journal's pinned planner file",
-    )
-    try:
-        raw = path.read_text()
-    except OSError as error:
-        raise ValueError(
-            "The planned native mutation sidecar is missing; plan this document again"
-        ) from error
-    require(
-        hashlib.sha256(raw.encode()).hexdigest() == pinned,
-        "Native plan sidecar does not match the planned mutation digest",
+        isinstance(pinned, str) and len(pinned) == 64,
+        "Native plan record lacks its pinned mutation digest",
     )
     plan = {k: v for k, v in record.items() if k not in ("mutation_path", "mutation_sha256")}
-    plan["mutation"] = json.loads(raw)
+    # The recorded path is never opened: only this journal's own digest-named file is trusted.
+    path = plan_sidecar_dir(transcript) / (pinned + ".json")
+    try:
+        raw = path.read_text()
+    except OSError:
+        raw = None
+    if raw is not None and hashlib.sha256(raw.encode()).hexdigest() == pinned:
+        plan["mutation"] = json.loads(raw)
+        return plan
+    # A recycled or differently rooted temp folder must not strand the journal.
+    mutation = native_replanned_mutation(events, plan, document_id, name)
+    require(
+        hashlib.sha256(json.dumps(mutation).encode()).hexdigest() == pinned,
+        "A rebuilt native plan does not match its pinned mutation digest",
+    )
+    plan["mutation"] = mutation
+    plan["mutation_rebuilt"] = True
     return plan
 
 
@@ -1378,22 +1381,41 @@ def native_replanned_mutation(events, plan, document_id, name):
 
 
 def native_plan_payload(payload, events, transcript, document_id, name):
-    """One emitted plan, following its sidecar or rebuilding a host-truncated record."""
+    """One emitted plan, following its sidecar or rebuilding a host-truncated record.
+
+    Failures are kept on the record instead of raised, so a closed formatting cycle whose
+    mutation can no longer be resolved never blocks later plans; only a cycle that still
+    needs the mutation raises, through native_plan_mutation.
+    """
     try:
         plan = json.loads(payload)
     except ValueError:
         plan = native_plan_prefix(payload)
-        require(
-            plan is not None,
-            "UNSUPPORTED native journal: the host truncated a NATIVE_DOC_PLAN record past its "
-            "planned identity, so this document needs a fresh journal",
-        )
-        plan["mutation"] = native_replanned_mutation(events, plan, document_id, name)
+        if plan is None:
+            return {
+                "record_error": "UNSUPPORTED native journal: the host truncated a "
+                "NATIVE_DOC_PLAN record past its planned identity, so this document needs "
+                "a fresh journal"
+            }
+        try:
+            plan["mutation"] = native_replanned_mutation(events, plan, document_id, name)
+        except ValueError as error:
+            plan["record_error"] = str(error)
+            return plan
         plan["mutation_rebuilt"] = True
         return plan
-    if isinstance(plan, dict) and "mutation_path" in plan:
-        return native_plan_sidecar(plan, transcript)
+    if isinstance(plan, dict) and "mutation_sha256" in plan:
+        try:
+            return native_plan_sidecar(plan, events, transcript, document_id, name)
+        except ValueError as error:
+            plan["record_error"] = str(error)
     return plan
+
+
+def native_plan_mutation(plan):
+    """The planned mutation of a cycle that still needs it, or the reason it is unusable."""
+    require(not plan.get("record_error"), plan.get("record_error", ""))
+    return plan.get("mutation")
 
 
 def native_plan_records(events, transcript, document_id, rulebook_id, name, parent):
@@ -1474,12 +1496,10 @@ def native_title_insertion(events, plans, baseline_id, name):
     expected = {"insertText": {"location": {"index": 1}, "text": title_subject(name) + "\n"}}
     inserted = 0
     for plan_event, plan in plans:
-        mutation = plan.get("mutation", {})
-        if (
-            plan.get("baseline_read_id") == baseline_id
-            and plan.get("stage") == "prepare"
-            and expected in mutation.get("requests", [])
-        ):
+        if plan.get("baseline_read_id") != baseline_id or plan.get("stage") != "prepare":
+            continue
+        mutation = native_plan_mutation(plan) or {}
+        if expected in mutation.get("requests", []):
             matches = [
                 e
                 for e in events
@@ -1507,13 +1527,14 @@ def native_baseline(events, transcript, source, authority, document_id, rulebook
         require(source["at"] > boundary, "The new native save cycle needs a fresh source read")
         return source["id"]
     prior_event, prior = prior_plans[-1]
+    prior_mutation = native_plan_mutation(prior)
     writes = native_mutations(events, transcript, document_id, prior_event["at"])
     require(
         len(writes) == 1
         and writes[0]["name"] == NATIVE_WRITE
         and writes[0]["success"] is True
         and writes[0]["at"] > prior_event["end"]
-        and writes[0]["args"] == prior.get("mutation"),
+        and writes[0]["args"] == prior_mutation,
         "An unfinished native formatting cycle has an unexpected, missing or pending write",
     )
     require(
@@ -1587,15 +1608,17 @@ def native_verify(transcript, document_id, rulebook_id, name, parent, expected_t
         )
     events = native_events(transcript)
     plans = native_plan_records(events, transcript, document_id, rulebook_id, name, parent)
-    require(plans and plans[-1][1].get("stage") == "style", "No canonical native style plan exists")
+    require(plans, "No canonical native style plan exists")
     plan_event, plan = plans[-1]
+    mutation = native_plan_mutation(plan)
+    require(plan.get("stage") == "style", "No canonical native style plan exists")
     writes = native_mutations(events, transcript, document_id, plan_event["at"])
     require(
         len(writes) == 1
         and writes[0]["name"] == NATIVE_WRITE
         and writes[0]["success"] is True
         and writes[0]["at"] > plan_event["end"]
-        and writes[0]["args"] == plan.get("mutation"),
+        and writes[0]["args"] == mutation,
         "Native style write is missing, changed or superseded",
     )
     write = writes[0]

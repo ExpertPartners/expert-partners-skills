@@ -3,11 +3,13 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location(
     "native_cloud_formatter", Path(__file__).resolve().parents[1] / "scripts/format_native_doc.py"
@@ -571,7 +573,6 @@ class NativeCloudTransportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unfinished"):
             self.baseline(self.journal(rows), authority)
 
-
     def style_plan(self):
         """A real style plan with the field order the planner emits."""
         doc = document()
@@ -607,6 +608,9 @@ class NativeCloudTransportTests(unittest.TestCase):
         )
         return fmt.native_plan_records(events, self.path, "synthetic", "authority", NAME, "home")
 
+    def mutation(self, rows, payload):
+        return fmt.native_plan_mutation(self.records(rows, payload)[0][1])
+
     def test_host_truncated_plan_record_is_rebuilt_from_its_own_reads(self):
         plan, rows = self.style_plan()
         payload = json.dumps(plan)
@@ -614,14 +618,14 @@ class NativeCloudTransportTests(unittest.TestCase):
         self.assertLess(len(cut), len(payload))
         records = self.records(rows, cut)
         self.assertEqual(1, len(records))
-        self.assertEqual(plan["mutation"], records[0][1]["mutation"])
+        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(records[0][1]))
         self.assertTrue(records[0][1]["mutation_rebuilt"])
         self.assertEqual("style", records[0][1]["stage"])
 
     def test_a_cut_inside_the_planned_identity_needs_a_fresh_journal(self):
         plan, rows = self.style_plan()
         with self.assertRaisesRegex(ValueError, "UNSUPPORTED native journal"):
-            self.records(rows, json.dumps(plan)[:200])
+            self.mutation(rows, json.dumps(plan)[:200])
 
     def test_a_truncated_record_is_never_trusted_against_its_recorded_reads(self):
         for field, value, message in (
@@ -635,28 +639,47 @@ class NativeCloudTransportTests(unittest.TestCase):
             payload = json.dumps(plan)
             index = payload.index(fmt.PLAN_MUTATION_SPLIT) + len(fmt.PLAN_MUTATION_SPLIT)
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
-                self.records(rows, payload[: index + 40])
+                self.mutation(rows, payload[: index + 40])
 
-    def test_a_long_plan_travels_in_this_journal_pinned_sidecar(self):
+    def test_an_unresolvable_record_raises_only_where_its_mutation_is_needed(self):
         plan, rows = self.style_plan()
-        plan["mutation"]["requests"] = plan["mutation"]["requests"] * 400
+        records = self.records(rows, json.dumps(plan)[:200])
+        self.assertEqual(1, len(records))
+        self.assertIn("UNSUPPORTED", records[0][1]["record_error"])
+
+    def test_a_long_plan_travels_in_a_digest_pinned_planner_file(self):
+        plan, rows = self.style_plan()
         self.addCleanup(shutil.rmtree, fmt.plan_sidecar_dir(self.path), ignore_errors=True)
-        record = fmt.native_plan_output(plan, self.path)
-        self.assertGreater(len(json.dumps(plan)), fmt.PLAN_RECORD_LIMIT)
-        self.assertLessEqual(len(json.dumps(record)), fmt.PLAN_RECORD_LIMIT)
+        with mock.patch.object(fmt, "PLAN_RECORD_LIMIT", 200):
+            record = fmt.native_plan_output(plan, self.path)
         self.assertNotIn("mutation", record)
+        self.assertTrue(record["mutation_path"].startswith("/tmp/native-doc-plans/"))
         records = self.records(rows, json.dumps(record))
-        self.assertEqual(plan["mutation"], records[0][1]["mutation"])
+        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(records[0][1]))
+        self.assertNotIn("mutation_rebuilt", records[0][1])
         self.assertNotIn("mutation_path", records[0][1])
-        elsewhere = dict(record, mutation_path=str(Path(self.tmp.name) / "plan.json"))
-        with self.assertRaisesRegex(ValueError, "pinned planner file"):
-            self.records(rows, json.dumps(elsewhere))
+        # A recorded path elsewhere is never opened; the journal's own file still binds.
+        outside = Path(self.tmp.name) / "plan.json"
+        outside.write_text(json.dumps({"documentId": "synthetic"}))
+        elsewhere = dict(record, mutation_path=str(outside))
+        self.assertEqual(plan["mutation"], self.mutation(rows, json.dumps(elsewhere)))
+        # A changed or missing file falls back to the record's own reads, pinned by digest.
         Path(record["mutation_path"]).write_text(json.dumps({"documentId": "synthetic"}))
-        with self.assertRaisesRegex(ValueError, "digest"):
-            self.records(rows, json.dumps(record))
+        rebuilt = self.records(rows, json.dumps(record))[0][1]
+        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(rebuilt))
+        self.assertTrue(rebuilt["mutation_rebuilt"])
         Path(record["mutation_path"]).unlink()
-        with self.assertRaisesRegex(ValueError, "sidecar is missing"):
-            self.records(rows, json.dumps(record))
+        self.assertEqual(plan["mutation"], self.mutation(rows, json.dumps(record)))
+        forged = dict(record, mutation_sha256="0" * 64)
+        with self.assertRaisesRegex(ValueError, "pinned mutation digest"):
+            self.mutation(rows, json.dumps(forged))
+        moved = dict(record, source_native_sha256="other")
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            self.mutation(rows, json.dumps(moved))
+
+    def test_the_planner_folder_does_not_follow_the_process_temp_dir(self):
+        with mock.patch.dict(os.environ, {"TMPDIR": self.tmp.name}):
+            self.assertEqual(Path("/tmp/native-doc-plans"), fmt.plan_sidecar_dir(self.path).parent)
 
     def test_a_short_plan_still_travels_whole_in_the_journal_record(self):
         plan, rows = self.style_plan()
@@ -689,6 +712,7 @@ class NativeCloudTransportTests(unittest.TestCase):
                 self.journal(rows), self.path, "synthetic", "authority", NAME, "home"
             ),
         )
+
 
 if __name__ == "__main__":
     unittest.main()
