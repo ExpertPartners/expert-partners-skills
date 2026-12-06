@@ -3,10 +3,13 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shlex
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location(
     "native_cloud_formatter", Path(__file__).resolve().parents[1] / "scripts/format_native_doc.py"
@@ -569,6 +572,146 @@ class NativeCloudTransportTests(unittest.TestCase):
         rows[10]["message"]["content"][0]["input"]["command"] = "echo forged-verify"
         with self.assertRaisesRegex(ValueError, "unfinished"):
             self.baseline(self.journal(rows), authority)
+
+    def style_plan(self):
+        """A real style plan with the field order the planner emits."""
+        doc = document()
+        authority = document("authority", [POLICY])
+        core = fmt.native_core_plan(doc, authority, NAME)
+        plan = {
+            "verified": False,
+            "transport": "native_journal",
+            "stage": core["stage"],
+            "document_id": "synthetic",
+            "name": NAME,
+            "parents": ["home"],
+            "source_read_id": "src",
+            "baseline_read_id": "src",
+            "authority_read_id": "auth",
+            "rulebook_id": "authority",
+            "source_native_sha256": fmt.digest(doc),
+            "rulebook_native_sha256": fmt.digest(authority),
+            "source_projections": core["source_projections"],
+            "mutation": {
+                "documentId": "synthetic",
+                "requests": core["requests"],
+                "writeControl": {"requiredRevisionId": doc["revisionId"]},
+            },
+        }
+        rows = pair(fmt.NATIVE_READ, {"documentId": "synthetic"}, json.dumps(doc), "src")
+        rows += pair(fmt.NATIVE_READ, {"documentId": "authority"}, json.dumps(authority), "auth")
+        return plan, rows
+
+    def records(self, rows, payload):
+        events = self.journal(
+            rows + pair("Bash", {"command": self.command("plan")}, fmt.PLAN_MARKER + payload, "p")
+        )
+        return fmt.native_plan_records(events, self.path, "synthetic", "authority", NAME, "home")
+
+    def mutation(self, rows, payload):
+        return fmt.native_plan_mutation(self.records(rows, payload)[0][1])
+
+    def test_host_truncated_plan_record_is_rebuilt_from_its_own_reads(self):
+        plan, rows = self.style_plan()
+        payload = json.dumps(plan)
+        cut = payload[: payload.index(fmt.PLAN_MUTATION_SPLIT) + len(fmt.PLAN_MUTATION_SPLIT) + 40]
+        self.assertLess(len(cut), len(payload))
+        records = self.records(rows, cut)
+        self.assertEqual(1, len(records))
+        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(records[0][1]))
+        self.assertTrue(records[0][1]["mutation_rebuilt"])
+        self.assertEqual("style", records[0][1]["stage"])
+
+    def test_a_cut_inside_the_planned_identity_needs_a_fresh_journal(self):
+        plan, rows = self.style_plan()
+        with self.assertRaisesRegex(ValueError, "UNSUPPORTED native journal"):
+            self.mutation(rows, json.dumps(plan)[:200])
+
+    def test_a_truncated_record_is_never_trusted_against_its_recorded_reads(self):
+        for field, value, message in (
+            ("source_native_sha256", "other", "disagrees"),
+            ("rulebook_native_sha256", "other", "disagrees"),
+            ("authority_read_id", "gone", "lacks the reads"),
+            ("stage", "prepare", "cannot be rebuilt"),
+        ):
+            plan, rows = self.style_plan()
+            plan[field] = value
+            payload = json.dumps(plan)
+            index = payload.index(fmt.PLAN_MUTATION_SPLIT) + len(fmt.PLAN_MUTATION_SPLIT)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                self.mutation(rows, payload[: index + 40])
+
+    def test_an_unresolvable_record_raises_only_where_its_mutation_is_needed(self):
+        plan, rows = self.style_plan()
+        records = self.records(rows, json.dumps(plan)[:200])
+        self.assertEqual(1, len(records))
+        self.assertIn("UNSUPPORTED", records[0][1]["record_error"])
+
+    def test_a_long_plan_travels_in_a_digest_pinned_planner_file(self):
+        plan, rows = self.style_plan()
+        self.addCleanup(shutil.rmtree, fmt.plan_sidecar_dir(self.path), ignore_errors=True)
+        with mock.patch.object(fmt, "PLAN_RECORD_LIMIT", 200):
+            record = fmt.native_plan_output(plan, self.path)
+        self.assertNotIn("mutation", record)
+        self.assertTrue(record["mutation_path"].startswith("/tmp/native-doc-plans/"))
+        records = self.records(rows, json.dumps(record))
+        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(records[0][1]))
+        self.assertNotIn("mutation_rebuilt", records[0][1])
+        self.assertNotIn("mutation_path", records[0][1])
+        # A recorded path elsewhere is never opened; the journal's own file still binds.
+        outside = Path(self.tmp.name) / "plan.json"
+        outside.write_text(json.dumps({"documentId": "synthetic"}))
+        elsewhere = dict(record, mutation_path=str(outside))
+        self.assertEqual(plan["mutation"], self.mutation(rows, json.dumps(elsewhere)))
+        # A changed or missing file falls back to the record's own reads, pinned by digest.
+        Path(record["mutation_path"]).write_text(json.dumps({"documentId": "synthetic"}))
+        rebuilt = self.records(rows, json.dumps(record))[0][1]
+        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(rebuilt))
+        self.assertTrue(rebuilt["mutation_rebuilt"])
+        Path(record["mutation_path"]).unlink()
+        self.assertEqual(plan["mutation"], self.mutation(rows, json.dumps(record)))
+        forged = dict(record, mutation_sha256="0" * 64)
+        with self.assertRaisesRegex(ValueError, "pinned mutation digest"):
+            self.mutation(rows, json.dumps(forged))
+        moved = dict(record, source_native_sha256="other")
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            self.mutation(rows, json.dumps(moved))
+
+    def test_the_planner_folder_does_not_follow_the_process_temp_dir(self):
+        with mock.patch.dict(os.environ, {"TMPDIR": self.tmp.name}):
+            self.assertEqual(Path("/tmp/native-doc-plans"), fmt.plan_sidecar_dir(self.path).parent)
+
+    def test_a_short_plan_still_travels_whole_in_the_journal_record(self):
+        plan, rows = self.style_plan()
+        self.assertEqual(plan, fmt.native_plan_output(plan, self.path))
+        self.assertEqual(plan, self.records(rows, json.dumps(plan))[0][1])
+
+    def test_a_truncated_candidate_record_closes_no_cycle(self):
+        candidate = {
+            "verified": True,
+            "transport": "native_journal",
+            "document_id": "synthetic",
+            "name": NAME,
+            "parents": ["home"],
+            "native_transcript": str(self.path.resolve()),
+            "url": "https://docs.google.com/document/d/synthetic/edit",
+            "revision": "revision",
+            "native_sha256": "observed",
+            "content_sha256": "observed",
+            "pdf_sha256": "observed",
+        }
+        rows = pair(
+            "Bash",
+            {"command": self.command("verify")},
+            fmt.CANDIDATE_MARKER + json.dumps(candidate)[:120],
+            "verify",
+        )
+        self.assertEqual(
+            -1,
+            fmt.native_completed_cycle(
+                self.journal(rows), self.path, "synthetic", "authority", NAME, "home"
+            ),
+        )
 
 
 if __name__ == "__main__":
