@@ -836,7 +836,9 @@ def formatter_args(command):
             or len(parts) % 2
             or not re.fullmatch(r"(?:.*/)?python3(?:\.\d+)?", parts[0])
             or Path(parts[1]).resolve() != Path(FORMATTER)
-            or sorted(f for f in flags if f != "--section-prefix")
+            or flags.count("--exact-paragraph") > 1
+            or ("--exact-paragraph" in flags and "--section-prefix" in flags)
+            or sorted(f for f in flags if f not in ("--section-prefix", "--exact-paragraph"))
             != sorted(
                 [
                     "--adapter",
@@ -851,6 +853,11 @@ def formatter_args(command):
             return None
         pairs = list(zip(flags, parts[3::2]))
         args = {k: v for k, v in pairs if k != "--section-prefix"}
+        if "--exact-paragraph" in args:
+            selector = json.loads(args["--exact-paragraph"])
+            if not isinstance(selector, dict):
+                return None
+            args["--exact-paragraph"] = selector
         sections = [v for k, v in pairs if k == "--section-prefix"]
         return {**args, "--section-prefix": sections} if sections else args
     except ValueError:
@@ -1105,6 +1112,8 @@ def evidence(messages, transcript=None):
                             and args["--parent-id"] in receipt["parents"]
                             and (receipt.get("scope") or {}).get("section_prefixes")
                             == args.get("--section-prefix")
+                            and (receipt.get("scope") or {}).get("exact_paragraph")
+                            == args.get("--exact-paragraph")
                             and all(
                                 isinstance(receipt.get(k), str) and receipt[k]
                                 for k in ("revision", "native_sha256", "content_sha256")
@@ -1156,6 +1165,8 @@ def tool_payload(raw):
         if key in raw:
             return tool_payload(raw[key])
     if isinstance(raw.get("content"), list) and "id" not in raw and "documentId" not in raw:
+        return tool_payload(raw["content"])
+    if set(raw) == {"content"} and isinstance(raw["content"], dict):
         return tool_payload(raw["content"])
     return raw
 

@@ -2,6 +2,8 @@
 """Format an exact existing simple native Doc through its existing Google adapter."""
 
 import argparse
+import base64
+import copy
 import hashlib
 import importlib.util
 import io
@@ -36,6 +38,7 @@ REVISION_DELAYS = (2, 5)
 # their punctuation, for example "1.", "1.2.", "a)", "(iv)". Bullet symbols are not text.
 GLYPH = re.compile(r"[0-9A-Za-z.()\-]")
 MAX_GLYPH = 12
+SPILL_ROOT = Path("/tmp/claude-tool-results")
 
 
 def digest(value):
@@ -162,6 +165,52 @@ def section_scope(doc, prefixes):
     missing = [p for p in prefixes if p not in matched]
     require(not missing, f"No heading section starts with: {missing}")
     return scope
+
+
+def exact_paragraph_scope(doc, selector, check_revision=True):
+    """Select one literal NORMAL_TEXT paragraph from this run's fresh native read."""
+    require(
+        isinstance(selector, dict)
+        and set(selector) == {"documentId", "revisionId", "startIndex", "endIndex", "text"}
+        and isinstance(selector["text"], str)
+        and selector["text"].strip()
+        and all(type(selector[k]) is int for k in ("startIndex", "endIndex"))
+        and selector["endIndex"] - selector["startIndex"] == utf16(selector["text"]),
+        "Exact paragraph needs documentId, revisionId, integer range and literal text",
+    )
+    require(selector["documentId"] == doc.get("documentId"), "Exact paragraph identity mismatch")
+    require(
+        isinstance(selector["revisionId"], str)
+        and selector["revisionId"]
+        and (not check_revision or selector["revisionId"] == doc.get("revisionId")),
+        "Exact paragraph revision is stale",
+    )
+    matches = [
+        p
+        for p, inside in walk(body_of(doc)["content"])
+        if not inside
+        and p["startIndex"] == selector["startIndex"]
+        and p["endIndex"] == selector["endIndex"]
+        and text_of(p) == selector["text"]
+        and p["paragraph"].get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
+        == "NORMAL_TEXT"
+    ]
+    require(len(matches) == 1, "Exact paragraph text or range mismatch")
+    return {selector["startIndex"]}
+
+
+def outside_content(doc, scope):
+    """Stable bytes outside the selected paragraph, excluding the changing revision token."""
+    snapshot = copy.deepcopy(doc)
+    snapshot.pop("revisionId", None)
+    body = body_of(snapshot)
+    body["content"] = [
+        {"selectedParagraph": x["startIndex"]}
+        if "paragraph" in x and x["startIndex"] in scope
+        else x
+        for x in body["content"]
+    ]
+    return json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()
 
 
 def paragraphs(doc):
@@ -908,6 +957,10 @@ def native_events(transcript):
             elif block.get("type") == "tool_result":
                 key = block.get("tool_use_id")
                 if key not in calls or key in completed:
+                    require(
+                        not spill_notice(hook.text_content(block.get("content"))),
+                        "Unbound or replayed native spill notice",
+                    )
                     continue
                 completed.add(key)
                 call = calls[key]
@@ -918,17 +971,19 @@ def native_events(transcript):
                 shell_ok = call["name"] not in ("Bash", "Execute") or hook.shell_success(
                     call["name"], text
                 )
-                events.append(
-                    {
-                        **call,
-                        "end": index,
-                        "text": text,
-                        "raw": block.get("content"),
-                        "data": hook.tool_payload(block.get("content")),
-                        "success": not failed and not definite and shell_ok,
-                        "definitive_failure": blocked or definite,
-                    }
-                )
+                event = {
+                    **call,
+                    "end": index,
+                    "text": text,
+                    "raw": block.get("content"),
+                    "data": hook.tool_payload(block.get("content")),
+                    "success": not failed and not definite and shell_ok,
+                    "definitive_failure": blocked or definite,
+                }
+                if call["name"] == NATIVE_READ and spill_notice(text):
+                    require(not failed, "Failed native read cannot supply a spill")
+                    event["data"] = native_spill(event, transcript)
+                events.append(event)
     for key, call in calls.items():
         if key not in completed:
             events.append(
@@ -942,7 +997,62 @@ def native_events(transcript):
                     "definitive_failure": False,
                 }
             )
-    return sorted(events, key=lambda e: e["at"])
+    events = sorted(events, key=lambda e: e["at"])
+    for event in events:
+        if event["name"] != NATIVE_READ or not event.get("spill"):
+            continue
+        # A preceding observed write supplies a revision when the connector returns one.
+        prior = [
+            e
+            for e in events
+            if e["name"] == NATIVE_WRITE
+            and e["args"].get("documentId") == event["args"].get("documentId")
+            and e["success"] is True
+            and e["end"] < event["at"]
+        ]
+        if prior:
+            data = native_envelope(prior[-1]["data"])
+            data = data if isinstance(data, dict) else {}
+            control = data.get("writeControl", {})
+            event["expected_revision"] = (
+                data.get("revisionId")
+                or control.get("requiredRevisionId")
+                or control.get("targetRevisionId")
+            )
+        native_document(event, event["args"].get("documentId"), layout=False)
+    return events
+
+
+def spill_notice(text):
+    return "exceeds maximum allowed tokens" in text and "Output has been saved to " in text
+
+
+def native_envelope(data):
+    """Only unwrap the observed single-key content envelope, never document text."""
+    if isinstance(data, dict) and set(data) == {"content"} and isinstance(data["content"], dict):
+        return data["content"]
+    return data
+
+
+def native_spill(event, transcript):
+    """Follow only the paired host notice into that journal session's read_doc spill."""
+    paths = re.findall(r"Output has been saved to ([^\s]+)", event["text"])
+    require(len(paths) == 1, "Ambiguous native spill notice")
+    path = Path(paths[0])
+    expected = SPILL_ROOT / Path(transcript).stem
+    require(
+        path.parent == expected
+        and re.fullmatch(r"mcp-Google_Docs-read_doc-\d+-[A-Za-z0-9-]+\.txt", path.name)
+        and path.resolve().parent == expected.resolve()
+        and not path.is_symlink(),
+        "Native spill path is not bound to this journal session and tool",
+    )
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise ValueError("Native spill is missing or malformed JSON") from error
+    event["spill"] = str(path)
+    return native_envelope(data)
 
 
 def native_document(event, document_id, layout=True):
@@ -956,7 +1066,7 @@ def native_document(event, document_id, layout=True):
         set(event["args"]) <= {"documentId", "commentsIncluded"},
         "Unsupported partial native Doc request",
     )
-    doc = event["data"]
+    doc = native_envelope(event["data"])
     require(
         isinstance(doc, dict) and doc.get("documentId") == document_id,
         "Native Doc identity mismatch",
@@ -968,6 +1078,10 @@ def native_document(event, document_id, layout=True):
     require(
         isinstance(doc.get("revisionId"), str) and doc["revisionId"],
         "Native Doc revision is missing",
+    )
+    require(
+        not event.get("expected_revision") or doc["revisionId"] == event["expected_revision"],
+        "Native spill revision mismatch with observed write",
     )
     require(isinstance(doc.get("title"), str) and doc["title"], "Native Doc title is missing")
     require(isinstance(doc.get("tabs"), list) and doc["tabs"], "Full native Doc tabs are missing")
@@ -1011,13 +1125,56 @@ def native_authority_text(doc):
 
 
 def native_metadata(event, document_id):
-    """Fail closed until the actual Cowork metadata result binding is observed."""
-    raise ValueError("UNSUPPORTED native metadata response binding; save remains unverified")
+    """Normalize the observed Drive text-block result and existing native API shape."""
+    require(
+        event.get("name") == NATIVE_META
+        and event.get("success") is True
+        and event.get("args", {}).get("fileId") == document_id,
+        "UNSUPPORTED native metadata response binding; save remains unverified",
+    )
+    meta = native_envelope(event.get("data"))
+    require(isinstance(meta, dict), "Malformed native metadata JSON")
+    meta = dict(meta)
+    for actual, alias in (("name", "title"), ("parents", "parentId")):
+        if alias in meta:
+            value = [meta[alias]] if actual == "parents" else meta[alias]
+            require(
+                actual not in meta or meta[actual] == value, "Ambiguous native metadata aliases"
+            )
+            meta[actual] = value
+    require(
+        meta.get("id") == document_id
+        and isinstance(meta.get("name"), str)
+        and isinstance(meta.get("parents"), list)
+        and all(isinstance(p, str) and p for p in meta["parents"]),
+        "Native metadata identity or parent mismatch",
+    )
+    return meta
 
 
 def native_pdf(event, document_id):
-    """Fail closed until the actual Cowork PDF byte envelope is observed."""
-    raise ValueError("UNSUPPORTED native PDF response binding; save remains unverified")
+    """Bind explicit inline PDF bytes only; URLs and unobserved download shapes refuse."""
+    require(
+        event.get("name") == NATIVE_PDF
+        and event.get("success") is True
+        and event.get("args", {}).get("fileId") == document_id,
+        "UNSUPPORTED native PDF response binding; save remains unverified",
+    )
+    data = native_envelope(event.get("data"))
+    require(
+        isinstance(data, dict)
+        and data.get("fileId") == document_id
+        and data.get("mimeType") == "application/pdf"
+        and isinstance(data.get("base64"), str)
+        and not data.get("truncated"),
+        "UNSUPPORTED native PDF byte envelope; save remains unverified",
+    )
+    try:
+        pdf = base64.b64decode(data["base64"], validate=True)
+    except ValueError as error:
+        raise ValueError("Malformed native PDF base64") from error
+    require(pdf.startswith(b"%PDF-"), "Native PDF bytes are not a PDF")
+    return pdf
 
 
 def native_identity(meta, document_id, name, parent):
@@ -1363,7 +1520,7 @@ def native_verify(transcript, document_id, rulebook_id, name, parent, expected_t
     }
 
 
-def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
+def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact_paragraph=None):
     require(
         re.fullmatch(r"[A-Za-z0-9_-]+", document_id)
         and re.fullmatch(r"[A-Za-z0-9_-]+", rulebook_id),
@@ -1376,8 +1533,9 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
     # The Rulebook may format itself only section by section, against the policy pinned by
     # this run's version-checked read, so a style write can never change the rules it applies.
     self_authority = document_id == rulebook_id
+    require(not (sections and exact_paragraph), "Choose heading sections or one exact paragraph")
     require(
-        not self_authority or sections,
+        not self_authority or sections or exact_paragraph,
         "The Rulebook formats itself only in scoped sections: name each changed section "
         "with --section-prefix; a whole-document restyle never runs on its own authority",
     )
@@ -1409,13 +1567,20 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
         projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
         # A scoped run styles only the named sections and never inserts or deletes, so every
         # paragraph keeps its index and paragraphs outside the scope must stay byte-identical.
-        scope = section_scope(doc, sections) if sections else None
+        scope = (
+            exact_paragraph_scope(doc, exact_paragraph)
+            if exact_paragraph is not None
+            else section_scope(doc, sections)
+            if sections
+            else None
+        )
         styles = style_requests(doc, spec, name, scope)  # Refuse unsupported layouts first.
         require(styles or scope is None, "Formatting scope holds no text")
         before_links = links_of(doc)
         before_lists = list_structure(doc)
         before = [text_of(x) for x in paragraphs(doc) if text_of(x).strip()]
         outside = [x for x in paragraphs(doc) if scope is not None and x["startIndex"] not in scope]
+        outside_bytes = outside_content(doc, scope) if exact_paragraph is not None else None
         requests = preparation(doc, name) if scope is None else []
         inserted_title = any(
             request.get("insertText", {}).get("text") == title_subject(name) + "\n"
@@ -1426,6 +1591,10 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
             batch_update(api, document_id, doc["revisionId"], requests or styles)
             break
         except RevisionMismatch as error:
+            require(
+                exact_paragraph is None,
+                "Exact paragraph revision changed; no formatting was applied",
+            )
             require(
                 not self_authority,
                 "Rulebook changed under its own formatting run; no formatting was applied",
@@ -1467,9 +1636,18 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
     )
     if scope is not None:
         require(
-            section_scope(saved, sections) == scope
+            (
+                exact_paragraph_scope(saved, exact_paragraph, check_revision=False)
+                if exact_paragraph is not None
+                else section_scope(saved, sections)
+            )
+            == scope
             and [x for x in paragraphs(saved) if x["startIndex"] not in scope] == outside,
             "Scoped formatting changed paragraphs outside its sections",
+        )
+        require(
+            outside_bytes is None or outside_content(saved, scope) == outside_bytes,
+            "Exact paragraph formatting changed outside content bytes",
         )
     require(
         not self_authority or policy(native_authority_text(saved)) == spec,
@@ -1504,7 +1682,16 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None):
         "source_projections": projection_proof,
         **({"self_authority": True} if self_authority else {}),
         **(
-            {"scope": {"section_prefixes": list(sections), "paragraphs": len(scope)}}
+            {
+                "scope": {
+                    **(
+                        {"exact_paragraph": exact_paragraph}
+                        if exact_paragraph is not None
+                        else {"section_prefixes": list(sections)}
+                    ),
+                    "paragraphs": len(scope),
+                }
+            }
             if scope is not None
             else {}
         ),
@@ -1521,8 +1708,9 @@ def main():
     parser.add_argument("--subject")
     parser.add_argument("--phase", choices=["plan", "verify"])
     parser.add_argument("--section-prefix", action="append")
+    parser.add_argument("--exact-paragraph", type=json.loads)
     args = parser.parse_args()
-    if args.section_prefix and not args.adapter:
+    if (args.section_prefix or args.exact_paragraph is not None) and not args.adapter:
         parser.error("Scoped section formatting uses the Mac adapter transport")
     if args.adapter and (not args.subject or args.phase):
         parser.error("Mac adapter transport requires subject and does not use phase")
@@ -1564,6 +1752,7 @@ def main():
             args.name,
             args.parent_id,
             args.section_prefix,
+            args.exact_paragraph,
         )
         print(MARKER + json.dumps(receipt))
         print(f"[{receipt['name']}]({receipt['url']})")
