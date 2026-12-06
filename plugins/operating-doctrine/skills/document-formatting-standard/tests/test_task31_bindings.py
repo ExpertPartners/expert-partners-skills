@@ -50,6 +50,30 @@ class CloudBindingTests(unittest.TestCase):
         self.assertEqual(document(), fmt.native_document(event, "synthetic"))
         self.assertEqual("read", event["id"])
 
+    def test_host_notice_and_spill_variants_bind(self):
+        path, rows = self.spill(suffix="aB_9-x")
+        notice = rows[-1]["message"]["content"][0]["content"]
+        for variant in (
+            notice.replace(f"{path}\n", f"{path}.\n"),
+            notice.replace(f"{path}\n", f"`{path}`\n"),
+            notice.replace(f"{path}\nFormat guidance.", f"{path}"),
+        ):
+            changed = copy.deepcopy(rows)
+            changed[-1]["message"]["content"][0]["content"] = variant
+            with self.subTest(variant=variant):
+                self.assertEqual(document(), self.selected(changed))
+        path.write_text(json.dumps([{"type": "text", "text": json.dumps({"content": document()})}]))
+        self.assertEqual(document(), self.selected(rows))
+
+    def test_unbound_spill_names_the_failed_check(self):
+        path, rows = self.spill()
+        changed = copy.deepcopy(rows)
+        changed[-1]["message"]["content"][0]["content"] = changed[-1]["message"]["content"][0][
+            "content"
+        ].replace("host-session/", "other-session/")
+        with self.assertRaisesRegex(ValueError, r"failed: folder, resolved.*journal host-session"):
+            self.selected(changed)
+
     def test_inline_content_envelope_uses_shared_parser(self):
         event = self.events(
             pair(fmt.NATIVE_READ, {"documentId": "synthetic"}, json.dumps({"content": document()}))
