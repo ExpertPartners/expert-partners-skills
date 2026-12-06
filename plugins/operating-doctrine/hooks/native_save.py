@@ -975,11 +975,30 @@ def program_kind(path, body):
     return "unknown" if not path.suffix else None
 
 
+STRING_LITERAL = re.compile(r"""(['"`])((?:\\.|(?!\1)[^\\\n])*)\1""")
+# A shell command string that starts the formatter, by interpreter or by path. Prose that
+# names the formatter does not start a command segment with either.
+COMMAND_STRING = re.compile(
+    r"(?:^|[;&|(]\s*)(?:\S*/)?(?:(?:env\s+)?(?:\S*/)?(?:"
+    + INTERPRETERS.pattern
+    + r")\s+(?:-\S+\s+)*\S*|\S*/)"
+    + re.escape(FORMATTER_NAME)
+    + r"(?=[\s;&|)]|$)"
+)
+
+
 def runs_formatter(kind, body):
     if kind in ("shell", "unknown") and formatter_invocation(body):
         return True
-    return kind in ("code", "unknown") and bool(
-        FORMATTER_IMPORT.search(body) or (FORMATTER_REFERENCE.search(body) and LOADER.search(body))
+    if kind not in ("code", "unknown"):
+        return False
+    if FORMATTER_IMPORT.search(body):
+        return True
+    if not LOADER.search(body):
+        return False
+    # A command string handed to subprocess(shell=True) or os.system runs the formatter.
+    return bool(FORMATTER_REFERENCE.search(body)) or any(
+        COMMAND_STRING.search(literal.strip()) for _, literal in STRING_LITERAL.findall(body)
     )
 
 

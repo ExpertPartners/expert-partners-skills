@@ -1142,11 +1142,20 @@ class ReviewRegressionTests(unittest.TestCase):
                 "import runpy\nfrom pathlib import Path\n"
                 "runpy.run_path(str(Path.home() / 'x' / 'format_native_doc.py'))\n"
             )
+            (base / "shell.py").write_text(
+                "import subprocess\n"
+                f"subprocess.run('python3 {hook.FORMATTER} --name x', shell=True)\n"
+            )
+            (base / "system.py").write_text(
+                f"import os\nos.system(\"cd /tmp && {hook.FORMATTER} --name x\")\n"
+            )
             for command in [
                 f"python3 {base}/calls.py",
                 f"sh {base}/chain.sh",
                 f"python3 {base}/mod.py",
                 f"python3 {base}/path.py",
+                f"python3 {base}/shell.py",
+                f"python3 {base}/system.py",
             ]:
                 with self.subTest(command=command):
                     self.assertTrue(hook.formatter_wrapper(command, folder))
