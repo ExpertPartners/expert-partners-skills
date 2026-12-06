@@ -497,12 +497,47 @@ class WorkPreflightTests(unittest.TestCase):
             ),
             ("Execute", {"command": "find ~ -iname '*Read the Room*'"}),
             ("Execute", {"command": "curl https://example.invalid/?q=Read the Room"}),
+            ("Execute", {"command": "find downloads -iname '*Read the Room*'"}),
+            (
+                "Script",
+                {"script": "await tools.Execute({command: 'find docs -name \"Read the Room*\"'})"},
+            ),
+            ("Execute", {"command": "ls; locate 'Read the Room'"}),
+            ("Execute", {"command": "find \"$HOME\" -iname '*Read the Room*'"}),
+            ("Execute", {"command": "find -iname '*Read the Room*'"}),
+            ("Execute", {"command": "cd /tmp\ncurl 'https://example.invalid/?q=Read the Room'"}),
         ]:
             with self.subTest(hunt=value):
                 self.assertEqual(
                     module.check(policy, {"tool_name": name, "tool_input": value})[0],
                     "SOURCE_RECOVERY_CLOSED",
                 )
+        # Fetch names inside a quoted negative instruction are prose, not a fetch.
+        for value in [
+            {"command": "echo 'Do not search Read the Room with firecrawl'"},
+            {
+                "command": "echo "
+                + json.dumps("Read the Room stays closed.\nLocate the owner, never use curl.")
+            },
+        ]:
+            with self.subTest(negative=value):
+                self.assertIsNone(
+                    module.check(policy, {"tool_name": "Execute", "tool_input": value})
+                )
+        # A Bash description is prose about the command; it never runs, so naming
+        # the capability there does not bind an unrelated fetch to it.
+        self.assertIsNone(
+            module.check(
+                policy,
+                {
+                    "tool_name": "Bash",
+                    "tool_input": {
+                        "command": "curl -s localhost:8080/api/sentiment",
+                        "description": "Smoke test the Read the Room endpoint",
+                    },
+                },
+            )
+        )
         self.assertEqual(context_module.closed_searches(policy, handoff), [])
         self.assertEqual(
             context_module.closed_searches(policy, "Find the source of Read the Room."),

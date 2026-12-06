@@ -43,6 +43,34 @@ AUTHORING_TOOLS = {
 }
 # A searched-for "source" is a recovery object, except in citation forms:
 # "Source: Decision Log" or "find the source of each objection".
+# A fetch or filesystem lookup only runs from command position: line start,
+# after a shell separator or opening quote, or after a wrapper. The same names
+# inside a quoted instruction ("do not search it with firecrawl") are prose.
+_CMD_POS = (
+    r"(?:^|[;&|`(\"']|\$\(|\b(?:xargs|sudo|exec|command|env)\s+|/(?:usr/)?(?:local/)?s?bin/)\s*"
+)
+SHELL_LOOKUP = re.compile(
+    _CMD_POS + r"(?:(?:curl|wget|yt-dlp|firecrawl)\b"
+    r"|(?:find|locate|mdfind)\b(?!\s+(?:the|a|an|each|every|its|their|this|that|out|owner)\b))",
+    re.M,
+)
+# Keys that carry an executed shell or program body. A Bash "description" is
+# prose about the command and never runs.
+SHELL_KEYS = ("command", "cmd", "script", "code")
+
+
+def _shell_segments(ti):
+    parts = []
+    for key in SHELL_KEYS:
+        value = ti.get(key)
+        if isinstance(value, list):
+            value = " ".join(str(part) for part in value)
+        if isinstance(value, str):
+            parts.append(value)
+    # Raw strings, so a real newline separates commands; JSON escaping would hide it.
+    return [s for s in re.split(r"[;&|\n]+", "\n".join(parts).lower()) if s.strip()]
+
+
 # Keep in step with RECOVERY_OBJECT in work-preflight-context.py.
 RECOVERY_OBJECT = (
     r"(?:original|video|homework|replay|recording|capstone|build 101|"
@@ -164,12 +192,16 @@ def check(policy, data):
         matched = any(a.lower() in payload for a in [item["id"]] + item["aliases"])
         if not matched:
             continue
-        # A URL splits into fake sentences at "." and "?", so a fetch binary is
-        # bound to the whole shell payload rather than to the alias's sentence.
+        # A URL splits into fake sentences at "." and "?", so a lookup is bound to
+        # the alias within one shell command segment instead.
+        names = [a.lower() for a in [item["id"]] + item["aliases"]]
         if (
             shell
             and (item["sourceRecovery"] in ("closed", "unverified") or authority_unverified)
-            and re.search(r"\b(curl|wget|yt-dlp|firecrawl)\b", payload)
+            and any(
+                SHELL_LOOKUP.search(segment) and any(n in segment for n in names)
+                for segment in _shell_segments(ti)
+            )
         ):
             return "SOURCE_RECOVERY_CLOSED" if item[
                 "sourceRecovery"
@@ -245,11 +277,10 @@ def check(policy, data):
                 and not scoped_listing
                 or shell
                 and (
-                    # Fetch binaries and a filesystem find always hunt; a prose verb in a
+                    # Lookups were bound per command segment above; a prose verb in a
                     # shell payload (a quoted handoff, a message body) needs a recovery
                     # object, as it does in a message, so citation forms pass.
-                    re.search(r"\b(curl|wget|yt-dlp|firecrawl)\b|\bfind\s+[~/.$]", lower)
-                    or re.search(
+                    re.search(
                         r"\b(search|hunt|recover|find|locate)\b.{0,140}\b"
                         + RECOVERY_OBJECT
                         + r"\b",
