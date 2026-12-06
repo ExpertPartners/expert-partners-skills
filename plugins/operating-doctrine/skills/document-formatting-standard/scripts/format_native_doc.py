@@ -46,6 +46,7 @@ PLAN_RECORD_LIMIT = 8000
 PLAN_SIDECAR_ROOT = Path("/tmp/native-doc-plans")
 # json.dumps writes this exact separator before the plan's trailing mutation.
 PLAN_MUTATION_SPLIT = ', "mutation": {'
+RELEASE_FOLDER = re.compile(r"[0-9a-f]{12}|\d+\.\d+\.\d+")
 
 
 def digest(value):
@@ -900,6 +901,28 @@ def native_hook():
     return module
 
 
+def native_formatter(path):
+    """This formatter, or the same file from another installed release of this plugin.
+
+    Each release installs under its own version folder, so a plan run before an upgrade
+    names the earlier folder. Any other location is not canonical planning evidence.
+    """
+    own = Path(__file__).resolve()
+    candidate = Path(path).resolve()
+    if candidate == own:
+        return True
+    plugin = own.parents[4]
+    try:
+        theirs, mine = candidate.relative_to(plugin).parts, own.relative_to(plugin).parts
+    except ValueError:
+        return False
+    return (
+        theirs[1:] == mine[1:]
+        and RELEASE_FOLDER.fullmatch(mine[0]) is not None
+        and RELEASE_FOLDER.fullmatch(theirs[0]) is not None
+    )
+
+
 def native_command(command, transcript, phase=None):
     """Only the exact canonical, six-pair native invocation can emit a plan."""
     try:
@@ -927,7 +950,7 @@ def native_command(command, transcript, phase=None):
                 r"(?:(?:/usr/bin|/usr/local/bin|/opt/homebrew/bin)/)?python3(?:\.\d+)?",
                 parts[0],
             )
-            or Path(parts[1]).resolve() != Path(__file__).resolve()
+            or not native_formatter(parts[1])
             or set(parts[2::2])
             != {
                 "--native-transcript",

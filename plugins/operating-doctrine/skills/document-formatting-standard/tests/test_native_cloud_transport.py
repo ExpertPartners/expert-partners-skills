@@ -686,6 +686,45 @@ class NativeCloudTransportTests(unittest.TestCase):
         self.assertEqual(plan, fmt.native_plan_output(plan, self.path))
         self.assertEqual(plan, self.records(rows, json.dumps(plan))[0][1])
 
+    def test_a_plan_from_the_previous_installed_release_still_binds(self):
+        plan, rows = self.style_plan()
+        cache = Path(self.tmp.name) / "cache/operating-doctrine-db6f261aca2c"
+        tail = "skills/document-formatting-standard/scripts/format_native_doc.py"
+        current = cache / "85868165e495" / tail
+        current.parent.mkdir(parents=True)
+        current.write_text("")
+        # The formatter loads its save hook from its own release folder.
+        (cache / "85868165e495/hooks").symlink_to(Path(fmt.__file__).resolve().parents[3] / "hooks")
+        payload = json.dumps(plan)
+        cut = payload[: payload.index(fmt.PLAN_MUTATION_SPLIT) + len(fmt.PLAN_MUTATION_SPLIT) + 40]
+        with mock.patch.object(fmt, "__file__", str(current)):
+            for folder, binds in (
+                ("7288aba67a75", True),
+                ("3.22.35", True),
+                ("85868165e495", True),
+                ("copied-here", False),
+            ):
+                command = self.command("plan").replace(
+                    shlex.quote(str(Path(fmt.__file__).resolve())),
+                    shlex.quote(str(cache / folder / tail)),
+                )
+                events = self.journal(
+                    rows + pair("Bash", {"command": command}, fmt.PLAN_MARKER + cut, "p")
+                )
+                records = fmt.native_plan_records(
+                    events, self.path, "synthetic", "authority", NAME, "home"
+                )
+                with self.subTest(folder=folder):
+                    self.assertEqual(int(binds), len(records))
+                    if binds:
+                        self.assertEqual(plan["mutation"], fmt.native_plan_mutation(records[0][1]))
+            for elsewhere in (
+                Path(self.tmp.name) / "other-plugin/7288aba67a75" / tail,
+                cache / "7288aba67a75/skills/other-skill/scripts/format_native_doc.py",
+            ):
+                with self.subTest(elsewhere=str(elsewhere)):
+                    self.assertFalse(fmt.native_formatter(elsewhere))
+
     def test_a_truncated_candidate_record_closes_no_cycle(self):
         candidate = {
             "verified": True,
