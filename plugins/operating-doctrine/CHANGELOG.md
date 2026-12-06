@@ -1,3 +1,6 @@
+## 3.22.35 - 2026-12-06
+
+The native cloud formatter now reads the host's oversized-result notice the way hosts actually write it. The spill path may end the sentence with a period or sit in quotes or backticks, the random part of the spill file name may contain an underscore, and the saved file may be the MCP content-block array rather than the bare tool JSON. The spill must still sit in the journal session's own folder, be named for the Google Docs read tool and not be a symlink. When that binding fails, the refusal now names which check failed and the spill and journal names, without document content.
 ## 3.22.34 - 2026-12-06
 
 The native-save guard no longer treats a helper script as a formatter wrapper only because its note text, or a data or evidence file it references, spells the canonical formatter's file name. A helper now counts as a wrapper only when it actually runs or loads the formatter: a shell script whose commands invoke it, or code that imports it, or holds a path to it together with a loader such as subprocess, runpy or exec. Referenced files are followed only when they are programs. Real wrappers, including ones reached through another script, are still refused.
