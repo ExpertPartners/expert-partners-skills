@@ -449,7 +449,7 @@ def preparation(doc, name):
     return requests
 
 
-def style_requests(doc, spec, name, scope=None):
+def style_requests(doc, spec, name, scope=None, exact_paragraph=None):
     items = [x for x in paragraphs(doc) if text_of(x).strip()]
     require(
         not items or items[0]["startIndex"] not in table_starts(doc),
@@ -465,7 +465,12 @@ def style_requests(doc, spec, name, scope=None):
         ),
         "List items inside table cells need their owning layout procedure",
     )
-    if scope is not None:
+    if exact_paragraph is not None:
+        require(
+            scope == exact_paragraph_scope(doc, exact_paragraph, check_revision=False),
+            "Exact paragraph scope mismatch",
+        )
+    elif scope is not None:
         # Only the whole-document run may create or promote the title.
         require(
             items
@@ -483,7 +488,7 @@ def style_requests(doc, spec, name, scope=None):
             actual_named in spec["sizes"],
             f"Unsupported named heading or special layout: {actual_named} has no live Rulebook size",
         )
-        named = "TITLE" if index == 0 else actual_named
+        named = "TITLE" if index == 0 and scope is None else actual_named
         require(named in spec["sizes"], "Unsupported named heading or special layout")
         span = {"startIndex": item["startIndex"], "endIndex": item["endIndex"] - 1}
         # A generated list glyph takes the text style of its paragraph's newline.
@@ -531,12 +536,12 @@ def style_requests(doc, spec, name, scope=None):
     return result
 
 
-def verify_native(doc, spec, name, scope=None):
+def verify_native(doc, spec, name, scope=None, exact_paragraph=None):
     by_start = {x["startIndex"]: x for x in paragraphs(doc)}
     styles = doc.get("namedStyles", {}).get("styles", [])
     if not styles and doc.get("tabs"):
         styles = doc["tabs"][0].get("documentTab", {}).get("namedStyles", {}).get("styles", [])
-    for request in style_requests(doc, spec, name, scope):
+    for request in style_requests(doc, spec, name, scope, exact_paragraph):
         if "updateParagraphStyle" not in request:
             continue
         expected = request["updateParagraphStyle"]
@@ -617,7 +622,8 @@ def verify_pdf(pdf, doc, spec, scope=None):
         # Outside a formatting scope, text must still match but its style is not checked.
         checked = scope is None or item["startIndex"] in scope
         require(
-            not checked or ((index != 0 or named == "TITLE") and named in spec["sizes"]),
+            not checked
+            or ((scope is not None or index != 0 or named == "TITLE") and named in spec["sizes"]),
             "Native TITLE or named paragraph style missing",
         )
         size = spec["sizes"][named] if checked else None
@@ -1578,7 +1584,8 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
             if sections
             else None
         )
-        styles = style_requests(doc, spec, name, scope)  # Refuse unsupported layouts first.
+        # Refuse unsupported layouts before any write, preserving an exact body paragraph.
+        styles = style_requests(doc, spec, name, scope, exact_paragraph)
         require(styles or scope is None, "Formatting scope holds no text")
         before_links = links_of(doc)
         before_lists = list_structure(doc)
@@ -1657,7 +1664,7 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
         not self_authority or policy(native_authority_text(saved)) == spec,
         "Formatting changed its own authority policy",
     )
-    verify_native(saved, spec, name, scope)
+    verify_native(saved, spec, name, scope, exact_paragraph)
     verify_pdf(api.pdf(document_id), saved, spec, scope)
     require(
         saved["revisionId"] == read_native(api, document_id)["revisionId"],

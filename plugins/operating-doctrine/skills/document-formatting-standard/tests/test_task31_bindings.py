@@ -5,7 +5,9 @@ import copy
 import json
 from pathlib import Path
 import shlex
+import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -371,6 +373,62 @@ class ExactParagraphTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.run_format({**self.selector, **change})
             self.assertEqual([], self.api.writes)
+
+    def test_exact_paragraph_without_title_preserves_h1_and_outside_bytes(self):
+        first = scoped_fmt.paragraphs(self.api.doc)[0]
+        first["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_1"
+        self.test_exact_normal_paragraph_preserves_all_outside_bytes_and_its_text()
+        self.assertEqual("HEADING_1", first["paragraph"]["paragraphStyle"]["namedStyleType"])
+
+    def test_section_scope_without_title_still_refuses_before_write(self):
+        scoped_fmt.paragraphs(self.api.doc)[0]["paragraph"]["paragraphStyle"]["namedStyleType"] = (
+            "HEADING_1"
+        )
+        with self.assertRaisesRegex(ValueError, "existing TITLE"):
+            scoped_fmt.format_doc(
+                self.api, "rulebook", "rulebook", RULEBOOK, "home", ["Human managers."]
+            )
+        self.assertEqual([], self.api.writes)
+
+    def test_first_normal_paragraph_is_not_promoted_and_pdf_checks_body_size(self):
+        self.item = scoped_fmt.paragraphs(self.api.doc)[0]
+        self.item["paragraph"]["paragraphStyle"]["namedStyleType"] = "NORMAL_TEXT"
+        self.selector.update(
+            startIndex=self.item["startIndex"],
+            endIndex=self.item["endIndex"],
+            text=scoped_fmt.text_of(self.item),
+        )
+        before = scoped_fmt.outside_content(self.api.doc, {self.item["startIndex"]})
+        self.run_format()
+        self.assertEqual("NORMAL_TEXT", self.item["paragraph"]["paragraphStyle"]["namedStyleType"])
+        self.assertEqual(
+            before, scoped_fmt.outside_content(self.api.doc, {self.item["startIndex"]})
+        )
+        selected_size = 11
+        doc = self.api.doc
+
+        class Page:
+            def get(self, key, default):
+                return default
+
+            def extract_text(self, visitor_text):
+                for index, item in enumerate(scoped_fmt.paragraphs(doc)):
+                    visitor_text(
+                        scoped_fmt.text_of(item),
+                        [1, 0, 0, 1, 0, 0],
+                        [1, 0, 0, -1, 0, 0],
+                        {"/BaseFont": "/Poppins-Regular" if index == 0 else "/Legacy"},
+                        selected_size if index == 0 else 9,
+                    )
+
+        fake = types.SimpleNamespace(PdfReader=lambda _: types.SimpleNamespace(pages=[Page()]))
+        with patch.dict(sys.modules, {"pypdf": fake}):
+            scoped_fmt.verify_pdf(b"pdf", doc, scoped_fmt.policy(POLICY), {self.item["startIndex"]})
+            selected_size = 22
+            with self.assertRaises(ValueError):
+                scoped_fmt.verify_pdf(
+                    b"pdf", doc, scoped_fmt.policy(POLICY), {self.item["startIndex"]}
+                )
 
     def test_self_authority_policy_and_version_checks_still_apply(self):
         self.api.bump_on_meta = 4
