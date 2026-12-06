@@ -477,10 +477,32 @@ class WorkPreflightTests(unittest.TestCase):
         self.assertIsNone(
             module.check(policy, {"tool_name": "SendMessage", "tool_input": {"message": handoff}})
         )
+        self.assertEqual(context_module.closed_searches(policy, handoff), [])
+        self.assertEqual(
+            context_module.closed_searches(policy, "Find the source of Read the Room."),
+            ["w10-sentiment"],
+        )
+        for name, value in [
+            (
+                "exec_command",
+                {"cmd": "apply_patch <<'EOF'\n" + draft + "\nEOF\nyt-dlp 'Read the Room original'"},
+            ),
+            ("Bash", {"command": "apply_patch < p && yt-dlp 'Read the Room original'"}),
+        ]:
+            with self.subTest(chained=name):
+                self.assertEqual(
+                    module.check(policy, {"tool_name": name, "tool_input": value})[0],
+                    "SOURCE_RECOVERY_CLOSED",
+                )
         for text in [
             "Find the original Read the Room dashboard.",
             "Search for the missing source of the Business Brain Auditor.",
             "Recover the Read the Room source recording.",
+            "Recover the Read the Room source.",
+            "Hunt down the Business Brain Auditor sources.",
+            "Search for the source of the Business Brain Auditor.",
+            "Find the GAP-202 source code.",
+            "Locate the source for Read the Room.",
         ]:
             with self.subTest(text=text):
                 self.assertEqual(

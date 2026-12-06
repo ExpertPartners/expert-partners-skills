@@ -64,6 +64,6 @@ test("unlisted work continues in its session, while unlisted builds and searches
 test("implementation increments citing a source are not source recovery",()=>{
  const p={...policy,items:[{...policy.items[0]!,id:"w10-sentiment",aliases:["Read the Room"]}]};
  assert.equal(legacyIntent(p,"Apply the 25 Week 3 decisions: use Read the Room to find the source of each objection in the Decision Log."),null);
- for(const text of ["Find the original Read the Room dashboard.","Search for the missing source of Read the Room.","Recover the Read the Room source recording."])
+ for(const text of ["Find the original Read the Room dashboard.","Search for the missing source of Read the Room.","Recover the Read the Room source recording.","Recover the Read the Room source.","Hunt down the Read the Room sources.","Search for the source of Read the Room.","Locate the Read the Room source code."])
   assert.equal(legacyIntent(p,text)?.action,"source_search");
 });

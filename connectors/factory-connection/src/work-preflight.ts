@@ -83,8 +83,8 @@ export function postMessageQuarantine(policy: WorkPolicy, target: string, text: 
  * arbitrary natural-language/tool routes cannot be proven equivalent to that contract. */
 export function legacyIntent(policy: WorkPolicy, text: string, checkContinuation = false): WorkIntent | null {
  const lower = text.toLowerCase();
- // "source" alone is also a citation word ("Source: Decision Log"); only a recovery object marks source recovery.
- const search = /\b(search|hunt|recover|find|locate)\b[^.!?\n]{0,140}\b(original|video|homework|replay|recording|capstone|build 101|(?:missing|lost|unrecovered|original) sources?|sources? (?:video|recording|file|original)s?)\b/i;
+ // A searched-for "source" is a recovery object, except in citation forms: "Source: Decision Log" or "the source of each objection".
+ const search = /\b(search|hunt|recover|find|locate)\b[^.!?\n]{0,140}\b(original|video|homework|replay|recording|capstone|build 101|sources?(?!:|\s+(?:of|for)\s+(?:each|every|all|any)\b)(?:\s+code)?)\b/i;
  const build = /^\s*(?:please\s+)?(?:build(?!\s+101\b)|commission|rebuild|create|implement)\b|\b(?:please|you must|need you to|want you to|your task is to)\s+(?:build(?!\s+101\b)|commission|rebuild|create|implement)\b/i;
  for (const sentence of lower.split(/[.!?\n;#]+|\b(?:and|but|then)\s+(?=(?:do not|don\x27t|never|stop|search|hunt|recover|find|locate|build(?!\s+101\b)|commission|rebuild|create|implement)\b)/)) {
   if (/\b(?:do not|don't|never|stop)\s+(?:\w+\s+){0,2}(?:search|hunt|recover|find|locate|build|commission|rebuild|create|implement)\b|^\s*(?:no|closed|rejected)\b/.test(sentence)) continue;

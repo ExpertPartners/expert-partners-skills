@@ -41,11 +41,12 @@ AUTHORING_TOOLS = {
     "NotebookEdit",
     "str_replace_editor",
 }
-# "source" alone is also a citation word ("Source: Decision Log"); only a
-# recovery object marks a search as source recovery.
+# A searched-for "source" is a recovery object, except in citation forms:
+# "Source: Decision Log" or "find the source of each objection".
+# Keep in step with RECOVERY_OBJECT in work-preflight-context.py.
 RECOVERY_OBJECT = (
     r"(?:original|video|homework|replay|recording|capstone|build 101|"
-    r"(?:missing|lost|unrecovered|original) sources?|sources? (?:video|recording|file|original)s?)"
+    r"sources?(?!:|\s+(?:of|for)\s+(?:each|every|all|any)\b)(?:\s+code)?)"
 )
 
 
@@ -55,7 +56,21 @@ def _authoring(tool, ti):
     command = ti.get("command") or ti.get("cmd")
     if isinstance(command, list):
         command = " ".join(str(part) for part in command)
-    return isinstance(command, str) and bool(re.match(r"\s*apply_patch\b", command))
+    return isinstance(command, str) and _plain_apply_patch(command)
+
+
+def _plain_apply_patch(command):
+    # Only a lone apply_patch is authoring; anything chained after it still runs
+    # through every policy check.
+    lines = command.strip().split("\n")
+    head = re.fullmatch(r"apply_patch\s*<<-?\s*(['\"]?)(\w+)\1", lines[0].strip())
+    if head:
+        tag = head.group(2)
+        end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == tag), None)
+        return end is not None and all(not line.strip() for line in lines[end + 1 :])
+    return len(lines) == 1 and bool(
+        re.fullmatch(r"apply_patch(?:\s+[^;&|`$()<>]*)?", lines[0].strip())
+    )
 
 
 def check(policy, data):
