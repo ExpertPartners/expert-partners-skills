@@ -1020,21 +1020,35 @@ def native_envelope(data):
 
 def native_spill(event, transcript):
     """Follow only the paired host notice into that journal session's read_doc spill."""
-    paths = re.findall(r"Output has been saved to ([^\s]+)", event["text"])
+    # Hosts end the sentence after the path ("...txt.") or quote it, so the path
+    # stops at ".txt" instead of at the next whitespace.
+    paths = re.findall(
+        r"Output has been saved to [`'\"]?(/[^\s`'\"]+?\.txt)(?=[\s`'\".,;:)]|$)", event["text"]
+    )
     require(len(paths) == 1, "Ambiguous native spill notice")
     path = Path(paths[0])
     expected = SPILL_ROOT / Path(transcript).stem
+    checks = {
+        "folder": path.parent == expected,
+        "name": bool(re.fullmatch(r"mcp-Google_Docs-read_doc-\d+-[A-Za-z0-9_-]+\.txt", path.name)),
+        "resolved": path.resolve().parent == expected.resolve(),
+        "symlink": not path.is_symlink(),
+    }
+    failed = [key for key, ok in checks.items() if not ok]
     require(
-        path.parent == expected
-        and re.fullmatch(r"mcp-Google_Docs-read_doc-\d+-[A-Za-z0-9-]+\.txt", path.name)
-        and path.resolve().parent == expected.resolve()
-        and not path.is_symlink(),
-        "Native spill path is not bound to this journal session and tool",
+        not failed,
+        "Native spill path is not bound to this journal session and tool"
+        f" (failed: {', '.join(failed)}; spill {path.parent.name}/{path.name},"
+        f" journal {Path(transcript).stem})",
     )
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as error:
         raise ValueError("Native spill is missing or malformed JSON") from error
+    # A spill holds the same MCP result an inline read returns, so it goes through
+    # the same envelope parser (content blocks, structuredContent, result, status).
+    data = native_hook().tool_payload(data)
+    require(data, "Native spill is missing or malformed JSON")
     event["spill"] = str(path)
     return native_envelope(data)
 
