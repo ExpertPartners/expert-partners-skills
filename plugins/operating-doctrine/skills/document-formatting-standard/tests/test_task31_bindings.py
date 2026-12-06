@@ -29,6 +29,10 @@ class CloudBindingTests(unittest.TestCase):
         self.journal.write_text("".join(json.dumps(row) + "\n" for row in rows))
         return fmt.native_events(self.journal)
 
+    def selected(self, rows, expected_revision=None):
+        event = fmt.native_latest(self.events(rows), fmt.NATIVE_READ, "documentId", "synthetic")
+        return fmt.native_document(event, "synthetic", expected_revision=expected_revision)
+
     def spill(self, doc=None, key="read", suffix="abc-123"):
         path = self.spills / self.journal.stem / f"mcp-Google_Docs-read_doc-123-{suffix}.txt"
         path.write_text(json.dumps({"content": doc or document()}))
@@ -63,18 +67,18 @@ class CloudBindingTests(unittest.TestCase):
         path, rows = self.spill()
         path.unlink()
         with self.assertRaisesRegex(ValueError, "missing or malformed"):
-            self.events(rows)
+            self.selected(rows)
         path.write_text('{"content":')
         with self.assertRaisesRegex(ValueError, "missing or malformed"):
-            self.events(rows)
+            self.selected(rows)
 
     def test_wrong_document_and_missing_revision_refuse(self):
         for doc in (document("other"), {**document(), "revisionId": ""}):
             _, rows = self.spill(doc)
             with self.subTest(doc=doc), self.assertRaisesRegex(ValueError, "identity|revision"):
-                self.events(rows)
+                self.selected(rows)
 
-    def test_spill_revision_must_match_preceding_successful_write(self):
+    def test_selected_saved_read_revision_must_match_current_cycle_write(self):
         _, rows = self.spill()
         write = pair(
             fmt.NATIVE_WRITE,
@@ -82,12 +86,16 @@ class CloudBindingTests(unittest.TestCase):
             json.dumps({"content": {"writeControl": {"requiredRevisionId": "new-revision"}}}),
             "write",
         )
+        events = self.events(write + rows)
         with self.assertRaisesRegex(ValueError, "revision mismatch"):
-            self.events(write + rows)
+            self.selected(write + rows, fmt.native_write_revision(events[0]))
         write[-1]["message"]["content"][0]["content"] = json.dumps(
             {"writeControl": {"requiredRevisionId": "synthetic-revision"}}
         )
-        self.assertEqual(2, len(self.events(write + rows)))
+        events = self.events(write + rows)
+        self.assertEqual(
+            document(), self.selected(write + rows, fmt.native_write_revision(events[0]))
+        )
 
     def test_other_session_wrong_tool_and_symlink_paths_refuse(self):
         path, rows = self.spill()
@@ -100,14 +108,35 @@ class CloudBindingTests(unittest.TestCase):
                 "content"
             ].replace(str(path), replacement)
             with self.assertRaisesRegex(ValueError, "not bound"):
-                self.events(changed)
+                self.selected(changed)
         content = path.read_text()
         path.unlink()
         other = self.root / "other.json"
         other.write_text(content)
         path.symlink_to(other)
         with self.assertRaisesRegex(ValueError, "not bound"):
-            self.events(rows)
+            self.selected(rows)
+
+    def test_bad_historical_or_unrelated_spills_do_not_poison_fresh_evidence(self):
+        for state in ("missing", "malformed", "wrong-identity", "missing-revision"):
+            for same_document in (True, False):
+                path, rows = self.spill()
+                if state == "missing":
+                    path.unlink()
+                elif state == "malformed":
+                    path.write_text('{"content":')
+                else:
+                    doc = document("wrong") if state == "wrong-identity" else document()
+                    if state == "missing-revision":
+                        doc["revisionId"] = ""
+                    path.write_text(json.dumps({"content": doc}))
+                if not same_document:
+                    rows[0]["message"]["content"][0]["input"]["documentId"] = "unrelated"
+                rows += pair(
+                    fmt.NATIVE_READ, {"documentId": "synthetic"}, json.dumps(document()), "fresh"
+                )
+                with self.subTest(state=state, same_document=same_document):
+                    self.assertEqual(document(), self.selected(rows))
 
     def metadata(self):
         return {
@@ -185,6 +214,30 @@ class CloudBindingTests(unittest.TestCase):
         self.events(rows)
         plan = fmt.native_plan(self.journal, "synthetic", "authority", NAME, "home")
         self.assertEqual("style", plan["stage"])
+        self.assertEqual(
+            "synthetic-revision", plan["mutation"]["writeControl"]["requiredRevisionId"]
+        )
+
+    def test_new_plan_accepts_current_revision_after_an_older_native_write(self):
+        _, rows = self.spill()
+        rows = (
+            pair(
+                fmt.NATIVE_WRITE,
+                {"documentId": "synthetic", "requests": []},
+                json.dumps({"revisionId": "old-revision"}),
+                "old-write",
+            )
+            + rows
+        )
+        rows += pair(
+            fmt.NATIVE_READ,
+            {"documentId": "authority"},
+            json.dumps(document("authority", [POLICY])),
+            "authority",
+        )
+        rows += pair(fmt.NATIVE_META, {"fileId": "synthetic"}, json.dumps(self.metadata()), "meta")
+        self.events(rows)
+        plan = fmt.native_plan(self.journal, "synthetic", "authority", NAME, "home")
         self.assertEqual(
             "synthetic-revision", plan["mutation"]["writeControl"]["requiredRevisionId"]
         )
@@ -332,6 +385,12 @@ class ExactParagraphTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Exact paragraph revision changed"):
                 self.run_format()
         self.assertEqual(1, write.call_count)
+
+    def test_list_paragraph_refuses_before_write_or_glyph_side_effects(self):
+        self.item["paragraph"]["bullet"] = {"listId": "existing"}
+        with self.assertRaisesRegex(ValueError, "cannot select a list item"):
+            self.run_format()
+        self.assertEqual([], self.api.writes)
 
     def test_outside_nonparagraph_element_change_is_detected(self):
         original = self.api.json

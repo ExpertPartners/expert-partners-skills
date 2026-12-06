@@ -196,6 +196,7 @@ def exact_paragraph_scope(doc, selector, check_revision=True):
         == "NORMAL_TEXT"
     ]
     require(len(matches) == 1, "Exact paragraph text or range mismatch")
+    require(not matches[0]["paragraph"].get("bullet"), "Exact paragraph cannot select a list item")
     return {selector["startIndex"]}
 
 
@@ -981,8 +982,8 @@ def native_events(transcript):
                     "definitive_failure": blocked or definite,
                 }
                 if call["name"] == NATIVE_READ and spill_notice(text):
-                    require(not failed, "Failed native read cannot supply a spill")
-                    event["data"] = native_spill(event, transcript)
+                    # Preserve pairing here, but open only evidence selected by a consumer.
+                    event["spill_transcript"] = str(transcript)
                 events.append(event)
     for key, call in calls.items():
         if key not in completed:
@@ -997,30 +998,7 @@ def native_events(transcript):
                     "definitive_failure": False,
                 }
             )
-    events = sorted(events, key=lambda e: e["at"])
-    for event in events:
-        if event["name"] != NATIVE_READ or not event.get("spill"):
-            continue
-        # A preceding observed write supplies a revision when the connector returns one.
-        prior = [
-            e
-            for e in events
-            if e["name"] == NATIVE_WRITE
-            and e["args"].get("documentId") == event["args"].get("documentId")
-            and e["success"] is True
-            and e["end"] < event["at"]
-        ]
-        if prior:
-            data = native_envelope(prior[-1]["data"])
-            data = data if isinstance(data, dict) else {}
-            control = data.get("writeControl", {})
-            event["expected_revision"] = (
-                data.get("revisionId")
-                or control.get("requiredRevisionId")
-                or control.get("targetRevisionId")
-            )
-        native_document(event, event["args"].get("documentId"), layout=False)
-    return events
+    return sorted(events, key=lambda e: e["at"])
 
 
 def spill_notice(text):
@@ -1055,7 +1033,7 @@ def native_spill(event, transcript):
     return native_envelope(data)
 
 
-def native_document(event, document_id, layout=True):
+def native_document(event, document_id, layout=True, expected_revision=None):
     """Observed read_doc returns inline JSON with the full raw Docs API tab shape."""
     require(
         event["name"] == NATIVE_READ and event["success"] is True,
@@ -1066,7 +1044,11 @@ def native_document(event, document_id, layout=True):
         set(event["args"]) <= {"documentId", "commentsIncluded"},
         "Unsupported partial native Doc request",
     )
-    doc = native_envelope(event["data"])
+    doc = (
+        native_spill(event, event["spill_transcript"])
+        if event.get("spill_transcript")
+        else native_envelope(event["data"])
+    )
     require(
         isinstance(doc, dict) and doc.get("documentId") == document_id,
         "Native Doc identity mismatch",
@@ -1080,7 +1062,7 @@ def native_document(event, document_id, layout=True):
         "Native Doc revision is missing",
     )
     require(
-        not event.get("expected_revision") or doc["revisionId"] == event["expected_revision"],
+        expected_revision is None or doc["revisionId"] == expected_revision,
         "Native spill revision mismatch with observed write",
     )
     require(isinstance(doc.get("title"), str) and doc["title"], "Native Doc title is missing")
@@ -1175,6 +1157,28 @@ def native_pdf(event, document_id):
         raise ValueError("Malformed native PDF base64") from error
     require(pdf.startswith(b"%PDF-"), "Native PDF bytes are not a PDF")
     return pdf
+
+
+def native_write_revision(event):
+    """Only the current cycle's actual style write may pin its immediately saved read."""
+    data = native_envelope(event["data"])
+    require(isinstance(data, dict), "Malformed native style write response")
+    require(
+        "documentId" not in data or data["documentId"] == event["args"]["documentId"],
+        "Native style write response identity mismatch",
+    )
+    control = data.get("writeControl", {})
+    require(isinstance(control, dict), "Malformed native write control")
+    revision = (
+        data.get("revisionId")
+        or control.get("requiredRevisionId")
+        or control.get("targetRevisionId")
+    )
+    require(
+        revision is None or (isinstance(revision, str) and revision),
+        "Malformed native style write revision",
+    )
+    return revision
 
 
 def native_identity(meta, document_id, name, parent):
@@ -1466,7 +1470,7 @@ def native_verify(transcript, document_id, rulebook_id, name, parent, expected_t
     source = native_latest(
         events, NATIVE_READ, "documentId", document_id, write["end"], before=exported["at"]
     )
-    saved = native_document(source, document_id)
+    saved = native_document(source, document_id, expected_revision=native_write_revision(write))
     authority_event = native_latest(events, NATIVE_READ, "documentId", rulebook_id, write["end"])
     authority = native_document(authority_event, rulebook_id, layout=False)
     require(
