@@ -1149,9 +1149,20 @@ class ReviewRegressionTests(unittest.TestCase):
             (base / "system.py").write_text(
                 f"import os\nos.system(\"cd /tmp && {hook.FORMATTER} --name x\")\n"
             )
+            (base / "dotted.py").write_text("from scripts import format_native_doc\n")
+            (base / "banged.sh").write_text(
+                f"#!/bin/bash\n# hand off to the real step\nbash {base}/real.sh\n"
+            )
+            (base / "step.jsx").write_text(
+                f"require('child_process').execSync('python3 {hook.FORMATTER} --name x')\n"
+            )
+            (base / "run.sh").write_text(f"#!/bin/sh\nnode {base}/step.jsx\n")
             for command in [
                 f"python3 {base}/calls.py",
                 f"sh {base}/chain.sh",
+                f"python3 {base}/dotted.py",
+                f"sh {base}/banged.sh",
+                f"sh {base}/run.sh",
                 f"python3 {base}/mod.py",
                 f"python3 {base}/path.py",
                 f"python3 {base}/shell.py",

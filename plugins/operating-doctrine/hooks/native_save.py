@@ -954,13 +954,29 @@ FORMATTER_REFERENCE = re.compile(
     r"""(['"`])[^'"`\s]*\b""" + re.escape(FORMATTER_STEM) + r"""(?:\.py)?\1"""
 )
 FORMATTER_IMPORT = re.compile(
-    r"^\s*(?:from\s+"
-    + re.escape(FORMATTER_STEM)
-    + r"\s+import|import\s+"
-    + re.escape(FORMATTER_STEM)
-    + r"\b)",
+    r"^\s*(?:from|import)\s[^\n#]*\b" + re.escape(FORMATTER_STEM) + r"\b",
     re.M,
 )
+# Files a helper reads as data or notes. Any other suffix may be a program, so it is scanned.
+DATA_SUFFIXES = {
+    ".md",
+    ".markdown",
+    ".txt",
+    ".rst",
+    ".json",
+    ".jsonl",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".csv",
+    ".tsv",
+    ".log",
+    ".html",
+    ".htm",
+    ".xml",
+}
 
 
 def program_kind(path, body):
@@ -972,7 +988,7 @@ def program_kind(path, body):
         return "shell"
     if path.suffix in PROGRAM_SUFFIXES:
         return "code"
-    return "unknown" if not path.suffix else None
+    return None if path.suffix.lower() in DATA_SUFFIXES else "unknown"
 
 
 STRING_LITERAL = re.compile(r"""(['"`])((?:\\.|(?!\1)[^\\\n])*)\1""")
@@ -1027,10 +1043,11 @@ def formatter_wrapper(command, cwd=None):
         if runs_formatter(kind, body):
             return True
         if depth < 3:
-            referenced = SCRIPT_PATH.findall(body)
+            pending += [(x, depth + 1, False) for x in SCRIPT_PATH.findall(body)]
             if kind in ("shell", "unknown"):
-                referenced += executed_programs(body.replace("\n", ";"))
-            pending += [(x, depth + 1, False) for x in referenced]
+                # shlex reads a comment to the next newline, so comments go before joining.
+                lines = [x for x in body.split("\n") if not x.lstrip().startswith("#")]
+                pending += [(x, depth + 1, True) for x in executed_programs(";".join(lines))]
     return False
 
 

@@ -1,8 +1,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -531,8 +533,23 @@ class ReadOnlyRetryTests(unittest.TestCase):
                 self.assertEqual(1, len(calls))
 
     def test_http_classifies_only_transport_rate_limit_and_server_errors(self):
-        import requests
+        # CI has neither requests nor google-auth installed; stand in for both.
+        requests = types.ModuleType("requests")
+        requests.RequestException = type("RequestException", (OSError,), {})
+        requests.ConnectionError = type("ConnectionError", (requests.RequestException,), {})
+        transport = types.ModuleType("google.auth.transport.requests")
+        transport.Request = object
+        modules = {
+            "requests": requests,
+            "google": types.ModuleType("google"),
+            "google.auth": types.ModuleType("google.auth"),
+            "google.auth.transport": types.ModuleType("google.auth.transport"),
+            "google.auth.transport.requests": transport,
+        }
+        with patch.dict(sys.modules, modules):
+            self.classify_http(requests)
 
+    def classify_http(self, requests):
         class Response:
             def __init__(self, code):
                 self.status_code = code
