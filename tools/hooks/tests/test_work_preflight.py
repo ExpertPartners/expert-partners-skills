@@ -477,6 +477,32 @@ class WorkPreflightTests(unittest.TestCase):
         self.assertIsNone(
             module.check(policy, {"tool_name": "SendMessage", "tool_input": {"message": handoff}})
         )
+        # The same authorized handoff carried inside a Script or shell payload is
+        # still a citation, not a hunt.
+        for name, value in [
+            (
+                "Script",
+                {"script": "await tools.SendMessage({message: " + json.dumps(handoff) + "})"},
+            ),
+            ("Execute", {"command": "echo " + json.dumps(handoff)}),
+        ]:
+            with self.subTest(carried=name):
+                self.assertIsNone(module.check(policy, {"tool_name": name, "tool_input": value}))
+        for name, value in [
+            (
+                "Script",
+                {
+                    "script": "await tools.SendMessage({message: 'Find the original Read the Room dashboard'})"
+                },
+            ),
+            ("Execute", {"command": "find ~ -iname '*Read the Room*'"}),
+            ("Execute", {"command": "curl https://example.invalid/?q=Read the Room"}),
+        ]:
+            with self.subTest(hunt=value):
+                self.assertEqual(
+                    module.check(policy, {"tool_name": name, "tool_input": value})[0],
+                    "SOURCE_RECOVERY_CLOSED",
+                )
         self.assertEqual(context_module.closed_searches(policy, handoff), [])
         self.assertEqual(
             context_module.closed_searches(policy, "Find the source of Read the Room."),

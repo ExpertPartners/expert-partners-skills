@@ -164,6 +164,16 @@ def check(policy, data):
         matched = any(a.lower() in payload for a in [item["id"]] + item["aliases"])
         if not matched:
             continue
+        # A URL splits into fake sentences at "." and "?", so a fetch binary is
+        # bound to the whole shell payload rather than to the alias's sentence.
+        if (
+            shell
+            and (item["sourceRecovery"] in ("closed", "unverified") or authority_unverified)
+            and re.search(r"\b(curl|wget|yt-dlp|firecrawl)\b", payload)
+        ):
+            return "SOURCE_RECOVERY_CLOSED" if item[
+                "sourceRecovery"
+            ] == "closed" else "SOURCE_AUTHORITY_UNVERIFIED", item
         # Negative instructions/receipts are inspection, not a positive commission.
         sentences = re.split(
             r"[.!?\n;#]+|\b(?:and|but|then)\s+(?=(?:do not|don\x27t|never|stop|search|hunt|recover|find|locate|build(?!\s+101\b)|commission|rebuild|create|implement)\b)",
@@ -234,8 +244,17 @@ def check(policy, data):
                 )
                 and not scoped_listing
                 or shell
-                and re.search(
-                    r"\b(curl|wget|yt-dlp|search|firecrawl|recover|hunt|find|locate)\b", lower
+                and (
+                    # Fetch binaries and a filesystem find always hunt; a prose verb in a
+                    # shell payload (a quoted handoff, a message body) needs a recovery
+                    # object, as it does in a message, so citation forms pass.
+                    re.search(r"\b(curl|wget|yt-dlp|firecrawl)\b|\bfind\s+[~/.$]", lower)
+                    or re.search(
+                        r"\b(search|hunt|recover|find|locate)\b.{0,140}\b"
+                        + RECOVERY_OBJECT
+                        + r"\b",
+                        lower,
+                    )
                 )
             ):
                 return "SOURCE_RECOVERY_CLOSED" if item[
