@@ -1,8 +1,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -489,6 +491,132 @@ class BridgeTests(unittest.TestCase):
         fresh = "22222222-3333-4444-5555-666666666666"
         bridge.archive_session(fresh, cwd=self.root)
         self.assertTrue(json.loads(self.settings(fresh).read_text())["archivedAt"])
+
+
+class ReadOnlyRetryTests(unittest.TestCase):
+    def setUp(self):
+        self.sleep = patch.object(bridge.time, "sleep")
+        self.sleep.start()
+        self.addCleanup(self.sleep.stop)
+
+    def flaky(self, failures, error):
+        calls = []
+
+        def step():
+            calls.append(1)
+            if len(calls) <= failures:
+                raise error
+            return "listed"
+
+        return step, calls
+
+    def test_a_transient_read_is_repeated_within_the_bound(self):
+        step, calls = self.flaky(2, bridge.Transient("HTTP 503; response body withheld."))
+        self.assertEqual("listed", bridge.read_only_retry(step))
+        self.assertEqual(3, len(calls))
+        step, calls = self.flaky(5, bridge.Transient("HTTP 503; response body withheld."))
+        with self.assertRaises(bridge.Transient):
+            bridge.read_only_retry(step)
+        self.assertEqual(len(bridge.RETRY_DELAYS) + 1, len(calls))
+
+    def test_deterministic_failures_are_not_repeated(self):
+        for error in [
+            bridge.BridgeError("HTTP 403; response body withheld."),
+            bridge.BridgeError("1Password runtime read failed; no credential output recorded."),
+            bridge.TargetRejected("HTTP 404; response body withheld."),
+            ValueError("bad JSON"),
+        ]:
+            with self.subTest(error=error):
+                step, calls = self.flaky(1, error)
+                with self.assertRaises(type(error)):
+                    bridge.read_only_retry(step)
+                self.assertEqual(1, len(calls))
+
+    def test_http_classifies_only_transport_rate_limit_and_server_errors(self):
+        # CI has neither requests nor google-auth installed; stand in for both.
+        requests = types.ModuleType("requests")
+        requests.RequestException = type("RequestException", (OSError,), {})
+        requests.ConnectionError = type("ConnectionError", (requests.RequestException,), {})
+        transport = types.ModuleType("google.auth.transport.requests")
+        transport.Request = object
+        modules = {
+            "requests": requests,
+            "google": types.ModuleType("google"),
+            "google.auth": types.ModuleType("google.auth"),
+            "google.auth.transport": types.ModuleType("google.auth.transport"),
+            "google.auth.transport.requests": transport,
+        }
+        with patch.dict(sys.modules, modules):
+            self.classify_http(requests)
+
+    def classify_http(self, requests):
+        class Response:
+            def __init__(self, code):
+                self.status_code = code
+
+        http = object.__new__(bridge.Http)
+        http.key = "k"
+        for code, kind in [
+            (500, bridge.Transient),
+            (503, bridge.Transient),
+            (429, bridge.Transient),
+            (401, bridge.BridgeError),
+            (403, bridge.BridgeError),
+            (400, bridge.BridgeError),
+            (404, bridge.TargetRejected),
+        ]:
+            with self.subTest(code=code):
+                http.http = type("S", (), {"request": lambda *a, c=code, **k: Response(c)})()
+                with self.assertRaises(kind) as caught:
+                    http.call("GET", "https://example.invalid/")
+                self.assertIs(kind, type(caught.exception))
+
+        def lost(*args, **kwargs):
+            raise requests.ConnectionError("reset")
+
+        http.http = type("S", (), {"request": staticmethod(lost)})()
+        with self.assertRaises(bridge.Transient):
+            http.call("GET", "https://example.invalid/")
+
+    def test_scan_repeats_the_listing_but_never_a_send(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = {
+                "state_path": str(root / "state"),
+                "inbox_path": str(root),
+                "inbox_id": "inbox",
+                "done_id": "done",
+                "receipts_id": "receipts",
+                "machines": {"M4": {"computer_id": "m4", "cwd": "/workspace"}},
+            }
+            api = FakeAPI()
+            listings = []
+
+            def files(folder_id):
+                listings.append(folder_id)
+                if len(listings) == 1:
+                    raise bridge.Transient("HTTP 502; response body withheld.")
+                return []
+
+            api.files = files
+            bridge.Worker(config, api, root / "config.json").scan()
+            self.assertEqual(["inbox", "inbox"], listings)
+            self.assertEqual([], api.calls)
+
+    def test_read_secret_timeout_is_transient_and_other_failures_are_not(self):
+        import subprocess
+
+        with patch.object(
+            bridge.subprocess, "run", side_effect=subprocess.TimeoutExpired("op", 25)
+        ):
+            with self.assertRaises(bridge.Transient):
+                bridge.read_secret("op://vault/item/field", "op")
+        with patch.object(
+            bridge.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "op")
+        ):
+            with self.assertRaises(bridge.BridgeError) as caught:
+                bridge.read_secret("op://vault/item/field", "op")
+            self.assertIs(bridge.BridgeError, type(caught.exception))
 
 
 if __name__ == "__main__":

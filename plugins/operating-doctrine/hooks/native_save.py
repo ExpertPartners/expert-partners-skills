@@ -934,13 +934,97 @@ def executed_programs(command, depth=0):
     return found
 
 
+SHELL_SUFFIXES = {".sh", ".bash", ".zsh", ".ksh", ".dash"}
+PROGRAM_SUFFIXES = SHELL_SUFFIXES | {
+    ".py",
+    ".pyw",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".mts",
+    ".rb",
+    ".pl",
+    ".command",
+}
+FORMATTER_STEM = Path(FORMATTER_NAME).stem
+# A quoted string that is only a path or module name for the formatter. Prose that merely
+# mentions the name (evidence, notes) has other words in the same string.
+FORMATTER_REFERENCE = re.compile(
+    r"""(['"`])[^'"`\s]*\b""" + re.escape(FORMATTER_STEM) + r"""(?:\.py)?\1"""
+)
+FORMATTER_IMPORT = re.compile(
+    r"^\s*(?:from|import)\s[^\n#]*\b" + re.escape(FORMATTER_STEM) + r"\b",
+    re.M,
+)
+# Files a helper reads as data or notes. Any other suffix may be a program, so it is scanned.
+DATA_SUFFIXES = {
+    ".md",
+    ".markdown",
+    ".txt",
+    ".rst",
+    ".json",
+    ".jsonl",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".csv",
+    ".tsv",
+    ".log",
+    ".html",
+    ".htm",
+    ".xml",
+}
+
+
+def program_kind(path, body):
+    """'shell', 'code', or None for a data or note file that nothing executes."""
+    first = body.split("\n", 1)[0]
+    if first.startswith("#!"):
+        return "shell" if re.search(r"\b(?:ba|z|k|da)?sh\b", first) else "code"
+    if path.suffix in SHELL_SUFFIXES:
+        return "shell"
+    if path.suffix in PROGRAM_SUFFIXES:
+        return "code"
+    return None if path.suffix.lower() in DATA_SUFFIXES else "unknown"
+
+
+STRING_LITERAL = re.compile(r"""(['"`])((?:\\.|(?!\1)[^\\\n])*)\1""")
+# A shell command string that starts the formatter, by interpreter or by path. Prose that
+# names the formatter does not start a command segment with either.
+COMMAND_STRING = re.compile(
+    r"(?:^|[;&|(]\s*)(?:\S*/)?(?:(?:env\s+)?(?:\S*/)?(?:"
+    + INTERPRETERS.pattern
+    + r")\s+(?:-\S+\s+)*\S*|\S*/)"
+    + re.escape(FORMATTER_NAME)
+    + r"(?=[\s;&|)]|$)"
+)
+
+
+def runs_formatter(kind, body):
+    if kind in ("shell", "unknown") and formatter_invocation(body):
+        return True
+    if kind not in ("code", "unknown"):
+        return False
+    if FORMATTER_IMPORT.search(body):
+        return True
+    if not LOADER.search(body):
+        return False
+    # A command string handed to subprocess(shell=True) or os.system runs the formatter.
+    return bool(FORMATTER_REFERENCE.search(body)) or any(
+        COMMAND_STRING.search(literal.strip()) for _, literal in STRING_LITERAL.findall(body)
+    )
+
+
 def formatter_wrapper(command, cwd=None):
     """A local script that runs or loads the canonical formatter is not its standalone call."""
     base = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
-    pending = [(path, 0) for path in executed_programs(command)]
+    pending = [(path, 0, True) for path in executed_programs(command)]
     seen = set()
     while pending and len(seen) < 32:
-        raw, depth = pending.pop()
+        raw, depth, executed = pending.pop()
         try:
             path = (base / Path(raw).expanduser()).resolve()
             if path in seen or path == Path(FORMATTER).resolve() or not path.is_file():
@@ -951,10 +1035,19 @@ def formatter_wrapper(command, cwd=None):
             body = path.read_text(errors="ignore")
         except (OSError, ValueError):
             continue
-        if "format_native_doc" in body:
+        kind = program_kind(path, body)
+        if kind is None and executed:
+            kind = "unknown"
+        if kind is None:
+            continue  # A referenced data or note file is read, not run.
+        if runs_formatter(kind, body):
             return True
         if depth < 3:
-            pending += [(x, depth + 1) for x in SCRIPT_PATH.findall(body)]
+            pending += [(x, depth + 1, False) for x in SCRIPT_PATH.findall(body)]
+            if kind in ("shell", "unknown"):
+                # shlex reads a comment to the next newline, so comments go before joining.
+                lines = [x for x in body.split("\n") if not x.lstrip().startswith("#")]
+                pending += [(x, depth + 1, True) for x in executed_programs(";".join(lines))]
     return False
 
 

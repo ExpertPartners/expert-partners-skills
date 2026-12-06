@@ -42,6 +42,24 @@ class TargetRejected(BridgeError):
     """The requested existing session is not served on the requested Mac."""
 
 
+class Transient(BridgeError):
+    """A transport timeout, rate limit or server error: the same read may succeed again."""
+
+
+# Seconds before each repeat of a read-only scan step. Sends, writes and close-outs are
+# never repeated here: a repeated POST could duplicate an accepted message.
+RETRY_DELAYS = (2, 5)
+
+
+def read_only_retry(step):
+    for delay in RETRY_DELAYS:
+        try:
+            return step()
+        except Transient:
+            time.sleep(delay)
+    return step()
+
+
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
@@ -134,6 +152,10 @@ def read_secret(reference, op):
         if not secret:
             raise ValueError()
         return secret
+    except subprocess.TimeoutExpired:
+        raise Transient(
+            "1Password runtime read timed out; no credential output recorded."
+        ) from None
     except (OSError, ValueError, subprocess.SubprocessError):
         raise BridgeError("1Password runtime read failed; no credential output recorded.") from None
 
@@ -238,7 +260,12 @@ class Http:
 
         if google:
             if not self.google.valid:
-                self.google.refresh(Request())
+                from google.auth.exceptions import TransportError
+
+                try:
+                    self.google.refresh(Request())
+                except TransportError:
+                    raise Transient("Google token transport failed.") from None
             token = self.google.token
         else:
             token = self.key
@@ -249,11 +276,13 @@ class Http:
                 method, url, headers=headers, timeout=(10, 90), allow_redirects=False, **kwargs
             )
         except requests.RequestException:
-            raise BridgeError(
+            raise Transient(
                 "HTTP transport failed; a submitted POST may have been accepted."
             ) from None
         if response.status_code == 404:
             raise TargetRejected("HTTP 404; response body withheld.")
+        if response.status_code == 429 or response.status_code >= 500:
+            raise Transient(f"HTTP {response.status_code}; response body withheld.")
         if not 200 <= response.status_code < 300:
             raise BridgeError(f"HTTP {response.status_code}; response body withheld.")
         return response
@@ -673,7 +702,7 @@ class Worker:
         root = Path(self.config["inbox_path"]).expanduser()
         if not root.is_dir():
             raise BridgeError("Drive Desktop inbox is not mounted.")
-        files = self.api.files(self.config["inbox_id"])
+        files = read_only_retry(lambda: self.api.files(self.config["inbox_id"]))
         by_name = {}
         by_id = {file["id"]: file for file in files}
         for file in files:
@@ -743,15 +772,17 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        Worker(config, Http(config), args.config).scan()
+        Worker(config, read_only_retry(lambda: Http(config)), args.config).scan()
 
 
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        # Credential/library exceptions may include secret material. Never echo them.
+    except Exception as error:
+        # Credential/library exceptions may include secret material. Never echo them;
+        # the class name alone tells a transient failure from a deterministic one.
         print(
             "Factory inbox scan failed. Check mount, runtime vault access, and API availability privately."
+            f" Cause class: {type(error).__name__}."
         )
         raise SystemExit(1) from None
