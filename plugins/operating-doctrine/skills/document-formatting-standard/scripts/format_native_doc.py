@@ -1045,19 +1045,10 @@ def native_spill(event, transcript):
         data = json.loads(path.read_text())
     except (OSError, ValueError) as error:
         raise ValueError("Native spill is missing or malformed JSON") from error
-    # Some hosts save the MCP result as its content-block array: one text block
-    # whose text is the tool's JSON.
-    if (
-        isinstance(data, list)
-        and len(data) == 1
-        and isinstance(data[0], dict)
-        and data[0].get("type") == "text"
-        and isinstance(data[0].get("text"), str)
-    ):
-        try:
-            data = json.loads(data[0]["text"])
-        except ValueError as error:
-            raise ValueError("Native spill is missing or malformed JSON") from error
+    # A spill holds the same MCP result an inline read returns, so it goes through
+    # the same envelope parser (content blocks, structuredContent, result, status).
+    data = native_hook().tool_payload(data)
+    require(data, "Native spill is missing or malformed JSON")
     event["spill"] = str(path)
     return native_envelope(data)
 

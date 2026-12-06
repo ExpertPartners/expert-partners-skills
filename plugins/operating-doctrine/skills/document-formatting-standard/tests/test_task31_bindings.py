@@ -62,8 +62,20 @@ class CloudBindingTests(unittest.TestCase):
             changed[-1]["message"]["content"][0]["content"] = variant
             with self.subTest(variant=variant):
                 self.assertEqual(document(), self.selected(changed))
-        path.write_text(json.dumps([{"type": "text", "text": json.dumps({"content": document()})}]))
-        self.assertEqual(document(), self.selected(rows))
+        for wrapped in (
+            [{"type": "text", "text": json.dumps({"content": document()})}],
+            {"structuredContent": {"content": document()}},
+            {"result": document()},
+            {"status": 200, "response": {"content": document()}},
+            {"content": [{"type": "text", "text": json.dumps(document())}]},
+        ):
+            path.write_text(json.dumps(wrapped))
+            with self.subTest(wrapped=list(wrapped) if isinstance(wrapped, dict) else "blocks"):
+                self.assertEqual(document(), self.selected(rows))
+        for bad in ([{"type": "text", "text": "{"}], {"isError": True}, {"status": 500}):
+            path.write_text(json.dumps(bad))
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "missing or malformed"):
+                self.selected(rows)
 
     def test_unbound_spill_names_the_failed_check(self):
         path, rows = self.spill()
