@@ -517,15 +517,26 @@ class ExactParagraphTests(unittest.TestCase):
         self.test_exact_normal_paragraph_preserves_all_outside_bytes_and_its_text()
         self.assertEqual("HEADING_1", first["paragraph"]["paragraphStyle"]["namedStyleType"])
 
-    def test_section_scope_without_title_still_refuses_before_write(self):
-        scoped_fmt.paragraphs(self.api.doc)[0]["paragraph"]["paragraphStyle"]["namedStyleType"] = (
-            "HEADING_1"
-        )
-        with self.assertRaisesRegex(ValueError, "existing TITLE"):
-            scoped_fmt.format_doc(
+    def test_section_scope_without_title_preserves_first_line_and_outside_bytes(self):
+        first = scoped_fmt.paragraphs(self.api.doc)[0]
+        first["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_1"
+        scope = scoped_fmt.section_scope(self.api.doc, ["Human managers."])
+        self.assertNotIn(first["startIndex"], scope)
+        before = scoped_fmt.outside_content(self.api.doc, scope)
+        with patch.object(scoped_fmt, "verify_pdf"):
+            receipt = scoped_fmt.format_doc(
                 self.api, "rulebook", "rulebook", RULEBOOK, "home", ["Human managers."]
             )
-        self.assertEqual([], self.api.writes)
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(
+            {"section_prefixes": ["Human managers."], "paragraphs": len(scope)}, receipt["scope"]
+        )
+        self.assertEqual("HEADING_1", first["paragraph"]["paragraphStyle"]["namedStyleType"])
+        self.assertEqual(before, scoped_fmt.outside_content(self.api.doc, scope))
+        touched = {
+            r[next(iter(r))]["range"]["startIndex"] for b in self.api.writes for r in b["requests"]
+        }
+        self.assertEqual(scope, touched)
 
     def test_first_normal_paragraph_is_not_promoted_and_pdf_checks_body_size(self):
         self.item = scoped_fmt.paragraphs(self.api.doc)[0]

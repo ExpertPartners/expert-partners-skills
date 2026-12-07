@@ -111,14 +111,62 @@ class SectionScopeTests(unittest.TestCase):
             scope,
         )
 
-    def test_scoped_run_needs_an_existing_title_outside_the_scope(self):
+    def test_scoped_run_leaves_an_untitled_first_line_outside_the_scope(self):
         doc = log_doc()
         content = doc["body"]["content"]
         content[1]["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
         content[1]["paragraph"]["elements"][0]["textRun"]["content"] = "Untitled\n"
-        for prefix in ["Untitled", ENTRY]:
-            with self.subTest(prefix=prefix), self.assertRaisesRegex(ValueError, "existing TITLE"):
-                fmt.style_requests(doc, fmt.policy(POLICY), NAME, fmt.section_scope(doc, [prefix]))
+        with self.assertRaisesRegex(ValueError, "first line outside"):
+            fmt.style_requests(doc, fmt.policy(POLICY), NAME, fmt.section_scope(doc, ["Untitled"]))
+        scope = fmt.section_scope(doc, [ENTRY])
+        requests = fmt.style_requests(doc, fmt.policy(POLICY), NAME, scope)
+        self.assertEqual(scope, {r[next(iter(r))]["range"]["startIndex"] for r in requests})
+        self.assertNotIn(1, scope)
+
+    def test_outside_bytes_mask_scoped_table_cells_only(self):
+        doc = log_doc()
+        cell = para("Cell text\n", 500)
+        other = para("Other cell\n", 600)
+        doc["body"]["content"].insert(
+            -1,
+            {
+                "startIndex": 499,
+                "endIndex": 700,
+                "table": {
+                    "tableRows": [{"tableCells": [{"content": [cell]}, {"content": [other]}]}]
+                },
+            },
+        )
+        before = fmt.outside_content(doc, {500})
+        cell["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
+        self.assertEqual(before, fmt.outside_content(doc, {500}))
+        other["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
+        self.assertNotEqual(before, fmt.outside_content(doc, {500}))
+
+    def test_outside_bytes_ignore_glyph_styles_of_scoped_lists_only(self):
+        doc = log_doc()
+        scope = fmt.section_scope(doc, [ENTRY])
+        item = next(
+            p
+            for p, _ in fmt.walk(doc["body"]["content"])
+            if p["startIndex"] in scope
+            and p["paragraph"].get("paragraphStyle", {}).get("namedStyleType") == "NORMAL_TEXT"
+        )
+        item["paragraph"]["bullet"] = {"listId": "scoped"}
+        level = {"glyphType": "DECIMAL", "textStyle": {"fontSize": {"magnitude": 11}}}
+        doc["lists"] = {
+            "scoped": {"listProperties": {"nestingLevels": [copy.deepcopy(level)]}},
+            "other": {"listProperties": {"nestingLevels": [copy.deepcopy(level)]}},
+        }
+        before = fmt.outside_content(doc, scope)
+        scoped = doc["lists"]["scoped"]["listProperties"]["nestingLevels"][0]
+        scoped["textStyle"] = {"fontSize": {"magnitude": 13}}
+        self.assertEqual(before, fmt.outside_content(doc, scope))
+        scoped["glyphType"] = "ALPHA"
+        self.assertNotEqual(before, fmt.outside_content(doc, scope))
+        scoped["glyphType"] = "DECIMAL"
+        doc["lists"]["other"]["listProperties"]["nestingLevels"][0]["textStyle"] = {}
+        self.assertNotEqual(before, fmt.outside_content(doc, scope))
 
     def test_tables_outside_the_scope_do_not_block_it(self):
         doc = log_doc()
