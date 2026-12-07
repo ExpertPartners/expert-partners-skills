@@ -326,6 +326,7 @@ class CloudBindingTests(unittest.TestCase):
             else:
                 para["elements"][0]["textRun"]["textStyle"] = value["textStyle"]
         rows += pair(fmt.NATIVE_READ, {"documentId": "synthetic"}, json.dumps(saved), "saved")
+        authority["revisionId"] = "different-opaque-token"
         rows += pair(
             fmt.NATIVE_READ, {"documentId": "authority"}, json.dumps(authority), "authority-after"
         )
@@ -350,7 +351,27 @@ class CloudBindingTests(unittest.TestCase):
         with patch.object(fmt, "verify_pdf") as rendered:
             receipt = fmt.native_verify(self.journal, "synthetic", "authority", NAME, "home")
         self.assertTrue(receipt["verified"])
+        self.assertEqual("different-opaque-token", receipt["rulebook_revision"])
         rendered.assert_called_once_with(pdf, saved, fmt.policy(POLICY))
+        valid_rows = copy.deepcopy(rows)
+        for field, value, message in (
+            ("authority_read_id", "missing", "authority read is missing"),
+            ("rulebook_native_sha256", "wrong", "digest disagrees"),
+        ):
+            changed_rows = copy.deepcopy(valid_rows)
+            changed_plan = {**plan, field: value}
+            changed_rows[7]["message"]["content"][0]["content"] = fmt.PLAN_MARKER + json.dumps(
+                changed_plan
+            )
+            self.events(changed_rows)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                fmt.native_verify(self.journal, "synthetic", "authority", NAME, "home")
+        changed_rows = copy.deepcopy(valid_rows)
+        changed_authority = document("authority", [POLICY.replace("1.5", "1.6")])
+        changed_rows[13]["message"]["content"][0]["content"] = json.dumps(changed_authority)
+        self.events(changed_rows)
+        with self.assertRaisesRegex(ValueError, "Rulebook changed during formatting"):
+            fmt.native_verify(self.journal, "synthetic", "authority", NAME, "home")
         saved["revisionId"] = "concurrent"
         rows[-1]["message"]["content"][0]["content"] = json.dumps(saved)
         self.events(rows)
