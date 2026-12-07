@@ -1,3 +1,6 @@
+## 3.22.41 - 2026-12-07
+
+Native formatter verify now binds the PDF export Claude's Google Drive connector actually returns: a text block saying the PDF was saved to a file in the journal session's tool-results folder, with no inline bytes. The binder reads only that paired file, and only when its folder is this journal session's, its name is a Drive blob, it is not a symlink, the notice names the same file ID, and the bytes are a complete PDF. Inline base64 PDFs still bind as before. Previously VERIFY refused this export with "UNSUPPORTED native PDF byte envelope; save remains unverified".
 ## 3.22.40 - 2026-12-07
 
 Native formatter verify now recognizes a canonical plan recorded by an earlier synced plugin copy, such as `operating-doctrine` beside `operating-doctrine~g2`, so an upgrade between plan and verify in the same journal no longer refuses with "No canonical native style plan exists". Approving a command to run still requires the running copy.
