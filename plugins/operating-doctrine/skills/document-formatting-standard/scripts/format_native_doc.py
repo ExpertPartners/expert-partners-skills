@@ -242,7 +242,19 @@ def outside_content(doc, scope):
     snapshot = copy.deepcopy(doc)
     snapshot.pop("revisionId", None)
     body = body_of(snapshot)
+    scoped_lists = {
+        p["paragraph"]["bullet"]["listId"]
+        for p, _ in walk(body["content"])
+        if p["startIndex"] in scope and p["paragraph"].get("bullet")
+    }
     body["content"] = mask(body["content"])
+    tab = (snapshot.get("tabs") or [{}])[0].get("documentTab", {})
+    # A scoped list item's glyph takes its newline's text style, which Docs stores on the
+    # shared list level, as in list_structure.
+    for lists in (snapshot.get("lists") or {}, tab.get("lists") or {}):
+        for list_id in scoped_lists & lists.keys():
+            for level in lists[list_id].get("listProperties", {}).get("nestingLevels", []):
+                level.pop("textStyle", None)
     return json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()
 
 

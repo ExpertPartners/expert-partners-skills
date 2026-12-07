@@ -143,6 +143,31 @@ class SectionScopeTests(unittest.TestCase):
         other["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
         self.assertNotEqual(before, fmt.outside_content(doc, {500}))
 
+    def test_outside_bytes_ignore_glyph_styles_of_scoped_lists_only(self):
+        doc = log_doc()
+        scope = fmt.section_scope(doc, [ENTRY])
+        item = next(
+            p
+            for p, _ in fmt.walk(doc["body"]["content"])
+            if p["startIndex"] in scope
+            and p["paragraph"].get("paragraphStyle", {}).get("namedStyleType") == "NORMAL_TEXT"
+        )
+        item["paragraph"]["bullet"] = {"listId": "scoped"}
+        level = {"glyphType": "DECIMAL", "textStyle": {"fontSize": {"magnitude": 11}}}
+        doc["lists"] = {
+            "scoped": {"listProperties": {"nestingLevels": [copy.deepcopy(level)]}},
+            "other": {"listProperties": {"nestingLevels": [copy.deepcopy(level)]}},
+        }
+        before = fmt.outside_content(doc, scope)
+        scoped = doc["lists"]["scoped"]["listProperties"]["nestingLevels"][0]
+        scoped["textStyle"] = {"fontSize": {"magnitude": 13}}
+        self.assertEqual(before, fmt.outside_content(doc, scope))
+        scoped["glyphType"] = "ALPHA"
+        self.assertNotEqual(before, fmt.outside_content(doc, scope))
+        scoped["glyphType"] = "DECIMAL"
+        doc["lists"]["other"]["listProperties"]["nestingLevels"][0]["textStyle"] = {}
+        self.assertNotEqual(before, fmt.outside_content(doc, scope))
+
     def test_tables_outside_the_scope_do_not_block_it(self):
         doc = log_doc()
         scope = fmt.section_scope(doc, [ENTRY])
