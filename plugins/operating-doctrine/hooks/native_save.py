@@ -872,7 +872,8 @@ def formatter_args(command):
 
 # Characters that expand, split, chain, redirect or comment when left unquoted,
 # so a token list from shlex no longer matches what the shell would run.
-UNQUOTED_SHELL_SYNTAX = set(";&|<>(){}[]*?!#~")
+# zsh also expands an unquoted ^ (extendedglob) and =cmd at a word start.
+UNQUOTED_SHELL_SYNTAX = set(";&|<>(){}[]*?!#~^=")
 VERIFY_ONLY_PYTHON = re.compile(
     r"(?:/usr/bin/|/usr/local/bin/|/opt/homebrew/bin/)?python3(?:\.\d+)?"
 )

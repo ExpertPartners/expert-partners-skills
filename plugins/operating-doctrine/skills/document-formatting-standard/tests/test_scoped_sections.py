@@ -735,6 +735,8 @@ class VerifyOnlyHookTests(unittest.TestCase):
             self.BASE.replace("--subject authorized", "--subject X\\;true", 1) + " --verify-only",
             self.BASE.replace("python3 ", "./python3 ", 1) + " --verify-only",
             self.BASE + " --verify-only '",
+            self.BASE.replace("--subject authorized", "--subject =python3", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject ^zz", 1) + " --verify-only",
         ):
             with self.subTest(command=command):
                 self.assertIsNone(hook.verify_only_args(command))
