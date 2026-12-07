@@ -619,5 +619,229 @@ class ReadOnlyRetryTests(unittest.TestCase):
             self.assertIs(bridge.BridgeError, type(caught.exception))
 
 
+class TargetedRunTests(unittest.TestCase):
+    """--request/--file: one named request, decoys untouched, every doubt refused before a send."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.inbox = self.root / "inbox"
+        self.inbox.mkdir()
+        self.config = {
+            "state_path": str(self.root / "state"),
+            "inbox_path": str(self.inbox),
+            "inbox_id": "inbox",
+            "done_id": "done",
+            "receipts_id": "receipts",
+            "founder_facing_sessions": ["77777777-2222-3333-4444-555555555555"],
+            "machines": {"M4": {"computer_id": "m4", "cwd": "/workspace"}},
+        }
+        self.api = FakeAPI()
+        self.api.read = []
+        self.api.queries = []
+        self.api.duplicates = {}
+        self.api.docs = {}
+        text = self.api.text
+        self.api.text = lambda file: (self.api.read.append(file["id"]), text(file))[1]
+        self.api.files = lambda folder: self.fail("targeted run listed the inbox")
+
+        def named(folder, name):
+            self.api.queries.append((folder, name))
+            return [f for f in self.api.files_list if f["name"] == name] + self.api.duplicates.get(
+                name, []
+            )
+
+        self.api.named = named
+        self.api.metadata = lambda file_id: self.api.docs[file_id]
+        self.worker = bridge.Worker(self.config, self.api, self.root / "config.json")
+        self.home = patch.object(bridge.Path, "home", return_value=self.root / "home")
+        self.home.start()
+        self.addCleanup(self.home.stop)
+        self.add("selected", "selected.txt", self.handoff("selected"))
+        for n in range(3):
+            self.add(f"decoy{n}", f"decoy{n}.txt", self.handoff(f"decoy{n}"))
+
+    def handoff(self, rid, session=SID):
+        return (
+            f"Request: {rid}\nSession: {session}\nMac: M4\nHandoff: operational\n"
+            f"Reference: {REF}\nRecord: {RECORD}\nNext-Action: Run once.\nPrompt:\nDo it.\n"
+        )
+
+    def add(self, file_id, name, text, mime="text/plain"):
+        (self.inbox / name).write_text(text)
+        self.api.files_list.append({"id": file_id, "name": name, "mimeType": mime})
+        self.api.texts[file_id] = text
+
+    def sends(self):
+        return [p for m, p, _ in self.api.calls if m == "POST" and p.endswith("/messages")]
+
+    def journals(self):
+        folder = self.root / "state/journal"
+        return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+
+    def assert_untouched(self):
+        self.assertEqual(self.sends(), [])
+        self.assertEqual(self.api.published, [])
+        self.assertEqual(self.api.moved, [])
+
+    def test_exactly_one_send_and_receipt_with_decoys_untouched(self):
+        receipt = self.worker.run_one("selected", "selected.txt")
+        self.assertEqual(receipt["status"], "accepted")
+        self.assertEqual(receipt["reference"], REF)
+        self.assertEqual(len(self.sends()), 1)
+        self.assertEqual(self.api.published, ["selected.json"])
+        self.assertEqual(self.api.moved, ["selected"])
+        self.assertEqual(self.api.read, ["selected"])
+        self.assertEqual(self.api.queries, [("inbox", "selected.txt")])
+        self.assertEqual(self.journals(), ["selected.json"])
+        self.assertIn("--finish selected", self.api.thread[0])
+
+    def test_repeat_is_refused_without_a_second_send(self):
+        self.worker.run_one("selected", "selected.txt")
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("selected", "selected.txt")
+        self.assertEqual(len(self.sends()), 1)
+        self.assertEqual(self.api.published, ["selected.json"])
+        self.assertEqual(self.api.read, ["selected"])
+
+    def test_scan_after_targeted_run_does_not_resend(self):
+        self.worker.run_one("selected", "selected.txt")
+        self.worker.process(self.api.files_list[0], self.api.texts["selected"])
+        self.assertEqual(len(self.sends()), 1)
+        self.assertEqual(self.api.published, ["selected.json"])
+
+    def test_missing_file_is_refused(self):
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("absent", "absent.txt")
+        self.assert_untouched()
+        self.assertEqual(self.api.read, [])
+
+    def test_local_file_without_drive_copy_is_refused(self):
+        (self.inbox / "local.txt").write_text(self.handoff("local"))
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("local", "local.txt")
+        self.assert_untouched()
+
+    def test_duplicate_drive_names_are_refused(self):
+        self.api.duplicates["selected.txt"] = [
+            {"id": "copy", "name": "selected.txt", "mimeType": "text/plain"}
+        ]
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("selected", "selected.txt")
+        self.assert_untouched()
+        self.assertEqual(self.api.read, [])
+
+    def test_mismatched_request_header_is_refused_without_journal(self):
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("decoy0", "selected.txt")
+        self.assert_untouched()
+        self.assertEqual(self.journals(), [])
+
+    def test_invalid_names_are_refused_before_any_read(self):
+        for rid, name in (
+            ("../selected", "selected.txt"),
+            ("selected", "../inbox/selected.txt"),
+            ("selected", "selected.md"),
+        ):
+            with self.assertRaises(bridge.Refused):
+                self.worker.run_one(rid, name)
+        self.assert_untouched()
+        self.assertEqual(self.api.queries, [])
+
+    def test_symlinked_file_is_refused(self):
+        (self.inbox / "link.txt").symlink_to(self.inbox / "selected.txt")
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("selected", "link.txt")
+        self.assert_untouched()
+
+    def test_doc_outside_inbox_is_refused_and_doc_in_inbox_runs(self):
+        (self.inbox / "north.gdoc").write_text(json.dumps({"doc_id": "doc1"}))
+        self.api.docs["doc1"] = {
+            "id": "doc1",
+            "name": "north",
+            "mimeType": bridge.DOC,
+            "parents": ["other"],
+        }
+        self.api.texts["doc1"] = self.handoff("north")
+        with self.assertRaises(bridge.Refused):
+            self.worker.run_one("north", "north.gdoc")
+        self.assert_untouched()
+        self.api.docs["doc1"]["parents"] = ["inbox"]
+        self.assertEqual(self.worker.run_one("north", "north.gdoc")["status"], "accepted")
+        self.assertEqual(len(self.sends()), 1)
+
+    def test_founder_guard_still_applies(self):
+        founder = "77777777-2222-3333-4444-555555555555"
+        self.add("guarded", "guarded.txt", self.handoff("guarded", founder))
+        receipt = self.worker.run_one("guarded", "guarded.txt")
+        self.assertEqual(receipt["status"], "not_sent")
+        self.assertEqual(self.sends(), [])
+
+    def test_cli_prints_refusal_and_exits_2_without_sending(self):
+        config = self.root / "config.json"
+        config.write_text(json.dumps(self.config))
+        argv = ["bridge.py", "--config", str(config), "--request", "absent", "--file", "absent.txt"]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(bridge, "Http", lambda c: self.api),
+            patch("builtins.print") as printed,
+        ):
+            with self.assertRaises(SystemExit) as stop:
+                bridge.main()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertEqual(json.loads(printed.call_args[0][0])["status"], "refused")
+        self.assert_untouched()
+
+    def test_cli_runs_the_selected_request_once(self):
+        config = self.root / "config.json"
+        config.write_text(json.dumps(self.config))
+        argv = [
+            "bridge.py",
+            "--config",
+            str(config),
+            "--request",
+            "selected",
+            "--file",
+            "selected.txt",
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(bridge, "Http", lambda c: self.api),
+            patch("builtins.print") as printed,
+        ):
+            bridge.main()
+        self.assertEqual(
+            json.loads(printed.call_args[0][0]), {"request_id": "selected", "status": "accepted"}
+        )
+        self.assertEqual(len(self.sends()), 1)
+
+    def test_unreadable_or_invalid_targets_are_refused(self):
+        def gone(file_id):
+            raise bridge.TargetRejected("Drive returned 404.")
+
+        (self.inbox / "gone.gdoc").write_text(json.dumps({"doc_id": "gone"}))
+        (self.inbox / "list.gdoc").write_text(json.dumps(["doc1"]))
+        self.add("bad", "bad.txt", "Request: bad\nPrompt:\nNo headers.\n")
+        self.api.metadata = gone
+        for rid, name in (("gone", "gone.gdoc"), ("list", "list.gdoc"), ("bad", "bad.txt")):
+            with self.assertRaises(bridge.Refused):
+                self.worker.run_one(rid, name)
+        self.assert_untouched()
+        self.assertEqual(self.journals(), [])
+
+    def test_cli_rejects_partial_targeting_flags(self):
+        for extra in (
+            ["--request", "selected"],
+            ["--file", "selected.txt"],
+            ["--request", "", "--file", ""],
+            ["--request", "selected", "--file", ""],
+            ["--request", "", "--file", "selected.txt"],
+        ):
+            with patch.object(sys, "argv", ["bridge.py", "--config", "x", *extra]):
+                with self.assertRaises(SystemExit):
+                    bridge.main()
+
+
 if __name__ == "__main__":
     unittest.main()

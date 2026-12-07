@@ -42,6 +42,11 @@ class TargetRejected(BridgeError):
     """The requested existing session is not served on the requested Mac."""
 
 
+class Refused(BridgeError):
+    """A targeted run whose named request is missing, duplicated, mismatched or already
+    journaled. Nothing was sent."""
+
+
 class Transient(BridgeError):
     """A transport timeout, rate limit or server error: the same read may succeed again."""
 
@@ -310,6 +315,24 @@ class Http:
             cursor = data.get("nextPageToken")
             if not cursor:
                 return files
+
+    def named(self, folder, name):
+        """Only files with this exact name directly in the folder; nothing else is listed."""
+        escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+        params = {
+            "q": f"'{folder}' in parents and trashed=false and name='{escaped}'",
+            "fields": "files(id,name,mimeType)",
+            "pageSize": 10,
+            "includeItemsFromAllDrives": "true",
+        }
+        return self.drive("GET", "/files", params=params).json()["files"]
+
+    def metadata(self, file_id):
+        return self.drive(
+            "GET",
+            "/files/" + quote(file_id, safe=""),
+            params={"fields": "id,name,mimeType,parents,trashed"},
+        ).json()
 
     def text(self, file):
         if file["mimeType"] == DOC:
@@ -698,6 +721,68 @@ class Worker:
             save(journal, state)
         return receipt
 
+    def run_one(self, request_id, name):
+        """Process exactly one named inbox file whose Request header is request_id. The
+        inbox is never listed and no other file is read. Any doubt refuses before a send."""
+        root = Path(self.config["inbox_path"]).expanduser()
+        if not root.is_dir():
+            raise BridgeError("Drive Desktop inbox is not mounted.")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", request_id):
+            raise Refused("Named Request ID is not a valid Request ID.")
+        if (self.state / "journal" / (request_id + ".json")).exists():
+            raise Refused("Request ID already has a journal on this machine; nothing re-sent.")
+        path = root / name
+        if (
+            Path(name).name != name
+            or path.suffix not in (".txt", ".gdoc")
+            or path.is_symlink()
+            or not path.is_file()
+        ):
+            raise Refused(
+                "Named file is missing, not a regular .txt or .gdoc, or not in the inbox."
+            )
+        if path.suffix == ".gdoc":
+            try:
+                pointer = json.loads(path.read_text())
+            except ValueError:
+                pointer = None
+            doc_id = pointer.get("doc_id") if isinstance(pointer, dict) else None
+            if not isinstance(doc_id, str) or not doc_id:
+                raise Refused("Named Doc pointer has no doc_id.")
+            try:
+                file = read_only_retry(lambda: self.api.metadata(doc_id))
+            except TargetRejected:
+                raise Refused("Named Doc is deleted or not shared with the bridge.") from None
+            if (
+                file.get("trashed")
+                or file.get("mimeType") != DOC
+                or self.config["inbox_id"] not in (file.get("parents") or [])
+            ):
+                raise Refused("Named Doc is not a live Google Doc in the inbox folder.")
+        else:
+            matches = read_only_retry(lambda: self.api.named(self.config["inbox_id"], name))
+            if len(matches) != 1:
+                raise Refused(
+                    f"Named file matches {len(matches)} inbox files; exactly one required."
+                )
+            file = matches[0]
+            if file.get("mimeType") not in TEXT_TYPES:
+                raise Refused("Named file is not a text file in Drive.")
+        try:
+            text = self.api.text(file)
+        except TargetRejected:
+            raise Refused("Named file could not be read from Drive.") from None
+        try:
+            request = parse_request(text, self.config["machines"])
+        except BridgeError as error:
+            raise Refused(f"Named file is not a valid request: {error}") from None
+        if request["Request"] != request_id:
+            raise Refused("Named file's Request header does not match the named Request ID.")
+        receipt = self.process(file, text)
+        if receipt is None:
+            raise Refused("Request was already reported and is waiting for a corrected file.")
+        return receipt
+
     def scan(self):
         root = Path(self.config["inbox_path"]).expanduser()
         if not root.is_dir():
@@ -753,9 +838,17 @@ def main():
     parser.add_argument("--finish")
     parser.add_argument("--session")
     parser.add_argument("--note", default="")
+    parser.add_argument("--request", help="Process only this Request ID, from --file.")
+    parser.add_argument("--file", help="Exact inbox file name holding the --request.")
     args = parser.parse_args()
     if bool(args.finish) != bool(args.session):
         raise SystemExit("--finish needs --session, and --session needs --finish.")
+    # Test presence, not truthiness: an empty --request "" must not fall through to a full scan.
+    targeted = args.request is not None or args.file is not None
+    if targeted and (not args.request or not args.file or args.finish is not None):
+        raise SystemExit(
+            "--request and --file are both required, non-empty, and never with --finish."
+        )
     os.umask(0o077)
     config = json.loads(args.config.read_text())
     state = Path(config["state_path"]).expanduser()
@@ -766,6 +859,21 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX)
             worker = Worker(config, Http(config), args.config)
             receipt = worker.finish(args.finish, args.session, args.note)
+            print(json.dumps({"request_id": receipt["request_id"], "status": receipt["status"]}))
+            return
+        if targeted:
+            # Waits for an in-flight scan; the journal then decides whether anything is new.
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            worker = Worker(config, read_only_retry(lambda: Http(config)), args.config)
+            try:
+                receipt = worker.run_one(args.request, args.file)
+            except Refused as error:
+                print(
+                    json.dumps(
+                        {"request_id": args.request, "status": "refused", "reason": str(error)}
+                    )
+                )
+                raise SystemExit(2) from None
             print(json.dumps({"request_id": receipt["request_id"], "status": receipt["status"]}))
             return
         try:
