@@ -58,15 +58,16 @@ heal() {
   # also re-point aliases this run made mid-update, since droid may have finished in a
   # different folder than the newest one seen while it ran, and report any removed path
   # that has no current release in its folder.
-  local entry p d cur rc=0 m
+  local entry p d cur rc=0 m ours
   (( ${#before[@]} )) || return 0
   for entry in "${before[@]}"; do
     p="${entry%%|*}" d="${entry#*|}"
     if [[ -L "$d" ]]; then
       if [[ -e "$d" ]]; then
         [[ "${1:-}" == report ]] || continue
-        for m in ${made[@]+"${made[@]}"}; do [[ "$m" == "$d" ]] && break; done
-        [[ "$m" == "$d" ]] || continue
+        ours=0
+        for m in ${made[@]+"${made[@]}"}; do [[ "$m" == "$d" ]] && { ours=1; break; }; done
+        (( ours )) || continue
       fi
     elif [[ -e "$d" ]]; then
       continue

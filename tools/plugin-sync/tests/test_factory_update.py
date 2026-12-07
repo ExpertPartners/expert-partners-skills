@@ -18,6 +18,7 @@ STUB = textwrap.dedent('''\
     [[ "$1 $2" == "plugin marketplace" ]] && exit 0
     if [[ "$1 $2" == "plugin update" ]]; then
       [[ -n "${STUB_FAIL:-}" ]] && exit 1
+      [[ -n "${STUB_NOOP:-}" ]] && exit 0
       plugin_dir="$FACTORY_PLUGIN_CACHE/expert-partners-skills-ab/operating-doctrine-cd"
       if [[ -n "${STUB_STAGE:-}" ]]; then
         mkdir -p "$plugin_dir/stage333/hooks" && echo new > "$plugin_dir/stage333/hooks/native_save.py"
@@ -79,6 +80,13 @@ class FactoryUpdateTests(unittest.TestCase):
         self.run_script()
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("current release new222", result.stdout)
+
+    def test_a_no_op_update_after_a_run_keeps_the_existing_alias(self):
+        self.run_script()
+        result = self.run_script(STUB_NOOP="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(self.plugin_dir / "old111"), "new222")
         self.assertIn("current release new222", result.stdout)
 
     def test_a_removed_release_resolves_while_the_update_is_still_running(self):
