@@ -371,7 +371,7 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: "read_messages",
 		description:
-			"Read a session's message history, newest first; pass the cursor for older pages. By default returns only readable user and assistant turns; set full=true for every message including tool calls. Works when the session's Mac is offline (Session Contents Sync is on).",
+			"Read one page of the exact recipient's history, newest first. Follow pagination.nextCursor with the same filters even when a page contains no readable turns. For a handoff, verify the stored receipt (get_message by returned ID when possible) and a distinct owner acknowledgement of the same reference. A page miss, failed read, or terminal page alone never proves non-delivery or permits resend. Default shows readable user and assistant turns; full=true includes tool calls, with longer text previews.",
 		readOnly: true,
 		schema: z.object({
 			sessionId: id,
@@ -384,13 +384,18 @@ export const TOOLS: ToolDef[] = [
 			const d = await f.call<any>("GET", `/api/v0/sessions/${a.sessionId}/messages`, {
 				query: { limit: a.limit ?? 50, cursor: a.cursor, role: a.role },
 			});
-			return { messages: compactMessages(d.messages ?? [], !!a.full), pagination: d.pagination };
+			const next = d.pagination?.nextCursor;
+			const coverage = !Array.isArray(d.messages) ? "unknown"
+				: d.pagination?.hasMore === true && typeof next === "string" && next.trim() && next !== a.cursor ? "more"
+				: d.pagination?.hasMore === false && next === null ? "end_of_query"
+				: "unknown";
+			return { messages: compactMessages(d.messages ?? [], !!a.full), pagination: d.pagination, coverage };
 		},
 	},
 	{
 		name: "post_message",
 		description:
-			"Send a message to an exact existing session. For an AI operational handoff, use the accountable owner's session and supply handoff with a unique reference, existing Drive, GitHub, or Hub founder relay request record, and next action. A submitted handoff is not recipient acknowledgement or a completed outcome; confirm in the recipient thread and existing record. If submission is uncertain, reconcile by reference in read_messages before any resend.",
+			"Send to the exact existing owner. For operational work include a unique reference, existing record and next action. Submitted is not acknowledged or completed. Before calling an assignment undelivered or resending, check the exact recipient's paginated read_messages and existing record for the stored receipt and a distinct owner acknowledgement. Recover held work first. Never resend a delivered or unresolved handoff.",
 		schema: z.object({
 			sessionId: id,
 			text: z.string(),
@@ -785,7 +790,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 			return {
 				ok: false as const, status,
 				error: handoffSubmissionStarted
-					? "Factory did not confirm submission. Check the recipient thread for this reference before retrying."
+					? "Factory did not confirm submission. Paginate the exact recipient thread and check the existing record for this reference. Do not resend while uncertain."
 					: "Factory could not verify the recipient. No handoff was sent.",
 				detail: { status: handoffSubmissionStarted ? "uncertain" : "not_sent",
 					reference: handoff.reference, recordUrl: handoff.recordUrl,

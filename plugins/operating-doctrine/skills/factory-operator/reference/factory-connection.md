@@ -20,11 +20,11 @@ Decision Log December 1 and 2, 2026. The responsible AI owner chooses the implem
 | A bounded one-off job | Not a Factory session. Name the lane in one line as a Claude Code or Codex job with the recommended model from the model guide in `SKILL.md`. Allison picks the tool. Never report subscription balances. |
 | A job whose architecture is unclear | Start it with `interactionMode: "spec"` first. |
 
-Always call `find_owner` before starting anything. A match with kind `workstream-or-mission` is a Workstream orchestrator or mission that owns continuing work. Its `recentAssignments` show the latest instructions it received, newest first, so you can tell new work from repeated work.
+Always call `find_owner` before starting anything. A match with kind `workstream-or-mission` is a Workstream orchestrator or mission that owns continuing work. Its `recentAssignments` are a short preview, not proof an assignment is missing. Use the exact recipient history and the recovery procedure in `SKILL.md` for any delivery claim.
 
 ## Without the connection
 
-An AI that does not have the Factory connection uses the Factory Inbox in HQ Business Brain, described in the Control Room direct line section of `SKILL.md`.
+After authorized discovery and a relevant authorized attempt where exposed, use the existing Factory Inbox route in `SKILL.md` if the current surface cannot do the work and the route is authorized. Do not use it to bypass a refusal or resend an unresolved assignment.
 
 ## Names and close-out
 

@@ -31,7 +31,7 @@ Walk it top down. Stop at the first rung that can do the job, and say which rung
 4. The official API, SDK or CLI, with credentials resolved at runtime from 1Password.
 5. Browser work, last, when no programmatic path exists. It runs on Ember's M2 in the saved signed-in Chrome, never on Allison's M4.
 
-A rung is unavailable only after a real attempt produced a real error. Report the error, not an assumption. Try the next rung before reporting a blocker. If every road is closed, name each failed attempt.
+Use authorized discovery on the current surface and attempt the relevant operation before saying a connection is unavailable. If discovery does not expose the operation, name that surface and limitation instead of claiming an outage. If a call fails, report the actual error and classify it narrowly: refusal, wrong request or target, throttling, or provider failure. Try the next authorized rung before reporting a blocker, never bypass a real refusal. Configuration is not execution proof, and a working connection is not production proof. Recover the requested work first, then record the cause and evidence.
 
 Stronger system-specific rules outrank the general ladder where they apply, such as the Drive business brains for canon, GoHighLevel through its direct API, and Firecrawl first for web data. The systems map (expert-partners-systems-map skill) is the register of what exists. This skill inherits it and does not copy it.
 

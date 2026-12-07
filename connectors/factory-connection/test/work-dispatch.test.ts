@@ -2,10 +2,58 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { runTool } from "../src/tools.ts";
+import { handleHubApi } from "../src/hub-api.ts";
 const policy = {version:1,source:{url:"https://example.com/ledger",revision:"r1",companyToolBuilderSession:"builder"},items:[
  {id:"closed-source",aliases:["capstone homework","Build 101"],sourceRecovery:"closed",decisionUrl:"https://example.com/decision",ownerSession:"existing-owner",implementation:"awaiting_test",installed:false,replacementApproved:true,evidence:[]}
 ],malformed:[{ids:["gap-002"],aliases:["partial capability"],ownerSession:"partial-owner"}]};
 const env = {FACTORY_API_KEY:"unused-in-denied-tests",OAUTH_KV:{get:async()=>policy}};
+
+test("receipt recovery follows an empty first page and retains distinct recipient evidence", async () => {
+ const previous = globalThis.fetch;
+ const reference = "bbd57b9e-a4f7-4b52-9d81-7ea80cacf700";
+ const row = (id: string, role: string, text: string) => ({id, role, createdAt: 0, content:[{type:"text",text}]});
+ const calls: (string | null)[] = [];
+ globalThis.fetch = async (input, init) => {
+  const url = new URL(input.toString());
+  assert.equal(init?.method, "GET");
+  assert.equal(url.pathname, "/api/v0/sessions/exact-owner/messages");
+  assert.equal(url.searchParams.get("limit"), "1");
+  const cursor = url.searchParams.get("cursor");
+  calls.push(cursor);
+  if (!cursor) return Response.json({messages:[row("noise","tool","irrelevant")],pagination:{hasMore:true,nextCursor:"older"}});
+  if (cursor === "older") return Response.json({messages:[row("ack","assistant",`I acknowledge ${reference}`)],pagination:{hasMore:true,nextCursor:"receipt"}});
+  if (cursor === "receipt") return Response.json({messages:[row("stored","user",`Operational handoff ${reference}`)],pagination:{hasMore:false,nextCursor:null}});
+  if (cursor === "refused") return Response.json({}, {status:403});
+  return Response.json({messages:[],pagination:{hasMore:true,nextCursor:cursor}});
+ };
+ const call = async (cursor?: string, bearer = "fixture") => handleHubApi(new Request("https://worker.example/api/tools/read_messages",{
+  method:"POST",headers:{authorization:`Bearer ${bearer}`},body:JSON.stringify({sessionId:"exact-owner",limit:1,cursor}),
+ }), {...env,HUB_API_TOKEN:"fixture"});
+ const read = async (cursor?: string) => {
+  const response = await call(cursor);
+  assert.equal(response.status,200);
+  return (await response.json() as {result:{messages:{role:string;text:string;id:string}[];pagination:{nextCursor:string | null};coverage:string}}).result;
+ };
+ try {
+  assert.equal((await call(undefined,"wrong")).status,401);
+  const first = await read();
+  assert.deepEqual(first,{messages:[],pagination:{hasMore:true,nextCursor:"older"},coverage:"more"});
+  assert.ok(first.pagination.nextCursor);
+  const second = await read(first.pagination.nextCursor);
+  assert.equal(second.coverage,"more");
+  assert.equal(second.messages[0].role,"assistant");
+  assert.equal(second.messages[0].text,`I acknowledge ${reference}`);
+  assert.ok(second.pagination.nextCursor);
+  const third = await read(second.pagination.nextCursor);
+  assert.equal(third.coverage,"end_of_query");
+  assert.equal(third.messages[0].role,"user");
+  assert.equal(third.messages[0].text,`Operational handoff ${reference}`);
+  assert.notEqual(third.messages[0].id,second.messages[0].id);
+  assert.equal((await read("stalled")).coverage,"unknown");
+  assert.equal((await call("refused")).status,403);
+  assert.deepEqual(calls,[null,"older","receipt","stalled","refused"]);
+ } finally { globalThis.fetch = previous; }
+});
 
 test("live preflight reduces Google reads, bounds throttling and never repeats a Factory POST", async () => {
  const previous = globalThis.fetch;
