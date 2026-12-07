@@ -46,6 +46,7 @@ PLAN_RECORD_LIMIT = 8000
 PLAN_SIDECAR_ROOT = Path("/tmp/native-doc-plans")
 # json.dumps writes this exact separator before the plan's trailing mutation.
 PLAN_MUTATION_SPLIT = ', "mutation": {'
+RELEASE_FOLDER = re.compile(r"[0-9a-f]{12}|\d+\.\d+\.\d+")
 
 
 def digest(value):
@@ -900,8 +901,34 @@ def native_hook():
     return module
 
 
-def native_command(command, transcript, phase=None):
-    """Only the exact canonical, six-pair native invocation can emit a plan."""
+def native_formatter(path):
+    """This formatter, or the same file from another installed release of this plugin.
+
+    Each release installs under its own version folder, so a plan run before an upgrade
+    names the earlier folder. Any other location is not canonical planning evidence.
+    """
+    own = Path(__file__).resolve()
+    candidate = Path(path).resolve()
+    if candidate == own:
+        return True
+    plugin = own.parents[4]
+    try:
+        theirs, mine = candidate.relative_to(plugin).parts, own.relative_to(plugin).parts
+    except ValueError:
+        return False
+    return (
+        theirs[1:] == mine[1:]
+        and RELEASE_FOLDER.fullmatch(mine[0]) is not None
+        and RELEASE_FOLDER.fullmatch(theirs[0]) is not None
+    )
+
+
+def native_command(command, transcript, phase=None, released=False):
+    """Only the exact canonical, six-pair native invocation can emit a plan.
+
+    `released` widens the path check to earlier installed releases for reading journal
+    evidence. Approving a command to run always requires this exact formatter.
+    """
     try:
         quote, escaped = None, False
         for character in command:
@@ -927,7 +954,11 @@ def native_command(command, transcript, phase=None):
                 r"(?:(?:/usr/bin|/usr/local/bin|/opt/homebrew/bin)/)?python3(?:\.\d+)?",
                 parts[0],
             )
-            or Path(parts[1]).resolve() != Path(__file__).resolve()
+            or not (
+                native_formatter(parts[1])
+                if released
+                else Path(parts[1]).resolve() == Path(__file__).resolve()
+            )
             or set(parts[2::2])
             != {
                 "--native-transcript",
@@ -1279,7 +1310,7 @@ def native_mutations(events, transcript, document_id, after=-1):
         if event["at"] <= after or event["definitive_failure"]:
             continue
         if event["name"] in ("Bash", "Execute") and native_command(
-            event["args"].get("command", ""), transcript
+            event["args"].get("command", ""), transcript, released=True
         ):
             continue  # The native planner/verifier has no external write route.
         if not hook.is_write(event["name"], event["args"]):
@@ -1423,7 +1454,7 @@ def native_plan_records(events, transcript, document_id, rulebook_id, name, pare
     for event in events:
         if event["name"] not in ("Bash", "Execute") or event["success"] is not True:
             continue
-        args = native_command(event["args"].get("command", ""), transcript, "plan")
+        args = native_command(event["args"].get("command", ""), transcript, "plan", released=True)
         if not args or any(
             args[k] != v
             for k, v in {
@@ -1452,7 +1483,7 @@ def native_completed_cycle(events, transcript, document_id, rulebook_id, name, p
     for event in events:
         if event["name"] not in ("Bash", "Execute") or event["success"] is not True:
             continue
-        args = native_command(event["args"].get("command", ""), transcript, "verify")
+        args = native_command(event["args"].get("command", ""), transcript, "verify", released=True)
         if not args or any(
             args[key] != value
             for key, value in {
@@ -1523,6 +1554,14 @@ def native_baseline(events, transcript, source, authority, document_id, rulebook
         )
         if event["at"] > boundary
     ]
+    own = Path(__file__).resolve()
+    while (
+        prior_plans
+        and Path(shlex.split(prior_plans[-1][0]["args"]["command"])[1]).resolve() != own
+        and not native_mutations(events, transcript, document_id, prior_plans[-1][0]["at"])
+    ):
+        # An earlier release's plan that never got its write was abandoned at the upgrade.
+        prior_plans.pop()
     if not prior_plans:
         require(source["at"] > boundary, "The new native save cycle needs a fresh source read")
         return source["id"]
