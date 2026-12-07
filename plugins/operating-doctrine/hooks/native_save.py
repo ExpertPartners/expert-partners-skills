@@ -559,7 +559,7 @@ def is_write(name, value):
     value = operation(value)
     if name in ("Execute", "Bash"):
         command = value.get("command", "")
-        if formatter_inspection(command):
+        if formatter_inspection(command) or verify_only_args(command):
             return False
         invocation = formatter_invocation(command)
         if (
@@ -868,6 +868,24 @@ def formatter_args(command):
         return {**args, "--section-prefix": sections} if sections else args
     except ValueError:
         return None
+
+
+def verify_only_args(command):
+    """A canonical scoped --verify-only run: it reads and exports the Doc but never writes."""
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return None
+    if parts.count("--verify-only") != 1:
+        return None
+    at = parts.index("--verify-only")
+    # Only a flag position keeps every other flag paired with its own value.
+    if at < 2 or at % 2:
+        return None
+    args = formatter_args(shlex.join(parts[:at] + parts[at + 1 :]))
+    if not args or not (args.get("--section-prefix") or "--exact-paragraph" in args):
+        return None
+    return args
 
 
 def superseded_formatter(command):
