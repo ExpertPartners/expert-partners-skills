@@ -791,6 +791,38 @@ class NativeCloudTransportTests(unittest.TestCase):
                 with self.subTest(elsewhere=str(elsewhere)):
                     self.assertFalse(fmt.native_formatter(elsewhere))
 
+    def test_a_plan_from_the_earlier_synced_plugin_copy_still_binds(self):
+        plan, rows = self.style_plan()
+        plugins = Path(self.tmp.name) / "synced/plugins"
+        tail = "skills/document-formatting-standard/scripts/format_native_doc.py"
+        current = plugins / "operating-doctrine~g2" / tail
+        current.parent.mkdir(parents=True)
+        current.write_text("")
+        (plugins / "operating-doctrine~g2/hooks").symlink_to(
+            Path(fmt.__file__).resolve().parents[3] / "hooks"
+        )
+        with mock.patch.object(fmt, "__file__", str(current)):
+            for folder, binds in (
+                ("operating-doctrine", True),
+                ("operating-doctrine~g1", True),
+                ("operating-doctrine~g2", True),
+                ("operating-doctrine-copy", False),
+                ("other-plugin", False),
+                ("7288aba67a75", False),
+            ):
+                command = self.released_command("plan", plugins / folder / tail)
+                events = self.journal(
+                    rows
+                    + pair("Bash", {"command": command}, fmt.PLAN_MARKER + json.dumps(plan), "p")
+                )
+                records = fmt.native_plan_records(
+                    events, self.path, "synthetic", "authority", NAME, "home"
+                )
+                with self.subTest(folder=folder):
+                    self.assertEqual(int(binds), len(records))
+            old = self.released_command("verify", plugins / "operating-doctrine" / tail)
+            self.assertIsNone(fmt.native_command(old, self.path))
+
     def test_a_truncated_candidate_record_closes_no_cycle(self):
         candidate = {
             "verified": True,

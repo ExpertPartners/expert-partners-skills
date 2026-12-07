@@ -47,6 +47,9 @@ PLAN_SIDECAR_ROOT = Path("/tmp/native-doc-plans")
 # json.dumps writes this exact separator before the plan's trailing mutation.
 PLAN_MUTATION_SPLIT = ', "mutation": {'
 RELEASE_FOLDER = re.compile(r"[0-9a-f]{12}|\d+\.\d+\.\d+")
+# Claude's synced plugin directory keeps each plugin copy beside the others and suffixes a
+# newer copy, for example operating-doctrine~g2, instead of using version folders.
+SYNCED_COPY = re.compile(r"operating-doctrine(?:~g\d+)?")
 
 
 def digest(value):
@@ -904,8 +907,9 @@ def native_hook():
 def native_formatter(path):
     """This formatter, or the same file from another installed release of this plugin.
 
-    Each release installs under its own version folder, so a plan run before an upgrade
-    names the earlier folder. Any other location is not canonical planning evidence.
+    Each release installs under its own version folder, or as a suffixed synced plugin copy,
+    so a plan run before an upgrade names the earlier folder. Any other location is not
+    canonical planning evidence.
     """
     own = Path(__file__).resolve()
     candidate = Path(path).resolve()
@@ -916,10 +920,9 @@ def native_formatter(path):
         theirs, mine = candidate.relative_to(plugin).parts, own.relative_to(plugin).parts
     except ValueError:
         return False
-    return (
-        theirs[1:] == mine[1:]
-        and RELEASE_FOLDER.fullmatch(mine[0]) is not None
-        and RELEASE_FOLDER.fullmatch(theirs[0]) is not None
+    return theirs[1:] == mine[1:] and any(
+        pattern.fullmatch(mine[0]) is not None and pattern.fullmatch(theirs[0]) is not None
+        for pattern in (RELEASE_FOLDER, SYNCED_COPY)
     )
 
 
