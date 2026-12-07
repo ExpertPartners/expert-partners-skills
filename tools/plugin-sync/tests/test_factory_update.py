@@ -1,6 +1,7 @@
 """Offline test for factory-update.sh: a stub droid installs a new release folder and
 removes the old one, as the real command does, and the script must leave the old
 path resolving to the new release so running sessions keep their hooks."""
+
 import os
 import subprocess
 import tempfile
@@ -36,14 +37,20 @@ class FactoryUpdateTests(unittest.TestCase):
         self.droid.write_text(STUB)
         self.droid.chmod(0o755)
         self.calls = root / "calls"
-        self.env = {**os.environ, "DROID_BIN": str(self.droid), "FACTORY_PLUGIN_CACHE": str(self.cache),
-                    "STUB_CALLS": str(self.calls)}
+        self.env = {
+            **os.environ,
+            "DROID_BIN": str(self.droid),
+            "FACTORY_PLUGIN_CACHE": str(self.cache),
+            "STUB_CALLS": str(self.calls),
+        }
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def run_script(self, **extra):
-        return subprocess.run(["bash", str(SCRIPT)], env={**self.env, **extra}, capture_output=True, text=True)
+        return subprocess.run(
+            ["bash", str(SCRIPT)], env={**self.env, **extra}, capture_output=True, text=True
+        )
 
     def test_a_removed_release_keeps_resolving_to_the_current_release(self):
         result = self.run_script()
@@ -52,7 +59,10 @@ class FactoryUpdateTests(unittest.TestCase):
         self.assertTrue(old.is_symlink())
         self.assertEqual(os.readlink(old), "new222")
         self.assertEqual((old / "hooks" / "native_save.py").read_text().strip(), "new")
-        self.assertIn("plugin update operating-doctrine@expert-partners-skills --scope user", self.calls.read_text())
+        self.assertIn(
+            "plugin update operating-doctrine@expert-partners-skills --scope user",
+            self.calls.read_text(),
+        )
 
     def test_a_second_run_keeps_the_alias_and_reports_current(self):
         self.run_script()
