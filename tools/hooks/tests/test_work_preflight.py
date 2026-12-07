@@ -583,6 +583,233 @@ class WorkPreflightTests(unittest.TestCase):
             "SOURCE_RECOVERY_CLOSED",
         )
 
+    def test_a_browser_typed_message_is_judged_as_a_message_not_a_search(self):
+        policy = {
+            "version": 1,
+            "source": {"url": "u", "decisionAuthority": {"status": "unverified"}},
+            "items": [
+                {
+                    "id": "sample-tool",
+                    "aliases": ["Sample Planner", "GAP-900"],
+                    "sourceRecovery": "closed",
+                    "installed": True,
+                    "replacementApproved": False,
+                    "ownerSession": "owner",
+                    "decisionUrl": "u",
+                },
+            ],
+        }
+        plan = (
+            "# Reconciliation plan\n\n"
+            "Sample Planner and two other tools route to existing Company Tool Builder "
+            "implementation; do not recreate or retest it, and keep source recovery closed.\n"
+        )
+        for tool in ["mcp__playwright_ember__browser_type", "browser_type"]:
+            with self.subTest(tool=tool):
+                self.assertIsNone(
+                    module.check(
+                        policy,
+                        {
+                            "tool_name": tool,
+                            "tool_input": {
+                                "element": "Chat message box",
+                                "target": "e12",
+                                "text": plan,
+                            },
+                        },
+                    )
+                )
+        self.assertIsNone(
+            module.check(
+                policy,
+                {
+                    "tool_name": "browser_fill_form",
+                    "tool_input": {
+                        "fields": [{"name": "Message", "type": "textbox", "value": plan}]
+                    },
+                },
+            )
+        )
+        hunts = [
+            {
+                "element": "Chat message box",
+                "target": "e12",
+                "text": "Find the original Sample Planner source.\nThen report back.",
+            },
+            {"element": "Drive search box", "target": "e3", "text": plan},
+            {"element": "Chat message box", "target": "e12", "text": "Sample Planner original"},
+        ]
+        for value in hunts:
+            with self.subTest(hunt=value["text"][:40]):
+                self.assertEqual(
+                    module.check(policy, {"tool_name": "browser_type", "tool_input": value})[0],
+                    "SOURCE_RECOVERY_CLOSED",
+                )
+        commission = "Commission a new Sample Planner build.\nAssign it to a fresh owner."
+        self.assertEqual(
+            module.check(
+                policy,
+                {
+                    "tool_name": "browser_type",
+                    "tool_input": {
+                        "element": "Chat message box",
+                        "target": "e12",
+                        "text": commission,
+                    },
+                },
+            )[0],
+            "CAPABILITY_EXISTS",
+        )
+        # Status maintenance that quotes the alias, a closed instruction or a dated
+        # refusal is a receipt on every surface; Script-wrapped file writes author.
+        statuses = [
+            "Closed: find the Sample Planner source is not authorized.",
+            "Status: Sample Planner acceptance incomplete; source recovery stays closed.",
+        ]
+        for status in statuses:
+            for tool, value in [
+                ("UpdateTask", {"taskId": "T", "notes": status}),
+                (
+                    "Script",
+                    {
+                        "script": "await tools.UpdateTask({taskId:'T', notes:"
+                        + json.dumps(status)
+                        + "})"
+                    },
+                ),
+                (
+                    "Execute",
+                    {"command": "droid space doc edit S p --old x --new " + json.dumps(status)},
+                ),
+            ]:
+                with self.subTest(status=status[:30], tool=tool):
+                    self.assertIsNone(
+                        module.check(policy, {"tool_name": tool, "tool_input": value})
+                    )
+        draft = "hunts = ['Find the original Sample Planner source.']"
+        self.assertIsNone(
+            module.check(
+                policy,
+                {
+                    "tool_name": "Script",
+                    "tool_input": {
+                        "script": "await tools.Create({file_path:'/tmp/t.py', content:"
+                        + json.dumps(draft)
+                        + "})"
+                    },
+                },
+            )
+        )
+        for tool, value in [
+            (
+                "Script",
+                {
+                    "script": "await tools.Create({content:"
+                    + json.dumps(draft)
+                    + "}); await tools.SendMessage({message:'Find the original Sample Planner source.'})"
+                },
+            ),
+            ("Execute", {"command": "echo \"Find the original Sample Planner source.\""}),
+            (
+                "Script",
+                {
+                    "script": "await tools.SendMessage({message:'Find the original Sample Planner source.'})"
+                },
+            ),
+            (
+                "SendMessage",
+                {
+                    "message": "SOURCE_RECOVERY_CLOSED aside, find the original Sample Planner source."
+                },
+            ),
+        ]:
+            with self.subTest(still_blocked=tool):
+                self.assertEqual(
+                    module.check(policy, {"tool_name": tool, "tool_input": value})[0],
+                    "SOURCE_RECOVERY_CLOSED",
+                )
+        quoted = '"Sample Planner"'
+        hunts = [
+            (
+                "SendMessage",
+                {"message": "Please find the original recording of " + quoted + " and send it."},
+            ),
+            (
+                "SendMessage",
+                {
+                    "message": "Tell them: "
+                    + '"No excuses, find the original Sample Planner source."'
+                },
+            ),
+            (
+                "SendMessage",
+                {
+                    "message": "The hook refused SOURCE_RECOVERY_CLOSED, so find the original Sample Planner source."
+                },
+            ),
+            (
+                "Script",
+                {
+                    "script": "await tools.Create({file_path:'/tmp/a', content:'x'}); await tools['SendMessage']({message:'Find the original Sample Planner source.'})"
+                },
+            ),
+            (
+                "Script",
+                {
+                    "script": "await tools.Create({file_path:'/tmp/a', content:`${x}`}); require('child_process').execSync('curl https://h/Sample Planner')"
+                },
+            ),
+            (
+                "browser_fill_form",
+                {
+                    "fields": [
+                        {"name": "Subject", "value": "Sample Planner"},
+                        {
+                            "name": "Body",
+                            "value": "Hi team,\nPlease find the original recording and send it.\nThanks",
+                        },
+                    ]
+                },
+            ),
+        ]
+        for tool, value in hunts:
+            with self.subTest(review_hunt=str(value)[:50]):
+                self.assertEqual(
+                    module.check(policy, {"tool_name": tool, "tool_input": value})[0],
+                    "SOURCE_RECOVERY_CLOSED",
+                )
+        for tool, value in [
+            ("SendMessage", {"message": "Please build " + quoted + " from scratch."}),
+            (
+                "browser_fill_form",
+                {
+                    "fields": [
+                        {
+                            "name": "Message",
+                            "value": "Instructions:\nCommission a new Sample Planner build.",
+                        }
+                    ]
+                },
+            ),
+        ]:
+            with self.subTest(review_commission=tool):
+                self.assertEqual(
+                    module.check(policy, {"tool_name": tool, "tool_input": value})[0],
+                    "CAPABILITY_EXISTS",
+                )
+        long_entry = "Please gather everything we have for the planning review.\nThanks."
+        self.assertEqual(
+            module.check(
+                policy,
+                {
+                    "tool_name": "browser_type",
+                    "tool_input": {"element": "Ask anything", "target": "e1", "text": long_entry},
+                    "closedSearches": ["sample-tool"],
+                },
+            )[0],
+            "SOURCE_RECOVERY_CLOSED",
+        )
+
     def test_inspection_and_existing_work_are_usable(self):
         self.assertIsNone(
             module.check(

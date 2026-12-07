@@ -78,8 +78,37 @@ RECOVERY_OBJECT = (
 )
 
 
+# A Script is authoring only when, outside its data (input blocks and string
+# literals), every call is a file write, a file read or plain output. Any other
+# call, a computed or bracketed call, or template interpolation keeps the whole
+# body judged.
+SCRIPT_READS = {"Read", "Grep", "Glob", "LS", "TodoWrite"}
+SCRIPT_PLAIN = {"text", "JSON.stringify", "String", "Promise.all", "Promise.allSettled"}
+SCRIPT_SYNTAX = {"if", "for", "while", "switch", "catch", "return", "await", "function"}
+SCRIPT_INPUT = re.compile(r"^// @input: \w+ <<'(\w+)'\n.*?^\1$", re.M | re.S)
+SCRIPT_STRING = re.compile(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|`(?:\\.|[^`\\])*`")
+SCRIPT_CALL = re.compile(r"([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*|[\])])\s*\(")
+
+
+def _script_authoring(tool, ti):
+    body = ti.get("script") if tool == "Script" else None
+    if not isinstance(body, str):
+        return False
+    code = SCRIPT_INPUT.sub("", body)
+    if any("${" in m for m in SCRIPT_STRING.findall(code)):
+        return False
+    code = SCRIPT_STRING.sub("''", code)
+    calls = [re.sub(r"\s+", "", c) for c in SCRIPT_CALL.findall(code)]
+    tools = [c[len("tools.") :] for c in calls if c.startswith("tools.")]
+    return (
+        any(t in AUTHORING_TOOLS for t in tools)
+        and all(t in AUTHORING_TOOLS or t in SCRIPT_READS for t in tools)
+        and all(c.startswith("tools.") or c in SCRIPT_PLAIN or c in SCRIPT_SYNTAX for c in calls)
+    )
+
+
 def _authoring(tool, ti):
-    if tool in AUTHORING_TOOLS:
+    if tool in AUTHORING_TOOLS or _script_authoring(tool, ti):
         return True
     command = ti.get("command") or ti.get("cmd")
     if isinstance(command, list):
@@ -99,6 +128,26 @@ def _plain_apply_patch(command):
     return len(lines) == 1 and bool(
         re.fullmatch(r"apply_patch(?:\s+[^;&|`$()<>]*)?", lines[0].strip())
     )
+
+
+# Typing into a page usually stages a message or draft, judged like a message
+# body. A search field, or a short single-line entry that could be a query,
+# keeps search semantics.
+BROWSER_ENTRY = re.compile(r"browser_(?:type|fill_form)$", re.I)
+SEARCH_FIELD = re.compile(r"search|find|query|filter|look ?up", re.I)
+
+
+def _browser_message(tool, ti):
+    if not BROWSER_ENTRY.search(tool):
+        return False
+    fields = ti.get("fields") if isinstance(ti.get("fields"), list) else []
+    labels = [ti.get("element"), ti.get("target")] + [
+        f.get(k) for f in fields if isinstance(f, dict) for k in ("name", "element", "target")
+    ]
+    if any(isinstance(label, str) and SEARCH_FIELD.search(label) for label in labels):
+        return False
+    texts = [ti.get("text")] + [f.get("value") for f in fields if isinstance(f, dict)]
+    return any(isinstance(t, str) and ("\n" in t.strip() or len(t) > 200) for t in texts)
 
 
 def check(policy, data):
@@ -134,6 +183,7 @@ def check(policy, data):
             re.I,
         )
     )
+    browser_message = _browser_message(tool, ti)
     task_creation = bool(re.search(r"CreateTask|TaskCreate|create_task", tool, re.I))
     authority = policy.get("source", {}).get("decisionAuthority", {})
     authority_unverified = authority.get("status") != "verified"
@@ -188,6 +238,15 @@ def check(policy, data):
             return "SOURCE_RECOVERY_CLOSED" if target[
                 "sourceRecovery"
             ] == "closed" else "SOURCE_AUTHORITY_UNVERIFIED", target
+    # Reclassified only after the session's closed-search gate, so a session that
+    # asked for a closed hunt still refuses every typed browser entry.
+    if browser_message:
+        search_tool, commissioning = False, True
+    form_values = [
+        f["value"]
+        for f in ti.get("fields") or []
+        if isinstance(f, dict) and isinstance(f.get("value"), str)
+    ]
     for item in policy["items"]:
         matched = any(a.lower() in payload for a in [item["id"]] + item["aliases"])
         if not matched:
@@ -223,14 +282,18 @@ def check(policy, data):
                     "description",
                     "prompt",
                     "message",
+                    "script",
+                    "code",
                 )
                 if isinstance(ti.get(k), str)
             )
+            + "".join("\n" + v for v in form_values)
             or payload,
         )
         # A native task is one assignment: its title may name the capability
         # while notes carry the action. Negative references do not bind it.
-        task_context = task_creation and any(
+        # A submitted form is one message the same way.
+        task_context = (task_creation or (browser_message and bool(form_values))) and any(
             a.lower() in clause.lower()
             and not re.search(
                 r"\b(do not|don't|never|stop|without|no)\b", clause.lower().split(a.lower(), 1)[0]
@@ -245,7 +308,7 @@ def check(policy, data):
             ):
                 continue
             if re.search(
-                r"\b(?:do not|don't|never|stop)\s+(?:\w+\s+){0,2}(?:search|hunt|recover|find|locate|build|commission|rebuild|create|implement)\b|^\s*(?:no|closed|rejected)\b",
+                r"\b(?:do not|don't|never|stop)\s+(?:\w+\s+){0,2}(?:search|hunt|recover|find|locate|build|commission|rebuild|create|implement)\b|^\s*(?:no|closed|rejected)\b|(?:^|[\"'`(]\s*)(?:closed|rejected):",
                 lower,
             ):
                 continue
