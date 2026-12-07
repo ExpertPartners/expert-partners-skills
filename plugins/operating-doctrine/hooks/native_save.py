@@ -694,12 +694,18 @@ def request_ids(name, value):
     return {target} if isinstance(target, str) and re.fullmatch(r"[\w-]+", target) else set()
 
 
+# A Script's nested Execute result carries no "exit N" header; the host appends
+# its real status as the final "[Process exited with code N]" line instead.
+NESTED_EXIT = re.compile(r"\[Process exited with code ([^\]\n]*)\]\s*\Z")
+
+
 def shell_success(name, body):
-    return (
-        bool(re.search(r"^exit 0\b", body))
-        if name == "Execute"
-        else not bool(re.search(r"^exit [1-9]\d*\b", body))
-    )
+    if name != "Execute":
+        return not bool(re.search(r"^exit [1-9]\d*\b", body))
+    if re.search(r"^exit 0\b", body):
+        return True
+    trailer = NESTED_EXIT.search(body)
+    return bool(trailer and trailer[1] == "0" and not re.match(r"exit \S", body))
 
 
 NEGATION = r"(?:not|never|won['’]t|don['’]t|didn['’]t|doesn['’]t|isn['’]t|cannot|can['’]t)"

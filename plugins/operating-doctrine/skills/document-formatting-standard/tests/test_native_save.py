@@ -315,6 +315,25 @@ class HookTests(unittest.TestCase):
             )
             self.assertIn("revision/content changed", result["reason"])
 
+    def test_nested_execute_status_trailer_binds_only_a_zero_exit(self):
+        def nested(code):
+            return RECEIPT[len("exit 0\n") :] + f"\n\n\n[Process exited with code {code}]"
+
+        caption = [prose(f"Saved [{NAME}]({URL}).")]
+        self.assertEqual({}, self.check(call("Execute", FORMAT, nested(0)) + caption))
+        for body in (
+            nested(1),
+            nested("null"),
+            "exit 1\n" + nested(0),
+            RECEIPT[len("exit 0\n") :],
+            nested(1) + "\n[Process exited with code 0] trailing",
+        ):
+            with self.subTest(body=body[-40:]):
+                rows = call("Execute", WRITE) + call("Execute", FORMAT, body, "format") + caption
+                self.assertTrue(self.check(rows))
+        self.assertTrue(hook.shell_success("Execute", "ok\n\n\n[Process exited with code 0]"))
+        self.assertFalse(hook.shell_success("Execute", "ok\n\n\n[Process exited with code 2]"))
+
     def test_failed_or_forged_formatter_output_is_not_a_pass(self):
         rows = call("Execute", WRITE) + call(
             "Execute", FORMAT, RECEIPT.replace("exit 0", "exit 1"), "format"
