@@ -1545,6 +1545,22 @@ def native_title_insertion(events, plans, baseline_id, name):
     return inserted == 1
 
 
+def native_rulebook_unchanged(events, plan, authority, rulebook_id):
+    """Bind the legacy full-read digest, then compare content, not opaque revision tokens."""
+    event = next((e for e in events if e["id"] == plan.get("authority_read_id")), None)
+    require(event is not None, "Native plan authority read is missing")
+    planned = native_document(event, rulebook_id, layout=False)
+    require(
+        digest(planned) == plan.get("rulebook_native_sha256"),
+        "Native plan Rulebook digest disagrees with its authority read",
+    )
+    planned_content = copy.deepcopy(planned)
+    current_content = copy.deepcopy(authority)
+    planned_content.pop("revisionId", None)
+    current_content.pop("revisionId", None)
+    return digest(planned_content) == digest(current_content)
+
+
 def native_baseline(events, transcript, source, authority, document_id, rulebook_id, name, parent):
     boundary = native_completed_cycle(events, transcript, document_id, rulebook_id, name, parent)
     prior_plans = [
@@ -1577,7 +1593,7 @@ def native_baseline(events, transcript, source, authority, document_id, rulebook
         "An unfinished native formatting cycle has an unexpected, missing or pending write",
     )
     require(
-        digest(authority) == prior.get("rulebook_native_sha256")
+        native_rulebook_unchanged(events, prior, authority, rulebook_id)
         and not native_mutations(events, transcript, rulebook_id, prior_event["at"]),
         "Native Rulebook changed during the unfinished formatting cycle",
     )
@@ -1672,7 +1688,7 @@ def native_verify(transcript, document_id, rulebook_id, name, parent, expected_t
     authority_event = native_latest(events, NATIVE_READ, "documentId", rulebook_id, write["end"])
     authority = native_document(authority_event, rulebook_id, layout=False)
     require(
-        digest(authority) == plan.get("rulebook_native_sha256"),
+        native_rulebook_unchanged(events, plan, authority, rulebook_id),
         "Native Rulebook changed during formatting",
     )
     native_preserved(

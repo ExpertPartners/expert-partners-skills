@@ -444,6 +444,7 @@ class NativeCloudTransportTests(unittest.TestCase):
         plan = {
             "stage": "prepare",
             "baseline_read_id": "before",
+            "authority_read_id": "authority",
             "mutation": mutation,
             "rulebook_native_sha256": fmt.digest(authority),
         }
@@ -506,6 +507,7 @@ class NativeCloudTransportTests(unittest.TestCase):
         plan = {
             "stage": "style",
             "baseline_read_id": "before",
+            "authority_read_id": "authority",
             "mutation": mutation,
             "rulebook_native_sha256": fmt.digest(authority),
         }
@@ -524,9 +526,31 @@ class NativeCloudTransportTests(unittest.TestCase):
         )
         self.assertEqual("before", self.baseline(self.journal(rows), authority))
 
+    def test_replan_accepts_a_different_rulebook_revision_with_identical_content(self):
+        rows, authority = self.preparation_cycle()
+        current = copy.deepcopy(authority)
+        current["revisionId"] = "different-opaque-token"
+        self.assertNotEqual(fmt.digest(authority), fmt.digest(current))
+        self.assertEqual("before", self.baseline(self.journal(rows), current))
+        self.assertEqual("synthetic-revision", authority["revisionId"])
+        self.assertEqual("different-opaque-token", current["revisionId"])
+
+    def test_replan_rejects_a_missing_authority_read_or_mismatched_stored_digest(self):
+        for field, value, message in (
+            ("authority_read_id", "missing", "authority read is missing"),
+            ("rulebook_native_sha256", "wrong", "digest disagrees"),
+        ):
+            rows, authority = self.preparation_cycle()
+            result = rows[5]["message"]["content"][0]
+            plan = json.loads(result["content"][len(fmt.PLAN_MARKER) :])
+            plan[field] = value
+            result["content"] = fmt.PLAN_MARKER + json.dumps(plan)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                self.baseline(self.journal(rows), authority)
+
     def test_rulebook_mutation_is_rejected_during_an_unfinished_cycle(self):
         rows, authority = self.preparation_cycle()
-        changed = copy.deepcopy(authority)
+        changed = document("authority", [POLICY.replace("1.5", "1.6")])
         changed["revisionId"] = "changed-authority"
         with self.assertRaisesRegex(ValueError, "Rulebook changed"):
             self.baseline(self.journal(rows), changed)
