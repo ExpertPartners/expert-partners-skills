@@ -431,7 +431,7 @@ class NativeCloudTransportTests(unittest.TestCase):
             ]
         )
 
-    def preparation_cycle(self, unexpected=False):
+    def preparation_cycle(self, unexpected=False, write=True, command=None):
         before = document(texts=["Opening\n", "Body\n"])
         fmt.paragraphs(before)[0]["paragraph"]["paragraphStyle"]["namedStyleType"] = "NORMAL_TEXT"
         authority = document("authority", [POLICY])
@@ -465,9 +465,15 @@ class NativeCloudTransportTests(unittest.TestCase):
             fmt.NATIVE_READ, {"documentId": "authority"}, json.dumps(authority), "authority"
         )
         rows += pair(
-            "Bash", {"command": self.command("plan")}, fmt.PLAN_MARKER + json.dumps(plan), "plan"
+            "Bash",
+            {"command": command or self.command("plan")},
+            fmt.PLAN_MARKER + json.dumps(plan),
+            "plan",
         )
-        rows += pair(fmt.NATIVE_WRITE, actual, json.dumps({"documentId": "synthetic"}), "prepare")
+        if write:
+            rows += pair(
+                fmt.NATIVE_WRITE, actual, json.dumps({"documentId": "synthetic"}), "prepare"
+            )
         rows += pair(fmt.NATIVE_READ, {"documentId": "synthetic"}, json.dumps(after), "after")
         return rows, authority
 
@@ -686,8 +692,8 @@ class NativeCloudTransportTests(unittest.TestCase):
         self.assertEqual(plan, fmt.native_plan_output(plan, self.path))
         self.assertEqual(plan, self.records(rows, json.dumps(plan))[0][1])
 
-    def test_a_plan_from_the_previous_installed_release_still_binds(self):
-        plan, rows = self.style_plan()
+    def release_cache(self):
+        """An installed-plugin cache where the running formatter is release 85868165e495."""
         cache = Path(self.tmp.name) / "cache/operating-doctrine-db6f261aca2c"
         tail = "skills/document-formatting-standard/scripts/format_native_doc.py"
         current = cache / "85868165e495" / tail
@@ -695,6 +701,45 @@ class NativeCloudTransportTests(unittest.TestCase):
         current.write_text("")
         # The formatter loads its save hook from its own release folder.
         (cache / "85868165e495/hooks").symlink_to(Path(fmt.__file__).resolve().parents[3] / "hooks")
+        return cache, tail, current
+
+    def released_command(self, phase, script):
+        return self.command(phase).replace(
+            shlex.quote(str(Path(fmt.__file__).resolve())), shlex.quote(str(script))
+        )
+
+    def test_the_save_hook_approves_only_the_running_release(self):
+        cache, tail, current = self.release_cache()
+        with mock.patch.object(fmt, "__file__", str(current)):
+            for phase in ("plan", "verify"):
+                old = self.released_command(phase, cache / "7288aba67a75" / tail)
+                with self.subTest(phase=phase):
+                    self.assertIsNone(fmt.native_command(old, self.path))
+                    self.assertIsNotNone(fmt.native_command(old, self.path, released=True))
+                    self.assertIsNotNone(
+                        fmt.native_command(self.released_command(phase, current), self.path)
+                    )
+
+    def test_an_abandoned_plan_from_the_previous_release_starts_a_fresh_cycle(self):
+        cache, tail, current = self.release_cache()
+        old = self.released_command("plan", cache / "7288aba67a75" / tail)
+        with mock.patch.object(fmt, "__file__", str(current)):
+            rows, authority = self.preparation_cycle(write=False, command=old)
+            self.assertEqual("after", self.baseline(self.journal(rows), authority))
+            rows, authority = self.preparation_cycle(write=False, command=self.command("plan"))
+            with self.assertRaisesRegex(ValueError, "unfinished"):
+                self.baseline(self.journal(rows), authority)
+
+    def test_a_written_plan_from_the_previous_release_keeps_its_baseline(self):
+        cache, tail, current = self.release_cache()
+        old = self.released_command("plan", cache / "7288aba67a75" / tail)
+        with mock.patch.object(fmt, "__file__", str(current)):
+            rows, authority = self.preparation_cycle(command=old)
+            self.assertEqual("before", self.baseline(self.journal(rows), authority))
+
+    def test_a_plan_from_the_previous_installed_release_still_binds(self):
+        plan, rows = self.style_plan()
+        cache, tail, current = self.release_cache()
         payload = json.dumps(plan)
         cut = payload[: payload.index(fmt.PLAN_MUTATION_SPLIT) + len(fmt.PLAN_MUTATION_SPLIT) + 40]
         with mock.patch.object(fmt, "__file__", str(current)):
@@ -704,10 +749,7 @@ class NativeCloudTransportTests(unittest.TestCase):
                 ("85868165e495", True),
                 ("copied-here", False),
             ):
-                command = self.command("plan").replace(
-                    shlex.quote(str(Path(fmt.__file__).resolve())),
-                    shlex.quote(str(cache / folder / tail)),
-                )
+                command = self.released_command("plan", cache / folder / tail)
                 events = self.journal(
                     rows + pair("Bash", {"command": command}, fmt.PLAN_MARKER + cut, "p")
                 )
