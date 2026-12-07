@@ -18,9 +18,21 @@ STUB = textwrap.dedent('''\
     [[ "$1 $2" == "plugin marketplace" ]] && exit 0
     if [[ "$1 $2" == "plugin update" ]]; then
       [[ -n "${STUB_FAIL:-}" ]] && exit 1
+      [[ -n "${STUB_NOOP:-}" ]] && exit 0
       plugin_dir="$FACTORY_PLUGIN_CACHE/expert-partners-skills-ab/operating-doctrine-cd"
+      if [[ -n "${STUB_STAGE:-}" ]]; then
+        mkdir -p "$plugin_dir/stage333/hooks" && echo new > "$plugin_dir/stage333/hooks/native_save.py"
+        rm -rf "$plugin_dir/old111"
+        sleep "$STUB_STAGE"
+        mv "$plugin_dir/stage333" "$plugin_dir/new222"
+        exit 0
+      fi
       mkdir -p "$plugin_dir/new222/hooks" && echo new > "$plugin_dir/new222/hooks/native_save.py"
       rm -rf "$plugin_dir/old111"
+      if [[ -n "${STUB_LINGER:-}" ]]; then
+        sleep "$STUB_LINGER"
+        if [[ -f "$plugin_dir/old111/hooks/native_save.py" ]]; then echo resolved; else echo missing; fi > "$STUB_PROBE"
+      fi
     fi
 ''')
 
@@ -67,6 +79,33 @@ class FactoryUpdateTests(unittest.TestCase):
     def test_a_second_run_keeps_the_alias_and_reports_current(self):
         self.run_script()
         result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("current release new222", result.stdout)
+
+    def test_a_no_op_update_after_a_run_keeps_the_existing_alias(self):
+        self.run_script()
+        result = self.run_script(STUB_NOOP="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(self.plugin_dir / "old111"), "new222")
+        self.assertIn("current release new222", result.stdout)
+
+    def test_a_removed_release_resolves_while_the_update_is_still_running(self):
+        probe = Path(self.tmp.name) / "probe"
+        result = self.run_script(STUB_LINGER="1", STUB_PROBE=str(probe))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(probe.read_text().strip(), "resolved")
+
+    def test_an_alias_made_to_a_staging_folder_is_repointed_at_the_final_release(self):
+        result = self.run_script(STUB_STAGE="0.5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        old = self.plugin_dir / "old111"
+        self.assertEqual(os.readlink(old), "new222")
+        self.assertEqual((old / "hooks" / "native_save.py").read_text().strip(), "new")
+
+    def test_a_first_install_with_no_prior_release_reports_current(self):
+        for p in sorted(self.plugin_dir.rglob("*"), reverse=True):
+            p.unlink() if p.is_file() else p.rmdir()
+        result = self.run_script(STUB_LINGER="0.3", STUB_PROBE=os.devnull)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("current release new222", result.stdout)
 
