@@ -743,12 +743,16 @@ class Worker:
             )
         if path.suffix == ".gdoc":
             try:
-                doc_id = json.loads(path.read_text()).get("doc_id")
+                pointer = json.loads(path.read_text())
             except ValueError:
-                doc_id = None
+                pointer = None
+            doc_id = pointer.get("doc_id") if isinstance(pointer, dict) else None
             if not isinstance(doc_id, str) or not doc_id:
                 raise Refused("Named Doc pointer has no doc_id.")
-            file = read_only_retry(lambda: self.api.metadata(doc_id))
+            try:
+                file = read_only_retry(lambda: self.api.metadata(doc_id))
+            except TargetRejected:
+                raise Refused("Named Doc is deleted or not shared with the bridge.") from None
             if (
                 file.get("trashed")
                 or file.get("mimeType") != DOC
@@ -764,8 +768,14 @@ class Worker:
             file = matches[0]
             if file.get("mimeType") not in TEXT_TYPES:
                 raise Refused("Named file is not a text file in Drive.")
-        text = self.api.text(file)
-        request = parse_request(text, self.config["machines"])
+        try:
+            text = self.api.text(file)
+        except TargetRejected:
+            raise Refused("Named file could not be read from Drive.") from None
+        try:
+            request = parse_request(text, self.config["machines"])
+        except BridgeError as error:
+            raise Refused(f"Named file is not a valid request: {error}") from None
         if request["Request"] != request_id:
             raise Refused("Named file's Request header does not match the named Request ID.")
         receipt = self.process(file, text)
@@ -833,9 +843,11 @@ def main():
     args = parser.parse_args()
     if bool(args.finish) != bool(args.session):
         raise SystemExit("--finish needs --session, and --session needs --finish.")
-    if bool(args.request) != bool(args.file) or (args.request and args.finish):
+    # Test presence, not truthiness: an empty --request "" must not fall through to a full scan.
+    targeted = args.request is not None or args.file is not None
+    if targeted and (not args.request or not args.file or args.finish is not None):
         raise SystemExit(
-            "--request needs --file, --file needs --request, and neither with --finish."
+            "--request and --file are both required, non-empty, and never with --finish."
         )
     os.umask(0o077)
     config = json.loads(args.config.read_text())
@@ -849,7 +861,7 @@ def main():
             receipt = worker.finish(args.finish, args.session, args.note)
             print(json.dumps({"request_id": receipt["request_id"], "status": receipt["status"]}))
             return
-        if args.request:
+        if targeted:
             # Waits for an in-flight scan; the journal then decides whether anything is new.
             fcntl.flock(lock, fcntl.LOCK_EX)
             worker = Worker(config, read_only_retry(lambda: Http(config)), args.config)

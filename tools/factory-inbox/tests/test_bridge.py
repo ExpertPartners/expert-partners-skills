@@ -816,8 +816,28 @@ class TargetedRunTests(unittest.TestCase):
         )
         self.assertEqual(len(self.sends()), 1)
 
+    def test_unreadable_or_invalid_targets_are_refused(self):
+        def gone(file_id):
+            raise bridge.TargetRejected("Drive returned 404.")
+
+        (self.inbox / "gone.gdoc").write_text(json.dumps({"doc_id": "gone"}))
+        (self.inbox / "list.gdoc").write_text(json.dumps(["doc1"]))
+        self.add("bad", "bad.txt", "Request: bad\nPrompt:\nNo headers.\n")
+        self.api.metadata = gone
+        for rid, name in (("gone", "gone.gdoc"), ("list", "list.gdoc"), ("bad", "bad.txt")):
+            with self.assertRaises(bridge.Refused):
+                self.worker.run_one(rid, name)
+        self.assert_untouched()
+        self.assertEqual(self.journals(), [])
+
     def test_cli_rejects_partial_targeting_flags(self):
-        for extra in (["--request", "selected"], ["--file", "selected.txt"]):
+        for extra in (
+            ["--request", "selected"],
+            ["--file", "selected.txt"],
+            ["--request", "", "--file", ""],
+            ["--request", "selected", "--file", ""],
+            ["--request", "", "--file", "selected.txt"],
+        ):
             with patch.object(sys, "argv", ["bridge.py", "--config", "x", *extra]):
                 with self.assertRaises(SystemExit):
                     bridge.main()
