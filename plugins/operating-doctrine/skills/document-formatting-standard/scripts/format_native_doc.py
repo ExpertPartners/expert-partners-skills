@@ -22,6 +22,8 @@ import urllib.request
 MARKER = "NATIVE_DOC_VERIFIED "
 PLAN_MARKER = "NATIVE_DOC_PLAN "
 CANDIDATE_MARKER = "NATIVE_DOC_CANDIDATE "
+# A verify-only receipt is a readback check, never a save receipt the hook can accept.
+SCOPE_CHECK_MARKER = "NATIVE_DOC_SCOPE_CHECKED "
 NATIVE_READ = "mcp__Google_Docs__read_doc"
 NATIVE_WRITE = "mcp__Google_Docs__update_doc"
 NATIVE_META = "mcp__Google_Drive__get_file_metadata"
@@ -1838,7 +1840,10 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
     # The Rulebook may format itself only section by section, against the policy pinned by
     # this run's version-checked read, so a style write can never change the rules it applies.
     self_authority = document_id == rulebook_id
-    require(not (sections and exact_paragraph), "Choose heading sections or one exact paragraph")
+    require(
+        not (sections and exact_paragraph is not None),
+        "Choose heading sections or one exact paragraph",
+    )
     require(
         not self_authority or sections or exact_paragraph,
         "The Rulebook formats itself only in scoped sections: name each changed section "
@@ -2004,6 +2009,152 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
     }
 
 
+class ReadOnly:
+    """An API view that refuses every write, so a verify-only run cannot change any Doc."""
+
+    def __init__(self, api):
+        self.api = api
+
+    def request(self, url, method="GET", body=None):
+        require(method == "GET" and body is None, "Verify-only run refused a write")
+        return self.api.request(url)
+
+    def json(self, url, method="GET", body=None):
+        require(method == "GET" and body is None, "Verify-only run refused a write")
+        return self.api.json(url)
+
+    def pdf(self, document_id):
+        return self.api.pdf(document_id)
+
+
+def verify_scope(api, document_id, rulebook_id, name, parent, sections=None, exact_paragraph=None):
+    """Check a named scope against the live Rulebook through native and PDF readback only.
+
+    It shares format_doc's identity, authority, scope and verification steps but sends no
+    style or content request, so a failed check leaves the Doc exactly as it was.
+    """
+    api = ReadOnly(api)
+    require(
+        re.fullmatch(r"[A-Za-z0-9_-]+", document_id)
+        and re.fullmatch(r"[A-Za-z0-9_-]+", rulebook_id),
+        "Invalid native file identity",
+    )
+    require(
+        isinstance(name, str) and name.strip() == name and name and "\n" not in name,
+        "Resolve the current canonical document name before verifying",
+    )
+    require(
+        not (sections and exact_paragraph is not None),
+        "Choose heading sections or one exact paragraph",
+    )
+    require(
+        sections or exact_paragraph is not None,
+        "Verify-only checks a named scope: pass --section-prefix or --exact-paragraph; "
+        "it never widens to the whole document",
+    )
+    self_authority = document_id == rulebook_id
+    base = "https://www.googleapis.com/drive/v3/files/"
+    fields = "?fields=id,name,mimeType,parents,trashed,version&supportsAllDrives=true"
+    meta = api.json(base + document_id + fields)
+    require(
+        meta["id"] == document_id
+        and meta["name"] == name
+        and parent in meta.get("parents", [])
+        and not meta.get("trashed")
+        and meta["mimeType"] == "application/vnd.google-apps.document",
+        "Exact saved name, native type or owning parent mismatch",
+    )
+    authority = api.json(base + rulebook_id + fields)
+    spec = policy(api.request(base + rulebook_id + "/export?mimeType=text%2Fplain"))
+    require(
+        authority["version"] == api.json(base + rulebook_id + fields)["version"],
+        "Rulebook changed during read",
+    )
+    doc = read_native(api, document_id)
+    if self_authority:
+        require(
+            api.json(base + document_id + fields)["version"] == authority["version"]
+            and policy(native_authority_text(doc)) == spec,
+            "Rulebook changed between its pinned policy read and the verification",
+        )
+    projection_proof = source_projection_integrity("".join(text_of(x) for x in paragraphs(doc)))
+    scope = (
+        exact_paragraph_scope(doc, exact_paragraph)
+        if exact_paragraph is not None
+        else section_scope(doc, sections)
+    )
+    # Planning styles refuses unsupported layouts and empty scopes; nothing is sent.
+    require(
+        style_requests(doc, spec, name, scope, exact_paragraph), "Verification scope holds no text"
+    )
+    outside = [x for x in paragraphs(doc) if x["startIndex"] not in scope]
+    outside_bytes = outside_content(doc, scope)
+    verify_native(doc, spec, name, scope, exact_paragraph)
+    verify_pdf(api.pdf(document_id), doc, spec, scope)
+    saved = read_native(api, document_id)
+    require(
+        saved["revisionId"] == doc["revisionId"] and digest(saved) == digest(doc),
+        "Document changed during verification",
+    )
+    require(
+        (
+            exact_paragraph_scope(saved, exact_paragraph, check_revision=False)
+            if exact_paragraph is not None
+            else section_scope(saved, sections)
+        )
+        == scope
+        and [x for x in paragraphs(saved) if x["startIndex"] not in scope] == outside
+        and outside_content(saved, scope) == outside_bytes,
+        "Paragraphs outside the verified scope changed during verification",
+    )
+    require(
+        source_projection_integrity("".join(text_of(x) for x in paragraphs(saved)))
+        == projection_proof,
+        "Source projections changed during verification",
+    )
+    require(
+        not self_authority or policy(native_authority_text(saved)) == spec,
+        "Authority policy changed during verification",
+    )
+    final = api.json(base + document_id + fields)
+    require(
+        final["id"] == document_id
+        and final["name"] == name
+        and final["parents"] == meta["parents"]
+        and not final.get("trashed")
+        and final["mimeType"] == "application/vnd.google-apps.document",
+        "Saved identity or parent changed",
+    )
+    require(
+        authority["version"] == api.json(base + rulebook_id + fields)["version"],
+        "Rulebook changed during verification",
+    )
+    return {
+        "verified": True,
+        "verify_only": True,
+        "writes": 0,
+        "document_id": document_id,
+        "name": final["name"],
+        "url": f"https://docs.google.com/document/d/{document_id}/edit",
+        "revision": saved["revisionId"],
+        "native_sha256": digest(saved),
+        "content_sha256": digest([text_of(x) for x in paragraphs(saved)]),
+        "parents": final["parents"],
+        "rulebook_version": authority["version"],
+        "rendered_font_sizes": True,
+        "source_projections": projection_proof,
+        **({"self_authority": True} if self_authority else {}),
+        "scope": {
+            **(
+                {"exact_paragraph": exact_paragraph}
+                if exact_paragraph is not None
+                else {"section_prefixes": list(sections)}
+            ),
+            "paragraphs": len(scope),
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ["document-id", "rulebook-id", "name", "parent-id"]:
@@ -2015,7 +2166,18 @@ def main():
     parser.add_argument("--phase", choices=["plan", "verify"])
     parser.add_argument("--section-prefix", action="append")
     parser.add_argument("--exact-paragraph", type=json.loads)
+    parser.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Check a named scope through native and PDF readback without any write",
+    )
     args = parser.parse_args()
+    if args.verify_only and (
+        not args.adapter or not (args.section_prefix or args.exact_paragraph is not None)
+    ):
+        parser.error(
+            "Verify-only uses the Mac adapter transport with --section-prefix or --exact-paragraph"
+        )
     if (args.section_prefix or args.exact_paragraph is not None) and not args.adapter:
         parser.error("Scoped section formatting uses the Mac adapter transport")
     if args.adapter and (not args.subject or args.phase):
@@ -2054,6 +2216,19 @@ def main():
                 print(CANDIDATE_MARKER + json.dumps(receipt))
                 print(f"[{receipt['name']}]({receipt['url']})")
             return 0
+        if args.verify_only:
+            receipt = verify_scope(
+                Google(args.adapter, args.subject),
+                args.document_id,
+                args.rulebook_id,
+                args.name,
+                args.parent_id,
+                args.section_prefix,
+                args.exact_paragraph,
+            )
+            print(SCOPE_CHECK_MARKER + json.dumps(receipt))
+            print(f"[{receipt['name']}]({receipt['url']})")
+            return 0
         receipt = format_doc(
             Google(args.adapter, args.subject),
             args.document_id,
@@ -2068,6 +2243,13 @@ def main():
     except Exception as error:
         if args.native_transcript and str(error).startswith("UNSUPPORTED native "):
             print(str(error), file=sys.stderr)
+            return 1
+        if args.verify_only:
+            print(
+                f"Scoped verification failed: {error or type(error).__name__}. "
+                "Nothing was written; the Doc is unchanged.",
+                file=sys.stderr,
+            )
             return 1
         print(
             f"Native formatting/readback failed: {error or type(error).__name__}. "

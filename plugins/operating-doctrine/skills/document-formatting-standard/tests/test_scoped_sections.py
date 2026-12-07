@@ -467,5 +467,285 @@ class SelfAuthorityTests(unittest.TestCase):
         self.assertNotIn("self_authority", receipt)
 
 
+class VerifyOnlyTests(unittest.TestCase):
+    """--verify-only reads, exports and checks a named scope but never writes."""
+
+    def verify(self, api, sections=None, exact_paragraph=None, document_id="synthetic"):
+        seen = {}
+
+        def pdf(pdf, doc, spec, scope=None):
+            seen["scope"] = scope
+
+        authority = "rulebook" if document_id == "rulebook" else "authority"
+        name = RULEBOOK if document_id == "rulebook" else NAME
+        with (
+            patch.object(fmt, "verify_pdf", side_effect=pdf),
+            patch.object(fmt, "batch_update", side_effect=AssertionError("batch_update called")),
+        ):
+            receipt = fmt.verify_scope(
+                api, document_id, authority, name, "home", sections, exact_paragraph
+            )
+        return receipt, seen
+
+    def formatted(self):
+        api = Api()
+        ScopedFormatTests().run_scoped(api, [ENTRY])
+        api.writes = []
+        return api
+
+    def test_formatted_scope_verifies_with_zero_writes(self):
+        api = self.formatted()
+        before = copy.deepcopy(api.doc)
+        receipt, seen = self.verify(api, [ENTRY])
+        self.assertTrue(receipt["verified"])
+        self.assertTrue(receipt["verify_only"])
+        self.assertEqual(0, receipt["writes"])
+        self.assertEqual({"section_prefixes": [ENTRY], "paragraphs": 3}, receipt["scope"])
+        self.assertEqual(fmt.section_scope(before, [ENTRY]), seen["scope"])
+        self.assertEqual(before["revisionId"], receipt["revision"])
+        self.assertEqual([], api.writes)
+        self.assertEqual(before, api.doc)
+
+    def test_unformatted_scope_fails_and_leaves_the_doc_unchanged(self):
+        api = Api()
+        before = copy.deepcopy(api.doc)
+        with self.assertRaises(ValueError):
+            self.verify(api, [ENTRY])
+        self.assertEqual([], api.writes)
+        self.assertEqual(before, api.doc)
+
+    def test_whole_document_verification_is_refused(self):
+        api = self.formatted()
+        for empty in (None, []):
+            with self.subTest(sections=empty):
+                with self.assertRaisesRegex(ValueError, "named scope"):
+                    self.verify(api, empty)
+        self.assertEqual([], api.writes)
+
+    def test_read_only_view_refuses_every_write(self):
+        api = Api()
+        view = fmt.ReadOnly(api)
+        for method in ("POST", "PATCH", "PUT"):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(ValueError, "refused a write"):
+                    view.json("https://docs.googleapis.com/v1/documents/x:batchUpdate", method, {})
+                with self.assertRaisesRegex(ValueError, "refused a write"):
+                    view.request("https://www.googleapis.com/drive/v3/files/x", method, {})
+        self.assertEqual([], api.writes)
+
+    def test_revision_moving_during_verification_refuses(self):
+        api = self.formatted()
+        reads = []
+        original = api.json
+
+        def json(url, method="GET", body=None):
+            result = original(url, method, body)
+            if urlsplit(url).hostname == "docs.googleapis.com":
+                reads.append(url)
+                if len(reads) == 2:
+                    result["revisionId"] = "moved"
+            return result
+
+        api.json = json
+        with self.assertRaisesRegex(ValueError, "changed during verification"):
+            self.verify(api, [ENTRY])
+        self.assertEqual([], api.writes)
+
+    def test_wrong_parent_refuses_before_reading_the_doc(self):
+        api = self.formatted()
+        with patch.object(fmt, "read_native", side_effect=AssertionError("read")):
+            with self.assertRaisesRegex(ValueError, "owning parent"):
+                fmt.verify_scope(api, "synthetic", "authority", NAME, "elsewhere", [ENTRY])
+
+    def test_missing_section_refuses(self):
+        with self.assertRaisesRegex(ValueError, "No heading section"):
+            self.verify(self.formatted(), ["January 1, 2027."])
+
+    def test_exact_paragraph_verifies_against_its_fresh_revision(self):
+        api = self.formatted()
+        target = next(
+            p
+            for p in fmt.paragraphs(api.doc)
+            if fmt.text_of(p) == "Decision text for the newest entry.\n"
+        )
+        selector = {
+            "documentId": "synthetic",
+            "revisionId": api.doc["revisionId"],
+            "startIndex": target["startIndex"],
+            "endIndex": target["endIndex"],
+            "text": fmt.text_of(target),
+        }
+        receipt, seen = self.verify(api, exact_paragraph=selector)
+        self.assertEqual({"exact_paragraph": selector, "paragraphs": 1}, receipt["scope"])
+        self.assertEqual({target["startIndex"]}, seen["scope"])
+        with self.assertRaisesRegex(ValueError, "revision is stale"):
+            self.verify(api, exact_paragraph={**selector, "revisionId": "r0"})
+        self.assertEqual([], api.writes)
+
+    def test_rulebook_verifies_its_own_section_against_the_pinned_policy(self):
+        api = SelfApi()
+        SelfAuthorityTests().run_self(api, [SECTION])
+        api.writes = []
+        receipt, _ = self.verify(api, [SECTION], document_id="rulebook")
+        self.assertTrue(receipt["self_authority"])
+        self.assertEqual([], api.writes)
+
+    def test_cli_requires_the_adapter_and_a_scope(self):
+        base = [
+            "format_native_doc.py",
+            "--document-id",
+            "synthetic",
+            "--rulebook-id",
+            "authority",
+            "--name",
+            NAME,
+            "--parent-id",
+            "home",
+            "--verify-only",
+        ]
+        for extra in (
+            ["--adapter", "/a.py", "--subject", "s"],
+            ["--native-transcript", "/t.jsonl", "--phase", "verify", "--section-prefix", ENTRY],
+            [
+                "--adapter",
+                "/a.py",
+                "--subject",
+                "s",
+                "--phase",
+                "verify",
+                "--section-prefix",
+                ENTRY,
+            ],
+        ):
+            with self.subTest(extra=extra):
+                with patch.object(sys, "argv", base + extra), patch("sys.stderr"):
+                    with self.assertRaises(SystemExit) as raised:
+                        fmt.main()
+                self.assertEqual(2, raised.exception.code)
+
+    def test_cli_prints_a_scope_check_receipt_never_a_save_receipt(self):
+        argv = [
+            "format_native_doc.py",
+            "--document-id",
+            "synthetic",
+            "--rulebook-id",
+            "authority",
+            "--name",
+            NAME,
+            "--parent-id",
+            "home",
+            "--adapter",
+            "/a.py",
+            "--subject",
+            "s",
+            "--section-prefix",
+            ENTRY,
+            "--verify-only",
+        ]
+        api = self.formatted()
+        out = []
+        with (
+            patch.object(sys, "argv", argv),
+            # The CLI checks its PDF dependency first; CI need not install it.
+            patch.dict(sys.modules, {"pypdf": types.SimpleNamespace()}),
+            patch.object(fmt, "Google", return_value=api),
+            patch.object(fmt, "verify_pdf"),
+            patch.object(fmt, "format_doc", side_effect=AssertionError("format_doc called")),
+            patch("builtins.print", side_effect=lambda *a, **k: out.append(a[0])),
+        ):
+            self.assertEqual(0, fmt.main())
+        self.assertTrue(out[0].startswith(fmt.SCOPE_CHECK_MARKER))
+        self.assertFalse(any(line.startswith(fmt.MARKER) for line in out))
+        self.assertEqual(f"[{NAME}](https://docs.google.com/document/d/synthetic/edit)", out[1])
+        self.assertEqual([], api.writes)
+
+    def test_cli_failure_says_nothing_was_written(self):
+        argv = [
+            "format_native_doc.py",
+            "--document-id",
+            "synthetic",
+            "--rulebook-id",
+            "authority",
+            "--name",
+            NAME,
+            "--parent-id",
+            "home",
+            "--adapter",
+            "/a.py",
+            "--subject",
+            "s",
+            "--section-prefix",
+            ENTRY,
+            "--verify-only",
+        ]
+        api = Api()
+        errors = []
+        with (
+            patch.object(sys, "argv", argv),
+            # The CLI checks its PDF dependency first; CI need not install it.
+            patch.dict(sys.modules, {"pypdf": types.SimpleNamespace()}),
+            patch.object(fmt, "Google", return_value=api),
+            patch.object(fmt, "verify_pdf"),
+            patch("builtins.print", side_effect=lambda *a, **k: errors.append(a[0])),
+        ):
+            self.assertEqual(1, fmt.main())
+        self.assertIn("Nothing was written", errors[-1])
+        self.assertEqual([], api.writes)
+
+
+class VerifyOnlyHookTests(unittest.TestCase):
+    BASE = HookArgsTests.BASE + f" --section-prefix '{ENTRY}'"
+
+    def test_scoped_verify_only_command_is_a_read(self):
+        command = self.BASE + " --verify-only"
+        self.assertEqual([ENTRY], hook.verify_only_args(command)["--section-prefix"])
+        self.assertFalse(hook.is_write("Execute", {"command": command}))
+        event = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Execute",
+            "tool_input": {"command": command},
+        }
+        self.assertEqual({}, hook.check(event))
+
+    def test_formatting_without_the_flag_stays_a_guarded_write(self):
+        self.assertIsNone(hook.verify_only_args(self.BASE))
+        self.assertTrue(hook.is_write("Execute", {"command": self.BASE}))
+
+    def test_unscoped_misplaced_or_chained_verify_only_stays_a_write(self):
+        for command in (
+            HookArgsTests.BASE + " --verify-only",
+            self.BASE + " --verify-only --verify-only",
+            self.BASE.replace("--name '", "--name --verify-only '", 1),
+            self.BASE + " --verify-only; echo done",
+            self.BASE + " --verify-only --phase plan",
+            self.BASE + " --verify-only X;true",
+            self.BASE.replace("--subject authorized", "--subject X;true", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X&&true", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X|cat", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X&", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X>/tmp/out", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X\ntrue", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", '--subject "$(python3 /tmp/w.py)"', 1)
+            + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject `python3 /tmp/w.py`", 1)
+            + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X # --verify-only", 1),
+            self.BASE.replace("--subject authorized", "--subject {a,b}", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject *", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X\\;true", 1) + " --verify-only",
+            self.BASE.replace("python3 ", "./python3 ", 1) + " --verify-only",
+            self.BASE + " --verify-only '",
+            self.BASE.replace("--subject authorized", "--subject =python3", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject ^zz", 1) + " --verify-only",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(hook.verify_only_args(command))
+                self.assertTrue(hook.is_write("Execute", {"command": command}))
+
+    def test_scope_check_output_is_never_accepted_as_a_save_receipt(self):
+        self.assertNotEqual(fmt.SCOPE_CHECK_MARKER, hook.MARKER)
+        self.assertFalse(fmt.SCOPE_CHECK_MARKER.startswith(hook.MARKER))
+
+
 if __name__ == "__main__":
     unittest.main()
