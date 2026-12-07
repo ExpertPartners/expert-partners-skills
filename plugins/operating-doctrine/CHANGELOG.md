@@ -1,3 +1,6 @@
+## 3.22.40 - 2026-12-07
+
+Native formatter verify now recognizes a canonical plan recorded by an earlier synced plugin copy, such as `operating-doctrine` beside `operating-doctrine~g2`, so an upgrade between plan and verify in the same journal no longer refuses with "No canonical native style plan exists". Approving a command to run still requires the running copy.
 ## 3.22.39 - 2026-12-07
 
 Native formatter: identical Rulebook content no longer refuses verification or a preparation replan when Google returns a different opaque revision token. Existing plans retain their full native digest, bound to the authority read they name, before comparing content without the revision token. Missing authority reads, mismatched stored digests, changed Rulebook content and intervening Rulebook writes still refuse.
