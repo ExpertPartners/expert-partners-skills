@@ -1,0 +1,81 @@
+"""Offline test for factory-update.sh: a stub droid installs a new release folder and
+removes the old one, as the real command does, and the script must leave the old
+path resolving to the new release so running sessions keep their hooks."""
+
+import os
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+SCRIPT = HERE / "factory-update.sh"
+
+STUB = textwrap.dedent('''\
+    #!/usr/bin/env bash
+    echo "$*" >> "$STUB_CALLS"
+    [[ "$1 $2" == "plugin marketplace" ]] && exit 0
+    if [[ "$1 $2" == "plugin update" ]]; then
+      [[ -n "${STUB_FAIL:-}" ]] && exit 1
+      plugin_dir="$FACTORY_PLUGIN_CACHE/expert-partners-skills-ab/operating-doctrine-cd"
+      mkdir -p "$plugin_dir/new222/hooks" && echo new > "$plugin_dir/new222/hooks/native_save.py"
+      rm -rf "$plugin_dir/old111"
+    fi
+''')
+
+
+class FactoryUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.cache = root / "cache"
+        self.plugin_dir = self.cache / "expert-partners-skills-ab" / "operating-doctrine-cd"
+        (self.plugin_dir / "old111" / "hooks").mkdir(parents=True)
+        (self.plugin_dir / "old111" / "hooks" / "native_save.py").write_text("old")
+        self.droid = root / "droid"
+        self.droid.write_text(STUB)
+        self.droid.chmod(0o755)
+        self.calls = root / "calls"
+        self.env = {
+            **os.environ,
+            "DROID_BIN": str(self.droid),
+            "FACTORY_PLUGIN_CACHE": str(self.cache),
+            "STUB_CALLS": str(self.calls),
+        }
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_script(self, **extra):
+        return subprocess.run(
+            ["bash", str(SCRIPT)], env={**self.env, **extra}, capture_output=True, text=True
+        )
+
+    def test_a_removed_release_keeps_resolving_to_the_current_release(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        old = self.plugin_dir / "old111"
+        self.assertTrue(old.is_symlink())
+        self.assertEqual(os.readlink(old), "new222")
+        self.assertEqual((old / "hooks" / "native_save.py").read_text().strip(), "new")
+        self.assertIn(
+            "plugin update operating-doctrine@expert-partners-skills --scope user",
+            self.calls.read_text(),
+        )
+
+    def test_a_second_run_keeps_the_alias_and_reports_current(self):
+        self.run_script()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("current release new222", result.stdout)
+
+    def test_a_failed_update_is_reported_and_nothing_is_aliased(self):
+        result = self.run_script(STUB_FAIL="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse((self.plugin_dir / "old111").is_symlink())
+        self.assertTrue((self.plugin_dir / "old111" / "hooks" / "native_save.py").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
