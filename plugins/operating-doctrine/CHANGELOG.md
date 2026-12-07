@@ -1,3 +1,6 @@
+## 3.23.0 - 2026-12-07
+
+The document formatter gains a scoped `--verify-only` mode. Added to a Mac adapter run with `--section-prefix` or `--exact-paragraph`, it checks that a named section or paragraph already meets the live Rulebook through the native read and the native PDF export, and it never writes. It keeps the same identity, parent, Rulebook version, scope and outside-the-scope checks as a formatting run, and adds a second read that must show the same revision. Every Google call goes through a read-only view that refuses writes. It refuses whole-document checks, the native journal transport and `--phase`, and prints a `NATIVE_DOC_SCOPE_CHECKED` receipt that the save hook never treats as a save receipt. The save hook treats that exact command as a read.
 ## 3.22.42 - 2026-12-07
 
 Scoped section formatting no longer refuses a historical document only because its first line was never styled TITLE. A scoped run still never creates or promotes a title, still refuses when a named section would include the first line, and now also checks that everything outside the named sections, including table cells, stays byte-identical after the write.
