@@ -78,8 +78,30 @@ RECOVERY_OBJECT = (
 )
 
 
+# A Script whose nested calls only write or read files is authoring too; any
+# other nested call (a shell, a send, a search) keeps the whole body judged.
+SCRIPT_READS = {"Read", "Grep", "Glob", "LS", "TodoWrite"}
+SCRIPT_CALL = re.compile(r"\btools\.([A-Za-z_][\w.]*)\s*\(")
+
+
+def _script_authoring(tool, ti):
+    body = ti.get("script") if tool == "Script" else None
+    calls = SCRIPT_CALL.findall(body) if isinstance(body, str) else []
+    return (
+        bool(calls)
+        and all(c in AUTHORING_TOOLS or c in SCRIPT_READS for c in calls)
+        and any(c in AUTHORING_TOOLS for c in calls)
+    )
+
+
+RECEIPT_CODE = re.compile(
+    r"\b(?:refused|refusal|blocked|returned|rejected)\b.{0,40}\b"
+    r"(?:source_recovery_closed|source_authority_unverified|capability_exists|reconcile_first)\b"
+)
+
+
 def _authoring(tool, ti):
-    if tool in AUTHORING_TOOLS:
+    if tool in AUTHORING_TOOLS or _script_authoring(tool, ti):
         return True
     command = ti.get("command") or ti.get("cmd")
     if isinstance(command, list):
@@ -99,6 +121,26 @@ def _plain_apply_patch(command):
     return len(lines) == 1 and bool(
         re.fullmatch(r"apply_patch(?:\s+[^;&|`$()<>]*)?", lines[0].strip())
     )
+
+
+# Typing into a page usually stages a message or draft, judged like a message
+# body. A search field, or a short single-line entry that could be a query,
+# keeps search semantics.
+BROWSER_ENTRY = re.compile(r"browser_(?:type|fill_form)$", re.I)
+SEARCH_FIELD = re.compile(r"search|find|query|filter|look ?up", re.I)
+
+
+def _browser_message(tool, ti):
+    if not BROWSER_ENTRY.search(tool):
+        return False
+    fields = ti.get("fields") if isinstance(ti.get("fields"), list) else []
+    labels = [ti.get("element"), ti.get("target")] + [
+        f.get(k) for f in fields if isinstance(f, dict) for k in ("name", "element", "target")
+    ]
+    if any(isinstance(label, str) and SEARCH_FIELD.search(label) for label in labels):
+        return False
+    texts = [ti.get("text")] + [f.get("value") for f in fields if isinstance(f, dict)]
+    return any(isinstance(t, str) and ("\n" in t.strip() or len(t) > 200) for t in texts)
 
 
 def check(policy, data):
@@ -134,6 +176,8 @@ def check(policy, data):
             re.I,
         )
     )
+    if _browser_message(tool, ti):
+        search_tool, commissioning = False, True
     task_creation = bool(re.search(r"CreateTask|TaskCreate|create_task", tool, re.I))
     authority = policy.get("source", {}).get("decisionAuthority", {})
     authority_unverified = authority.get("status") != "verified"
@@ -208,7 +252,7 @@ def check(policy, data):
             ] == "closed" else "SOURCE_AUTHORITY_UNVERIFIED", item
         # Negative instructions/receipts are inspection, not a positive commission.
         sentences = re.split(
-            r"[.!?\n;#]+|\b(?:and|but|then)\s+(?=(?:do not|don\x27t|never|stop|search|hunt|recover|find|locate|build(?!\s+101\b)|commission|rebuild|create|implement)\b)",
+            r"[.!?\n;#\"]+|\b(?:and|but|then)\s+(?=(?:do not|don\x27t|never|stop|search|hunt|recover|find|locate|build(?!\s+101\b)|commission|rebuild|create|implement)\b)",
             "\n".join(
                 str(ti[k])
                 for k in (
@@ -223,6 +267,8 @@ def check(policy, data):
                     "description",
                     "prompt",
                     "message",
+                    "script",
+                    "code",
                 )
                 if isinstance(ti.get(k), str)
             )
@@ -248,6 +294,9 @@ def check(policy, data):
                 r"\b(?:do not|don't|never|stop)\s+(?:\w+\s+){0,2}(?:search|hunt|recover|find|locate|build|commission|rebuild|create|implement)\b|^\s*(?:no|closed|rejected)\b",
                 lower,
             ):
+                continue
+            # A line citing a guard refusal code is a dated receipt, not a request.
+            if RECEIPT_CODE.search(lower):
                 continue
             if commissioning and re.search(
                 r"\b(search|hunt|recover|find|locate)\b.{0,140}\b(?:"
