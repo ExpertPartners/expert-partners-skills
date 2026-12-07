@@ -235,6 +235,73 @@ class CloudBindingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fmt.native_pdf({**event, "args": {"fileId": "other"}}, "synthetic")
 
+    def pdf_spill(self, pdf=b"%PDF-1.7\nsynthetic spilled bytes\n%%EOF\n", file_id="synthetic"):
+        path = (
+            self.spills
+            / self.journal.stem
+            / "mcp-Google_Drive-blob-1765000000000-aB3dE9-0a1b2c3d.pdf"
+        )
+        path.write_bytes(pdf)
+        raw = [
+            {
+                "type": "text",
+                "text": f"[Resource from Google_Drive at googledrive://file/{file_id}] Binary"
+                f" content (application/pdf, 76.1KB) saved to {path}",
+            },
+            {"type": "text", "text": f'Downloaded Google Drive file "{NAME}"'},
+        ]
+        args = {"fileId": "synthetic", "exportMimeType": "application/pdf"}
+        return path, pair(fmt.NATIVE_PDF, args, raw, "pdf")
+
+    def spilled_pdf(self, rows):
+        event = fmt.native_latest(self.events(rows), fmt.NATIVE_PDF, "fileId", "synthetic")
+        return fmt.native_pdf(event, "synthetic")
+
+    def test_observed_drive_pdf_spill_binds_to_this_journal_session(self):
+        path, rows = self.pdf_spill()
+        self.assertEqual(path.read_bytes(), self.spilled_pdf(rows))
+
+    def test_drive_pdf_spill_refuses_unbound_or_damaged_files(self):
+        path, rows = self.pdf_spill()
+        notice = rows[-1]["message"]["content"][0]["content"][0]["text"]
+        for replacement, error in (
+            (str(path).replace("host-session/", "other-session/"), "failed: folder, resolved"),
+            (str(path).replace("Google_Drive-blob", "Google_Docs-read_doc"), "failed: name"),
+            ("googledrive://file/other]", "identity mismatch"),
+        ):
+            changed = copy.deepcopy(rows)
+            original = (
+                str(path) if "googledrive" not in replacement else "googledrive://file/synthetic]"
+            )
+            changed[-1]["message"]["content"][0]["content"][0]["text"] = notice.replace(
+                original, replacement
+            )
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, error):
+                self.spilled_pdf(changed)
+        twice = copy.deepcopy(rows)
+        twice[-1]["message"]["content"][0]["content"][1]["text"] = notice
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            self.spilled_pdf(twice)
+        wrong_type = copy.deepcopy(rows)
+        wrong_type[0]["message"]["content"][0]["input"]["exportMimeType"] = "text/plain"
+        with self.assertRaisesRegex(ValueError, "UNSUPPORTED"):
+            self.spilled_pdf(wrong_type)
+        for content, error in (
+            (b"not a PDF %%EOF", "not a PDF"),
+            (b"%PDF-1.7\ncut off mid-stream", "incomplete"),
+        ):
+            path.write_bytes(content)
+            with self.subTest(content=content), self.assertRaisesRegex(ValueError, error):
+                self.spilled_pdf(rows)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.spilled_pdf(rows)
+        other = self.root / "elsewhere.pdf"
+        other.write_bytes(b"%PDF-1.7\n%%EOF\n")
+        path.symlink_to(other)
+        with self.assertRaisesRegex(ValueError, "failed: .*symlink"):
+            self.spilled_pdf(rows)
+
     def test_plan_consumes_observed_spill_and_metadata_shapes(self):
         _, rows = self.spill()
         rows += pair(
@@ -353,6 +420,19 @@ class CloudBindingTests(unittest.TestCase):
         self.assertTrue(receipt["verified"])
         self.assertEqual("different-opaque-token", receipt["rulebook_revision"])
         rendered.assert_called_once_with(pdf, saved, fmt.policy(POLICY))
+        spilled, spill_rows = self.pdf_spill()
+        at = next(
+            i
+            for i, row in enumerate(rows)
+            if any(b.get("id") == "pdf" for b in row["message"]["content"])
+        )
+        spill_journal = rows[:at] + spill_rows + rows[at + 2 :]
+        self.events(spill_journal)
+        with patch.object(fmt, "verify_pdf") as rendered:
+            receipt = fmt.native_verify(self.journal, "synthetic", "authority", NAME, "home")
+        self.assertTrue(receipt["verified"])
+        rendered.assert_called_once_with(spilled.read_bytes(), saved, fmt.policy(POLICY))
+        self.events(rows)
         valid_rows = copy.deepcopy(rows)
         for field, value, message in (
             ("authority_read_id", "missing", "authority read is missing"),
