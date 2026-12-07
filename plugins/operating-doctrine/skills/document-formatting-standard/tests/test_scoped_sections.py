@@ -111,14 +111,37 @@ class SectionScopeTests(unittest.TestCase):
             scope,
         )
 
-    def test_scoped_run_needs_an_existing_title_outside_the_scope(self):
+    def test_scoped_run_leaves_an_untitled_first_line_outside_the_scope(self):
         doc = log_doc()
         content = doc["body"]["content"]
         content[1]["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
         content[1]["paragraph"]["elements"][0]["textRun"]["content"] = "Untitled\n"
-        for prefix in ["Untitled", ENTRY]:
-            with self.subTest(prefix=prefix), self.assertRaisesRegex(ValueError, "existing TITLE"):
-                fmt.style_requests(doc, fmt.policy(POLICY), NAME, fmt.section_scope(doc, [prefix]))
+        with self.assertRaisesRegex(ValueError, "first line outside"):
+            fmt.style_requests(doc, fmt.policy(POLICY), NAME, fmt.section_scope(doc, ["Untitled"]))
+        scope = fmt.section_scope(doc, [ENTRY])
+        requests = fmt.style_requests(doc, fmt.policy(POLICY), NAME, scope)
+        self.assertEqual(scope, {r[next(iter(r))]["range"]["startIndex"] for r in requests})
+        self.assertNotIn(1, scope)
+
+    def test_outside_bytes_mask_scoped_table_cells_only(self):
+        doc = log_doc()
+        cell = para("Cell text\n", 500)
+        other = para("Other cell\n", 600)
+        doc["body"]["content"].insert(
+            -1,
+            {
+                "startIndex": 499,
+                "endIndex": 700,
+                "table": {
+                    "tableRows": [{"tableCells": [{"content": [cell]}, {"content": [other]}]}]
+                },
+            },
+        )
+        before = fmt.outside_content(doc, {500})
+        cell["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
+        self.assertEqual(before, fmt.outside_content(doc, {500}))
+        other["paragraph"]["paragraphStyle"]["namedStyleType"] = "HEADING_2"
+        self.assertNotEqual(before, fmt.outside_content(doc, {500}))
 
     def test_tables_outside_the_scope_do_not_block_it(self):
         doc = log_doc()

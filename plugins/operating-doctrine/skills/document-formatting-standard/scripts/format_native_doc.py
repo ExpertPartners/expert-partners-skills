@@ -212,16 +212,37 @@ def exact_paragraph_scope(doc, selector, check_revision=True):
 
 
 def outside_content(doc, scope):
-    """Stable bytes outside the selected paragraph, excluding the changing revision token."""
+    """Stable bytes outside the selected paragraphs, excluding the changing revision token."""
+
+    def mask(content):
+        return [
+            {"selectedParagraph": x["startIndex"]}
+            if "paragraph" in x and x["startIndex"] in scope
+            else dict(
+                x,
+                table=dict(
+                    x["table"],
+                    tableRows=[
+                        dict(
+                            row,
+                            tableCells=[
+                                dict(cell, content=mask(cell.get("content", [])))
+                                for cell in row.get("tableCells", [])
+                            ],
+                        )
+                        for row in x["table"].get("tableRows", [])
+                    ],
+                ),
+            )
+            if "table" in x
+            else x
+            for x in content
+        ]
+
     snapshot = copy.deepcopy(doc)
     snapshot.pop("revisionId", None)
     body = body_of(snapshot)
-    body["content"] = [
-        {"selectedParagraph": x["startIndex"]}
-        if "paragraph" in x and x["startIndex"] in scope
-        else x
-        for x in body["content"]
-    ]
+    body["content"] = mask(body["content"])
     return json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()
 
 
@@ -482,12 +503,12 @@ def style_requests(doc, spec, name, scope=None, exact_paragraph=None):
             "Exact paragraph scope mismatch",
         )
     elif scope is not None:
-        # Only the whole-document run may create or promote the title.
+        # Only the whole-document run may create or promote the title, so a section scope
+        # must leave the document's first line alone. A historical document whose first line
+        # was never styled TITLE keeps it as it is; the scoped run neither needs nor fixes it.
         require(
-            items
-            and items[0]["paragraph"].get("paragraphStyle", {}).get("namedStyleType") == "TITLE"
-            and items[0]["startIndex"] not in scope,
-            "Scoped formatting needs an existing TITLE outside the named sections",
+            items and items[0]["startIndex"] not in scope,
+            "Scoped formatting must leave the document's first line outside the named sections",
         )
     result = []
     for index, item in enumerate(items):
@@ -1853,7 +1874,7 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
         before_lists = list_structure(doc)
         before = [text_of(x) for x in paragraphs(doc) if text_of(x).strip()]
         outside = [x for x in paragraphs(doc) if scope is not None and x["startIndex"] not in scope]
-        outside_bytes = outside_content(doc, scope) if exact_paragraph is not None else None
+        outside_bytes = outside_content(doc, scope) if scope is not None else None
         requests = preparation(doc, name) if scope is None else []
         inserted_title = any(
             request.get("insertText", {}).get("text") == title_subject(name) + "\n"
@@ -1920,7 +1941,7 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
         )
         require(
             outside_bytes is None or outside_content(saved, scope) == outside_bytes,
-            "Exact paragraph formatting changed outside content bytes",
+            "Scoped formatting changed outside content bytes",
         )
     require(
         not self_authority or policy(native_authority_text(saved)) == spec,
