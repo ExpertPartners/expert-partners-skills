@@ -1031,6 +1031,8 @@ def native_events(transcript):
                 if call["name"] == NATIVE_READ and spill_notice(text):
                     # Preserve pairing here, but open only evidence selected by a consumer.
                     event["spill_transcript"] = str(transcript)
+                elif call["name"] == NATIVE_PDF and not failed and pdf_spill_notice(text):
+                    event["spill_transcript"] = str(transcript)
                 events.append(event)
     for key, call in calls.items():
         if key not in completed:
@@ -1195,14 +1197,63 @@ def native_metadata(event, document_id):
     return meta
 
 
+# Observed Claude Drive download result: a text block naming the PDF the host spilled
+# into the journal session's tool-results folder, with no inline bytes.
+PDF_SPILL_NOTICE = re.compile(
+    r"\[Resource from Google_Drive at googledrive://file/(?P<file>[A-Za-z0-9_-]+)\] "
+    r"Binary content \(application/pdf, [0-9.]+ ?[KMG]?B\) saved to (?P<path>/\S+\.pdf)"
+)
+
+
+def pdf_spill_notice(text):
+    return bool(PDF_SPILL_NOTICE.search(text or ""))
+
+
+def native_pdf_spill(event, document_id):
+    """Follow only the paired Drive notice into this journal session's PDF spill."""
+    matches = list(PDF_SPILL_NOTICE.finditer(event["text"]))
+    require(len(matches) == 1, "Ambiguous native PDF spill notice")
+    match = matches[0]
+    require(match["file"] == document_id, "Native PDF spill identity mismatch")
+    path = Path(match["path"])
+    expected = SPILL_ROOT / Path(event["spill_transcript"]).stem
+    checks = {
+        "folder": path.parent == expected,
+        "name": bool(re.fullmatch(r"mcp-Google_Drive-blob-\d+-[A-Za-z0-9_-]+\.pdf", path.name)),
+        "resolved": path.resolve().parent == expected.resolve(),
+        "symlink": not path.is_symlink(),
+    }
+    failed = [key for key, ok in checks.items() if not ok]
+    require(
+        not failed,
+        "Native PDF spill path is not bound to this journal session and tool"
+        f" (failed: {', '.join(failed)}; spill {path.parent.name}/{path.name},"
+        f" journal {Path(event['spill_transcript']).stem})",
+    )
+    try:
+        pdf = path.read_bytes()
+    except OSError as error:
+        raise ValueError("Native PDF spill is missing") from error
+    require(pdf.startswith(b"%PDF-"), "Native PDF bytes are not a PDF")
+    require(b"%%EOF" in pdf[-2048:], "Native PDF spill is incomplete")
+    event["spill"] = str(path)
+    return pdf
+
+
 def native_pdf(event, document_id):
-    """Bind explicit inline PDF bytes only; URLs and unobserved download shapes refuse."""
+    """Bind inline PDF bytes or the paired spilled PDF; URLs and other shapes refuse."""
     require(
         event.get("name") == NATIVE_PDF
         and event.get("success") is True
         and event.get("args", {}).get("fileId") == document_id,
         "UNSUPPORTED native PDF response binding; save remains unverified",
     )
+    require(
+        event["args"].get("exportMimeType", "application/pdf") == "application/pdf",
+        "UNSUPPORTED native PDF response binding; save remains unverified",
+    )
+    if event.get("spill_transcript"):
+        return native_pdf_spill(event, document_id)
     data = native_envelope(event.get("data"))
     require(
         isinstance(data, dict)
