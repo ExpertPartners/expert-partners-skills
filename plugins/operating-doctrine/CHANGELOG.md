@@ -1,3 +1,6 @@
+## 3.22.39 - 2026-12-07
+
+Native formatter: identical Rulebook content no longer refuses verification or a preparation replan when Google returns a different opaque revision token. Existing plans retain their full native digest, bound to the authority read they name, before comparing content without the revision token. Missing authority reads, mismatched stored digests, changed Rulebook content and intervening Rulebook writes still refuse.
 ## 3.22.38 - 2026-12-07
 
 Native save hook: a formatter receipt returned by an Execute call nested in a Script now binds at Stop. Nested Execute results carry no leading "exit 0" header. The host ends them with a final "[Process exited with code N]" line, so a verified formatter run was ignored and the save stayed unverified. Only a final code 0 counts. A nonzero, null or missing code, a leading "exit N" header and a forged mid-body trailer all still fail.
