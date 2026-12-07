@@ -40,6 +40,17 @@ The private config can list founder-facing session IDs in `founder_facing_sessio
 
 For a revision, write a new Request ID. Reusing an ID with identical content does not send twice. Reusing it with different content is deferred, never silently treated as new work. Invalid or partially written requests stay in the inbox so they can be corrected.
 
+## Run one named request
+
+To process exactly one request without scanning the inbox, name its Request ID and its exact file name in the inbox folder.
+
+```sh
+python3 ~/.factory/session-inbox/bridge.py --config ~/.factory/session-inbox/config.json --request <Request ID> --file <inbox file name>
+```
+
+The targeted run never lists the inbox and never reads another request. For a `.txt` file it asks Drive only for files with that exact name in the inbox folder, and exactly one must match with a text type. For a `.gdoc` pointer it reads only that Doc's metadata, which must be a live Google Doc whose parent is the inbox. The file's `Request:` header must equal the named Request ID. It then uses the same parsing, worker lock, journal, founder-facing guard and receipt lifecycle as a scan, so it publishes the same `<Request>.json` receipt and moves the file to Done.
+
+It refuses, sends nothing, writes no journal and exits 2 with `{"status": "refused"}` when the ID or file name is invalid, the local file is missing, a symlink or of another type, Drive has zero or several matches, the Doc is outside the inbox, the header names a different request, or a journal for that Request ID already exists on this machine. Because an existing journal refuses, a repeat targeted run never sends again, and a later scan of the same file only finds the identical journal entry and does not resend. The run waits for an in-flight scan before it starts.
 ## North in one paragraph
 
 North, use your writable Google Drive action to create one plain Google Doc or UTF-8 text file directly in HQ Business Brain → Factory Inbox, with a unique name and the exact five-line format above, replacing Request with a fresh unique ID, Session with `new` or the existing session UUID, Mac with `M4` or `M2`, and the last line with the full prompt. This is one file-creation action with content, not an empty-file action followed by an edit. Do not use Markdown fences or send credentials. Then read the matching `<Request>.json` in Receipts for the session link and submission status, and `<Request>-completion.json` for the finished result. A read-only Drive search connection cannot submit work; use the already authorized writable action instead. No paste or session-start step belongs to Allison.
