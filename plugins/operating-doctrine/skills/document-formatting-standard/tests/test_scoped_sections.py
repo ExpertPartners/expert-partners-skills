@@ -718,6 +718,23 @@ class VerifyOnlyHookTests(unittest.TestCase):
             self.BASE.replace("--name '", "--name --verify-only '", 1),
             self.BASE + " --verify-only; echo done",
             self.BASE + " --verify-only --phase plan",
+            self.BASE + " --verify-only X;true",
+            self.BASE.replace("--subject authorized", "--subject X;true", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X&&true", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X|cat", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X&", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X>/tmp/out", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X\ntrue", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", '--subject "$(python3 /tmp/w.py)"', 1)
+            + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject `python3 /tmp/w.py`", 1)
+            + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X # --verify-only", 1),
+            self.BASE.replace("--subject authorized", "--subject {a,b}", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject *", 1) + " --verify-only",
+            self.BASE.replace("--subject authorized", "--subject X\\;true", 1) + " --verify-only",
+            self.BASE.replace("python3 ", "./python3 ", 1) + " --verify-only",
+            self.BASE + " --verify-only '",
         ):
             with self.subTest(command=command):
                 self.assertIsNone(hook.verify_only_args(command))

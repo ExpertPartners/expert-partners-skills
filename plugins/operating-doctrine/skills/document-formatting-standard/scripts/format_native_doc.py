@@ -1840,7 +1840,10 @@ def format_doc(api, document_id, rulebook_id, name, parent, sections=None, exact
     # The Rulebook may format itself only section by section, against the policy pinned by
     # this run's version-checked read, so a style write can never change the rules it applies.
     self_authority = document_id == rulebook_id
-    require(not (sections and exact_paragraph), "Choose heading sections or one exact paragraph")
+    require(
+        not (sections and exact_paragraph is not None),
+        "Choose heading sections or one exact paragraph",
+    )
     require(
         not self_authority or sections or exact_paragraph,
         "The Rulebook formats itself only in scoped sections: name each changed section "
@@ -2040,7 +2043,10 @@ def verify_scope(api, document_id, rulebook_id, name, parent, sections=None, exa
         isinstance(name, str) and name.strip() == name and name and "\n" not in name,
         "Resolve the current canonical document name before verifying",
     )
-    require(not (sections and exact_paragraph), "Choose heading sections or one exact paragraph")
+    require(
+        not (sections and exact_paragraph is not None),
+        "Choose heading sections or one exact paragraph",
+    )
     require(
         sections or exact_paragraph is not None,
         "Verify-only checks a named scope: pass --section-prefix or --exact-paragraph; "

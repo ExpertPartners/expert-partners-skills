@@ -870,11 +870,47 @@ def formatter_args(command):
         return None
 
 
+# Characters that expand, split, chain, redirect or comment when left unquoted,
+# so a token list from shlex no longer matches what the shell would run.
+UNQUOTED_SHELL_SYNTAX = set(";&|<>(){}[]*?!#~")
+VERIFY_ONLY_PYTHON = re.compile(
+    r"(?:/usr/bin/|/usr/local/bin/|/opt/homebrew/bin/)?python3(?:\.\d+)?"
+)
+
+
+def unquoted_characters(command):
+    """Characters outside single or double quotes, or None for an unterminated quote."""
+    found, quote, escaped = set(), None, False
+    for character in command:
+        if escaped:
+            escaped = False
+        elif character == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if character == quote:
+                quote = None
+        elif character in ("'", '"'):
+            quote = character
+        else:
+            found.add(character)
+    return None if quote or escaped else found
+
+
 def verify_only_args(command):
     """A canonical scoped --verify-only run: it reads and exports the Doc but never writes."""
+    # The exemption is only sound when the shell runs exactly the formatter with
+    # these literal arguments: any substitution, chaining, redirection, comment,
+    # glob or brace expansion could run something else or drop --verify-only.
+    if re.search(r"[$`\\\n\r]", command):
+        return None
+    unquoted = unquoted_characters(command)
+    if unquoted is None or unquoted & UNQUOTED_SHELL_SYNTAX:
+        return None
     try:
         parts = shlex.split(command)
     except ValueError:
+        return None
+    if not parts or not VERIFY_ONLY_PYTHON.fullmatch(parts[0]):
         return None
     if parts.count("--verify-only") != 1:
         return None
