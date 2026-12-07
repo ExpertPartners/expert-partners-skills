@@ -34,7 +34,10 @@ current_release() {
   local p="$1" d best="" best_t=0 t
   for d in "$CACHE"/"$MARKETPLACE"-*/"$p"-*/*; do
     [[ -d "$d" && ! -L "$d" ]] || continue
-    t="$(stat -f %m "$d" 2>/dev/null || stat -c %Y "$d")"
+    # BSD stat (macOS) first; GNU stat -f prints filesystem status, so check the result.
+    t="$(stat -f %m "$d" 2>/dev/null)"
+    [[ "$t" =~ ^[0-9]+$ ]] || t="$(stat -c %Y "$d" 2>/dev/null)"
+    [[ "$t" =~ ^[0-9]+$ ]] || continue
     (( t > best_t )) && { best="$d"; best_t="$t"; }
   done
   printf '%s' "$best"
