@@ -50,25 +50,41 @@ for p in "${PLUGINS[@]}"; do
   while IFS= read -r d; do before+=("$p|$d"); done < <(releases "$p")
 done
 
+declare -a made=()
+
 heal() {
-  # Point every release path that existed before the update, and is now gone, at the
-  # plugin's current release. Prints one line per alias made; returns 1 if a removed
-  # path has no current release in its folder (only reported when $1 is "report").
-  local entry p d cur rc=0
+  # Point every release path that existed before the update, and is now gone or a
+  # dangling alias, at the plugin's current release. In the final pass ($1 = report),
+  # also re-point aliases this run made mid-update, since droid may have finished in a
+  # different folder than the newest one seen while it ran, and report any removed path
+  # that has no current release in its folder.
+  local entry p d cur rc=0 m
+  (( ${#before[@]} )) || return 0
   for entry in "${before[@]}"; do
     p="${entry%%|*}" d="${entry#*|}"
-    [[ -e "$d" || -L "$d" ]] && continue
+    if [[ -L "$d" ]]; then
+      if [[ -e "$d" ]]; then
+        [[ "${1:-}" == report ]] || continue
+        for m in ${made[@]+"${made[@]}"}; do [[ "$m" == "$d" ]] && break; done
+        [[ "$m" == "$d" ]] || continue
+      fi
+    elif [[ -e "$d" ]]; then
+      continue
+    fi
     cur="$(current_release "$p")"
     if [[ -z "$cur" || "$cur" == "$d" || "$(dirname "$cur")" != "$(dirname "$d")" ]]; then
       [[ "${1:-}" == report ]] && echo "factory-update: $p release $(basename "$d") was removed and no current release shares its folder" >&2
       rc=1
       continue
     fi
-    ln -s "$(basename "$cur")" "$d" 2>/dev/null && echo "factory-update: kept $(basename "$d") running sessions on $(basename "$cur")"
+    [[ -L "$d" && "$(readlink "$d")" == "$(basename "$cur")" ]] && continue
+    if ln -sfn "$(basename "$cur")" "$d" 2>/dev/null; then
+      made+=("$d")
+      echo "factory-update: kept $(basename "$d") running sessions on $(basename "$cur")"
+    fi
   done
   return "$rc"
 }
-
 "$DROID" plugin marketplace update "$MARKETPLACE" || { echo "factory-update: marketplace update failed" >&2; exit 1; }
 
 # `droid plugin update` removes the old release folder before it exits, and running
@@ -83,12 +99,17 @@ heal() {
   exit "$rc"
 ) &
 updater=$!
+# Without job control the background updater ignores SIGINT, and killing it mid-update
+# could leave the plugin half-installed. On interrupt, keep healing until it finishes.
+trap 'echo "factory-update: interrupt received, finishing the update so running sessions keep their hooks" >&2; interrupted=1' INT TERM
+interrupted=0
 while kill -0 "$updater" 2>/dev/null; do
   heal 2>/dev/null || true
   sleep "${FACTORY_UPDATE_POLL:-0.05}"
 done
 wait "$updater"; status=$?
-
+trap - INT TERM
+(( interrupted )) && status=130
 heal report || status=1
 for p in "${PLUGINS[@]}"; do
   cur="$(current_release "$p")"
