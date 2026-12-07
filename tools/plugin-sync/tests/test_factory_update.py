@@ -21,6 +21,10 @@ STUB = textwrap.dedent('''\
       plugin_dir="$FACTORY_PLUGIN_CACHE/expert-partners-skills-ab/operating-doctrine-cd"
       mkdir -p "$plugin_dir/new222/hooks" && echo new > "$plugin_dir/new222/hooks/native_save.py"
       rm -rf "$plugin_dir/old111"
+      if [[ -n "${STUB_LINGER:-}" ]]; then
+        sleep "$STUB_LINGER"
+        if [[ -f "$plugin_dir/old111/hooks/native_save.py" ]]; then echo resolved; else echo missing; fi > "$STUB_PROBE"
+      fi
     fi
 ''')
 
@@ -69,6 +73,12 @@ class FactoryUpdateTests(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("current release new222", result.stdout)
+
+    def test_a_removed_release_resolves_while_the_update_is_still_running(self):
+        probe = Path(self.tmp.name) / "probe"
+        result = self.run_script(STUB_LINGER="1", STUB_PROBE=str(probe))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(probe.read_text().strip(), "resolved")
 
     def test_a_failed_update_is_reported_and_nothing_is_aliased(self):
         result = self.run_script(STUB_FAIL="1")
