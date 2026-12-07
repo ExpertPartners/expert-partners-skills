@@ -646,6 +646,8 @@ class VerifyOnlyTests(unittest.TestCase):
         out = []
         with (
             patch.object(sys, "argv", argv),
+            # The CLI checks its PDF dependency first; CI need not install it.
+            patch.dict(sys.modules, {"pypdf": types.SimpleNamespace()}),
             patch.object(fmt, "Google", return_value=api),
             patch.object(fmt, "verify_pdf"),
             patch.object(fmt, "format_doc", side_effect=AssertionError("format_doc called")),
@@ -680,6 +682,8 @@ class VerifyOnlyTests(unittest.TestCase):
         errors = []
         with (
             patch.object(sys, "argv", argv),
+            # The CLI checks its PDF dependency first; CI need not install it.
+            patch.dict(sys.modules, {"pypdf": types.SimpleNamespace()}),
             patch.object(fmt, "Google", return_value=api),
             patch.object(fmt, "verify_pdf"),
             patch("builtins.print", side_effect=lambda *a, **k: errors.append(a[0])),
