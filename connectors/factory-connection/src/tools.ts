@@ -125,18 +125,23 @@ function handoffMessage(a: { text: string; handoff?: z.infer<typeof operationalH
 	].join("\n");
 }
 
-/** How far back a receipt check reads: up to 10 pages of the newest 100 user messages (Factory's page maximum). A reference is
- * unique, so a legitimate retry is always recent; the window is stated, never claimed to be unbounded. */
-const RECEIPT_PAGES = 10;
+/** How far back a receipt check reads. Busy owners receive large hook-context user messages (a 100 message
+ * page can be over 2 MB), so the window is the 100 newest user messages in pages of 25, within a 6 second
+ * budget. A reference is unique and a legitimate retry is always recent. The window is stated, never claimed
+ * to be unbounded. Running out of budget narrows the window; a failed read refuses to send. */
+const RECEIPT_PAGE = 25;
+const RECEIPT_PAGES = 4;
+const RECEIPT_BUDGET_MS = 6000;
 
 /** The recipient's stored copy of one handoff, found by its reference on the message's first line.
  * Read-only. A hit proves presence; a miss proves absence only inside the window above. */
 async function findHandoffReceipt(f: Pick<Factory, "call">, sessionId: string, reference: string) {
 	const marker = `Operational handoff ${reference}`;
+	const deadline = Date.now() + RECEIPT_BUDGET_MS;
 	let cursor: string | undefined;
-	for (let page = 0; page < RECEIPT_PAGES; page++) {
+	for (let page = 0; page < RECEIPT_PAGES && (page === 0 || Date.now() < deadline); page++) {
 		const d = await retryTransientRead(() =>
-			f.call<any>("GET", `/api/v0/sessions/${sessionId}/messages`, { query: { limit: 100, role: "user", cursor } }));
+			f.call<any>("GET", `/api/v0/sessions/${sessionId}/messages`, { query: { limit: RECEIPT_PAGE, role: "user", cursor } }));
 		if (!Array.isArray(d?.messages)) throw new Error("Recipient history unavailable");
 		for (const m of d.messages) {
 			const text = messageText(m, 200000);
@@ -830,9 +835,11 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 									detail:{status:"reference_conflict",reference:handoff.reference,recordUrl:handoff.recordUrl,recipientUrl:`https://app.factory.ai/sessions/${a.sessionId}`,messageId:prior.messageId}};
 							return {ok:true as const,status:200,result:handoffReceipt("already_delivered", a, prior.messageId)};
 						}
-					} catch {
+					} catch (e) {
+						// Name the failing read by status or error class only. Upstream bodies never come back.
+						const cause = e instanceof FactoryError ? `Factory ${e.status}` : e instanceof Error ? e.name : "unknown";
 						return {ok:false as const,status:503,error:"Could not confirm this handoff reference is unused in the recipient thread. Nothing was sent. Retry; a stored copy is never duplicated.",
-							detail:{status:"not_sent",reason:"receipt_check_unavailable",reference:handoff.reference,recordUrl:handoff.recordUrl,recipientUrl:`https://app.factory.ai/sessions/${a.sessionId}`}};
+							detail:{status:"not_sent",reason:"receipt_check_unavailable",cause,reference:handoff.reference,recordUrl:handoff.recordUrl,recipientUrl:`https://app.factory.ai/sessions/${a.sessionId}`}};
 					}
 				}
 			}

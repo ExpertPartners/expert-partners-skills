@@ -203,7 +203,7 @@ test("operational handoffs retain details in the recipient thread and separate s
   if (url.pathname.endsWith("/messages")) {
    if (historyDown) return Response.json({}, { status: 500 });
    if (Number(url.searchParams.get("limit")) > 100) return Response.json({ message: "Limit must be a number between 1 and 100" }, { status: 400 });
-   if (url.searchParams.get("limit") === "100") assert.equal(url.searchParams.get("role"), "user");
+   if (url.searchParams.get("limit") === "25") assert.equal(url.searchParams.get("role"), "user");
    return Response.json({ messages: hideStored ? [] : [...store.values()].map((body, i) => (
     { id: `stored-${i}`, role: "user", createdAt: 0, content: [{ type: "text", text: body }] })) });
   }
