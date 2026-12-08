@@ -534,9 +534,7 @@ class WorkPreflightTests(unittest.TestCase):
         policy = self._client_policy()
         with (
             tempfile.TemporaryDirectory() as directory,
-            patch.dict(
-                os.environ, {"HOME": directory, "EP_WORK_PREFLIGHT_FRESH_SECONDS": "0"}
-            ),
+            patch.dict(os.environ, {"HOME": directory, "EP_WORK_PREFLIGHT_FRESH_SECONDS": "0"}),
         ):
             self._client_home(directory)
             process, request = self._live_read(policy)
