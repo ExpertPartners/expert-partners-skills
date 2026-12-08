@@ -8,11 +8,13 @@ export class FactoryError extends Error {
 	status: number;
 	body: unknown;
 	path: string;
-	constructor(status: number, body: unknown, path: string) {
+	retryAfter: string | null;
+	constructor(status: number, body: unknown, path: string, retryAfter: string | null = null) {
 		super(`Factory API ${status} on ${path}`);
 		this.status = status;
 		this.body = body;
 		this.path = path;
+		this.retryAfter = retryAfter;
 	}
 }
 
@@ -52,7 +54,7 @@ export class Factory {
 		} catch {
 			/* keep raw text */
 		}
-		if (!res.ok) throw new FactoryError(res.status, data, `${method} ${url.pathname}`);
+		if (!res.ok) throw new FactoryError(res.status, data, `${method} ${url.pathname}`, res.headers.get("Retry-After"));
 		return data as T;
 	}
 }
