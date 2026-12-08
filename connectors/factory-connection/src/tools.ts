@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { legacyIntent, postMessageQuarantine, validPolicy, workPreflight } from "./work-preflight.ts";
 import { orderedWorkPolicy } from "./ordered-work-policy.ts";
+import { retryTransientRead } from "./read-retry.ts";
 import { HubHealthRefreshError, refreshHubSystemHealth, type HubHealthRefreshEnv } from "./hub-health-refresh.ts";
 import {
 	type Computer,
@@ -122,6 +123,29 @@ function handoffMessage(a: { text: string; handoff?: z.infer<typeof operationalH
 		"",
 		a.text,
 	].join("\n");
+}
+
+/** The recipient's stored copy of one handoff, found by its unique reference in the first line.
+ * Read-only and bounded to the newest 100 user messages, so it proves presence, never absence. */
+async function findHandoffReceipt(f: Pick<Factory, "call">, sessionId: string, reference: string) {
+	const d = await retryTransientRead(() =>
+		f.call<any>("GET", `/api/v0/sessions/${sessionId}/messages`, { query: { limit: 100, role: "user" } }));
+	if (!Array.isArray(d?.messages)) throw new Error("Recipient history unavailable");
+	const marker = `Operational handoff ${reference}`;
+	const hit = d.messages.find((m: any) => messageText(m, 200000).split("\n").some((line) => line.trim() === marker));
+	return hit ? { messageId: typeof hit.id === "string" ? hit.id : undefined } : undefined;
+}
+
+function handoffReceipt(status: string, a: { sessionId: string; handoff: z.infer<typeof operationalHandoff> }, messageId?: string) {
+	return {
+		status,
+		acknowledgement: "unverified",
+		outcome: "unverified",
+		reference: a.handoff.reference,
+		recordUrl: a.handoff.recordUrl,
+		recipientUrl: `https://app.factory.ai/sessions/${a.sessionId}`,
+		...(messageId ? { messageId } : {}),
+	};
 }
 
 function messageBody(a: { text: string; images?: any[]; files?: any[]; computerId?: string; sender?: any }) {
@@ -395,7 +419,7 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: "post_message",
 		description:
-			"Send to the exact existing owner. For operational work include a unique reference, existing record and next action. Submitted is not acknowledged or completed. Before calling an assignment undelivered or resending, check the exact recipient's paginated read_messages and existing record for the stored receipt and a distinct owner acknowledgement. Recover held work first. Never resend a delivered or unresolved handoff.",
+			"Send to the exact existing owner. For operational work include a unique reference, existing record and next action. Submitted is not acknowledged or completed. Before calling an assignment undelivered or resending, check the exact recipient's paginated read_messages and existing record for the stored receipt and a distinct owner acknowledgement. Recover held work first. A handoff reference is sent once: resending the same reference returns the stored copy (already_delivered) and a response lost after storage is reconciled to delivered_receipt_verified, so never resend with a new reference.",
 		schema: z.object({
 			sessionId: id,
 			text: z.string(),
@@ -410,15 +434,7 @@ export const TOOLS: ToolDef[] = [
 			const result = await f.call("POST", `/api/v0/sessions/${a.sessionId}/messages`, {
 				body: messageBody({ ...a, text: handoffMessage(a) }),
 			});
-			return {
-				status: "submitted",
-				acknowledgement: "unverified",
-				outcome: "unverified",
-				reference: a.handoff.reference,
-				recordUrl: a.handoff.recordUrl,
-				recipientUrl: `https://app.factory.ai/sessions/${a.sessionId}`,
-				...(typeof result?.messageId === "string" ? { messageId: result.messageId } : {}),
-			};
+			return handoffReceipt("submitted", { sessionId: a.sessionId, handoff: a.handoff }, typeof result?.messageId === "string" ? result.messageId : undefined);
 		},
 	},
 	{
@@ -736,7 +752,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 	if (!parsed.success) return { ok: false as const, status: 400, error: parsed.error.message };
 	const factory = new Factory(env.FACTORY_API_KEY);
 	const handoff = name === "post_message" ? parsed.data.handoff as z.infer<typeof operationalHandoff> | undefined : undefined;
-	let handoffSubmissionStarted = false;
+	let submissionStarted = false;
 	try {
 		if (["create_session", "post_message", "start_and_watch", "work_preflight"].includes(name)) {
 			const a = parsed.data as any;
@@ -745,7 +761,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 			let policy = seed;
 			if (env.WORK_POLICY_LIVE === "required" && !env.GOOGLE_SA_KEY) return {ok: false as const, status: 503, error: "Live policy credentials unavailable; stale policy is never used."};
 			if (env.GOOGLE_SA_KEY) {
-				try { policy = await orderedWorkPolicy(seed, env.GOOGLE_SA_KEY, factory); }
+				try { policy = await orderedWorkPolicy(seed, env.GOOGLE_SA_KEY, factory, undefined, undefined, { evidence: name !== "post_message" }); }
 				catch (e) {
 					// Name the refusal when it is one of this check's own fixed messages, so a data fault is not mistaken for an outage. No upstream bodies or secrets are echoed.
 					const own = e instanceof Error && /^(Incomplete owning|Conflicting duplicate|Owning record|Invalid live|Invalid owning|Existing )/.test(e.message) ? ` Reason: ${e.message}.` : "";
@@ -771,30 +787,61 @@ export async function runTool(name: string, args: unknown, env: ToolEnv) {
 				if (!/^[\w-]+$/.test(a.sessionId)) return {ok:false as const,status:400,error:"Invalid Factory session ID."};
 				// Gap dispositions establish capability ownership, not whether a recipient exists.
 				// Look up the exact ID, including CTB, without depending on a title or a recent-list window.
-				const target = await factory.call("GET", `/api/v0/sessions/${a.sessionId}`);
+				const target = await retryTransientRead(() => factory.call("GET", `/api/v0/sessions/${a.sessionId}`));
 				if (target?.sessionId !== a.sessionId)
 					return {ok:false as const,status:503,error:"Factory did not verify the requested session."};
 				if (target.sessionSettings?.archivedAt || target.archivedAt)
 					return {ok:false as const,status:409,error:"The target Factory session is archived."};
+				if (handoff) {
+					// One reference is one handoff. A stored copy is returned, never sent again; if the
+					// recipient cannot be read, nothing is sent, so a retry can never duplicate.
+					try {
+						const prior = await findHandoffReceipt(factory, a.sessionId, handoff.reference);
+						if (prior) return {ok:true as const,status:200,result:handoffReceipt("already_delivered", a, prior.messageId)};
+					} catch {
+						return {ok:false as const,status:503,error:"Could not confirm this handoff reference is unused in the recipient thread. Nothing was sent. Retry; a stored copy is never duplicated.",
+							detail:{status:"not_sent",reason:"receipt_check_unavailable",reference:handoff.reference,recordUrl:handoff.recordUrl,recipientUrl:`https://app.factory.ai/sessions/${a.sessionId}`}};
+					}
+				}
 			}
 			if (!intent && ["create_session", "start_and_watch"].includes(name) && [a.firstMessage, a.message].some(x => typeof x === "string" && x.trim())) {
 				return {ok:false as const,status:409,error:"New assignments require an explicit reconciled work intent before a session starts.",detail:{code:"NEW_WORK_PREFLIGHT_REQUIRED",checks:policy.checks}};
 			}
 		}
-		handoffSubmissionStarted = !!handoff;
+		submissionStarted = name === "post_message";
 		const result = await t.run(parsed.data, factory, env);
 		return { ok: true as const, status: 200, result };
 	} catch (e) {
+		// A definite Factory rejection (4xx other than a timeout) stored nothing. Anything else after
+		// the POST began may have been stored, so it is reconciled by reading, never by resending.
+		const rejected = e instanceof FactoryError && e.status >= 400 && e.status < 500 && e.status !== 408;
+		const uncertain = submissionStarted && !rejected;
 		if (handoff) {
+			const sessionId = parsed.data.sessionId as string;
+			if (uncertain) {
+				try {
+					const stored = await findHandoffReceipt(factory, sessionId, handoff.reference);
+					if (stored) return { ok: true as const, status: 200, result: handoffReceipt("delivered_receipt_verified", { sessionId, handoff }, stored.messageId) };
+				} catch { /* Still unverified; the retry-safe check above protects a later resend. */ }
+			}
 			const status = e instanceof FactoryError && e.status !== 401 ? e.status : 502;
 			return {
 				ok: false as const, status,
-				error: handoffSubmissionStarted
-					? "Factory did not confirm submission. Paginate the exact recipient thread and check the existing record for this reference. Do not resend while uncertain."
-					: "Factory could not verify the recipient. No handoff was sent.",
-				detail: { status: handoffSubmissionStarted ? "uncertain" : "not_sent",
+				error: uncertain
+					? "Factory did not confirm submission. Read the exact recipient thread for this reference before acting. Resending the same reference is safe: a stored copy is returned, never duplicated."
+					: submissionStarted
+						? "Factory rejected the handoff and stored nothing. Correct the cause, then resend the same reference."
+						: "Factory could not verify the recipient. No handoff was sent.",
+				detail: { status: uncertain ? "uncertain" : "not_sent",
 					reference: handoff.reference, recordUrl: handoff.recordUrl,
-					recipientUrl: `https://app.factory.ai/sessions/${parsed.data.sessionId}` },
+					recipientUrl: `https://app.factory.ai/sessions/${sessionId}` },
+			};
+		}
+		if (uncertain && !(e instanceof HubHealthRefreshError)) {
+			return {
+				ok: false as const, status: e instanceof FactoryError && e.status !== 401 ? e.status : 502,
+				error: "Factory did not confirm submission. Read the recipient's recent messages for this text before resending.",
+				detail: { status: "uncertain", recipientUrl: `https://app.factory.ai/sessions/${parsed.data.sessionId}` },
 			};
 		}
 		if (e instanceof HubHealthRefreshError) {

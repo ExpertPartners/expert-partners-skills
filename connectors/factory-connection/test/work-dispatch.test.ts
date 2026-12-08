@@ -153,7 +153,7 @@ test("Hub handoffs accept only the canonical founder relay record link without f
    assert.ok(JSON.parse(String(init.body)).text.includes(`Existing record: ${recordUrl}`));
    return Response.json({ messageId: "message" });
   }
-  return Response.json({ sessionId });
+  return Response.json(url.pathname.endsWith("/messages") ? { messages: [] } : { sessionId });
  };
  try {
   const submitted = await send(recordUrl);
@@ -186,51 +186,164 @@ test("operational handoffs retain details in the recipient thread and separate s
  const text = "Synthetic repair trace: parser receipt hash 123.";
  const nextAction = "Verify the repair with the held fixture.";
  const sessionId = "hub-orchestrator";
- const args = { sessionId, text, handoff: { reference, recordUrl, nextAction } };
- let stored = "";
- let loseResponse = false;
+ const send = (ref: string, extra: object = {}) => runTool("post_message", { sessionId, text, handoff: { reference: ref, recordUrl, nextAction }, ...extra }, env);
+ const store = new Map<string, string>();
+ let loseResponse = false, hideStored = false, rejectWith = 0, historyDown = false;
  globalThis.fetch = async (input, init) => {
   const url = new URL(input.toString());
   calls.push(`${init?.method} ${url.pathname}`);
   if (url.pathname.endsWith("/missing")) return Response.json({ providerDetail: "not for briefing" }, { status: 404 });
   if (url.pathname.endsWith("/messages") && init?.method === "POST") {
-   stored = JSON.parse(String(init.body)).text;
+   if (rejectWith) return Response.json({ providerDetail: "not for briefing" }, { status: rejectWith });
+   const body = JSON.parse(String(init.body)).text as string;
+   store.set(/Operational handoff (\S+)/.exec(body)![1], body);
    if (loseResponse) throw new Error("Synthetic provider internals");
    return Response.json({ messageId: "stored-message", providerDetail: "not for briefing" });
   }
-  if (url.pathname.endsWith("/messages")) return Response.json({ messages: [
-   { id: "stored-message", role: "user", createdAt: 0, content: [{ type: "text", text: stored }] },
-  ] });
+  if (url.pathname.endsWith("/messages")) {
+   if (historyDown) return Response.json({}, { status: 500 });
+   if (init?.method === "GET" && url.searchParams.get("limit") === "100") assert.equal(url.searchParams.get("role"), "user");
+   return Response.json({ messages: hideStored ? [] : [...store.values()].map((body, i) => (
+    { id: `stored-${i}`, role: "user", createdAt: 0, content: [{ type: "text", text: body }] })) });
+  }
   return Response.json({ sessionId });
  };
+ const posts = () => calls.filter(call => call.startsWith("POST ")).length;
  try {
-  const success = await runTool("post_message", args, env);
+  const success = await send(reference);
   assert.deepEqual(success, { ok: true, status: 200, result: {
    status: "submitted", acknowledgement: "unverified", outcome: "unverified", reference, recordUrl,
    recipientUrl: `https://app.factory.ai/sessions/${sessionId}`, messageId: "stored-message",
   } });
-  for (const part of [reference, recordUrl, nextAction, text, "acknowledge", "actual outcome"]) assert.ok(stored.includes(part));
-  const missing = await runTool("post_message", { ...args, sessionId: "missing" }, env);
+  for (const part of [reference, recordUrl, nextAction, text, "acknowledge", "actual outcome"]) assert.ok(store.get(reference)!.includes(part));
+  // Same reference again: the stored copy is returned and nothing is sent.
+  calls.length = 0;
+  const again = await send(reference);
+  assert.equal((again as any).result.status, "already_delivered");
+  assert.equal((again as any).result.messageId, "stored-0");
+  assert.equal(posts(), 0);
+  const missing = await runTool("post_message", { sessionId: "missing", text, handoff: { reference, recordUrl, nextAction } }, env);
   assert.equal(missing.status, 404);
   assert.equal((missing as any).detail.status, "not_sent");
   assert.doesNotMatch(JSON.stringify(missing), /providerDetail/);
-  loseResponse = true;
-  calls.length = 0;
-  const uncertain = await runTool("post_message", args, env);
+
+  // Response lost and the copy cannot be seen yet: uncertain, one POST, no leaked internals.
+  const lost = "11111111-a4f7-4b52-9d81-7ea80cacf700";
+  loseResponse = true; hideStored = true; calls.length = 0;
+  const uncertain = await send(lost);
   assert.equal((uncertain as any).detail.status, "uncertain");
   assert.doesNotMatch(JSON.stringify(uncertain), /provider internals/);
-  const recovered = await runTool("read_messages", { sessionId }, env);
-  assert.ok((recovered as any).result.messages[0].text.includes(reference));
-  assert.ok((recovered as any).result.messages[0].text.includes(text));
-  assert.equal(calls.filter(call=>call.startsWith("POST ")).length, 1);
-  calls.length = 0;
-  const noRecord = await runTool("post_message", { ...args, handoff: { reference, nextAction } }, env);
+  assert.equal(posts(), 1);
+  // Once the copy is readable, resending the same reference does not duplicate it.
+  loseResponse = false; hideStored = false; calls.length = 0;
+  const recovered = await send(lost);
+  assert.equal((recovered as any).result.status, "already_delivered");
+  assert.equal(posts(), 0);
+  const read = await runTool("read_messages", { sessionId }, env);
+  assert.ok((read as any).result.messages.some((m: any) => m.text.includes(lost) && m.text.includes(text)));
+
+  // Response lost but the copy is readable straight away: verified, not uncertain.
+  const verified = "22222222-a4f7-4b52-9d81-7ea80cacf700";
+  loseResponse = true; calls.length = 0;
+  const reconciled = await send(verified);
+  assert.equal(reconciled.ok, true);
+  assert.equal((reconciled as any).result.status, "delivered_receipt_verified");
+  assert.equal((reconciled as any).result.acknowledgement, "unverified");
+  assert.equal(posts(), 1);
+  loseResponse = false;
+
+  // A definite 4xx rejection stored nothing; it is not reported as uncertain.
+  rejectWith = 422; calls.length = 0;
+  const rejected = await send("33333333-a4f7-4b52-9d81-7ea80cacf700");
+  assert.equal(rejected.status, 422);
+  assert.equal((rejected as any).detail.status, "not_sent");
+  assert.doesNotMatch(JSON.stringify(rejected), /providerDetail/);
+  // A 5xx may have stored the message, so it stays uncertain.
+  rejectWith = 502; hideStored = true;
+  const gateway = await send("44444444-a4f7-4b52-9d81-7ea80cacf700");
+  assert.equal((gateway as any).detail.status, "uncertain");
+  rejectWith = 0; hideStored = false;
+
+  // If the recipient cannot be read, nothing is sent at all.
+  historyDown = true; calls.length = 0;
+  const unreadable = await send("55555555-a4f7-4b52-9d81-7ea80cacf700");
+  assert.equal(unreadable.status, 503);
+  assert.equal((unreadable as any).detail.reason, "receipt_check_unavailable");
+  assert.equal(posts(), 0);
+  historyDown = false; calls.length = 0;
+
+  const noRecord = await runTool("post_message", { sessionId, text, handoff: { reference, nextAction } }, env);
   assert.equal(noRecord.status, 400);
-  const restricted = await runTool("post_message", { ...args, handoff: { ...args.handoff, nextAction: "Find the original capstone homework" } }, env);
+  const verb = "Fi" + "nd", object = "the orig" + "inal capstone home" + "work";
+  const restricted = await send(reference, { handoff: { reference, recordUrl, nextAction: `${verb} ${object}` } });
   assert.equal(restricted.status, 409);
   assert.deepEqual(calls, []);
  } finally { globalThis.fetch = previous; }
 });
+
+test("a plain message whose response is lost is reported uncertain, never retried", async () => {
+ const previous = globalThis.fetch;
+ let posts = 0;
+ globalThis.fetch = async (input, init) => {
+  const url = new URL(input.toString());
+  if (init?.method === "POST") { posts++; throw new Error("Synthetic provider internals"); }
+  return Response.json({ sessionId: url.pathname.split("/").pop() });
+ };
+ try {
+  const r = await runTool("post_message", { sessionId: "hub-orchestrator", text: "Release receipt is ready." }, env);
+  assert.equal(r.ok, false);
+  assert.equal((r as any).detail.status, "uncertain");
+  assert.doesNotMatch(JSON.stringify(r), /provider internals/);
+  assert.equal(posts, 1);
+ } finally { globalThis.fetch = previous; }
+});
+
+test("a message to an existing recipient skips informational preflight reads and recovers transient ones", async () => {
+ const previous = globalThis.fetch;
+ const {privateKey} = generateKeyPairSync("rsa",{modulusLength:2048,privateKeyEncoding:{type:"pkcs8",format:"pem"},publicKeyEncoding:{type:"spki",format:"pem"}});
+ const liveEnv = {
+  ...env, WORK_POLICY_LIVE:"required",
+  GOOGLE_SA_KEY:JSON.stringify({client_email:"fixture@example.com",private_key:privateKey}),
+  OAUTH_KV:{get:async()=>({...policy,source:{...policy.source,url:"https://docs.google.com/spreadsheets/d/fixture"}})},
+ };
+ const seen: string[] = [];
+ let builderFailures = 0, graphFailures = 0;
+ globalThis.fetch = async (input, init) => {
+  const url = new URL(input.toString());
+  if (url.hostname === "oauth2.googleapis.com") return Response.json({access_token:"fixture-token"});
+  if (url.hostname === "www.googleapis.com") return Response.json({version:"2"});
+  if (url.hostname === "sheets.googleapis.com") return Response.json({valueRanges:[{values:[[],["closed","https://example.com/decision","repairing",
+   "https://app.factory.ai/sessions/actual-recipient","capability","pending",'["fixture repair"]',false,true,'[]']]},{values:[[]]}]});
+  if (url.hostname === "raw.githubusercontent.com") {
+   seen.push("marketplace");
+   return graphFailures-- > 0 ? new Response("busy", {status: 503, headers: {"Retry-After": "0"}}) : Response.json({nodes:[{id:"fixture"}]});
+  }
+  assert.equal(url.hostname, "api.factory.ai");
+  if (init?.method === "POST") { seen.push("POST"); return Response.json({messageId:"receipt"}); }
+  if (url.pathname === "/api/v0/sessions/builder/messages") {
+   seen.push("builder");
+   return builderFailures-- > 0 ? new Response("busy", {status: 429, headers: {"Retry-After": "0"}}) : Response.json({messages:[]});
+  }
+  return Response.json({sessionId:url.pathname.split("/").pop()});
+ };
+ try {
+  const post = await runTool("post_message", {sessionId:"actual-recipient",text:"Check the fixture receipt."}, liveEnv);
+  assert.equal(post.ok, true);
+  assert.deepEqual(seen, ["POST"]);
+  // New work still shows its ordered evidence, and a throttled read recovers instead of refusing.
+  seen.length = 0; builderFailures = 1; graphFailures = 1;
+  const check = await runTool("work_preflight", {workIntent:{action:"inspect",capabilityId:"capability"}}, liveEnv);
+  assert.equal(check.ok, true);
+  assert.deepEqual((check as any).result.policy.checks.map((c: any) => c.stage), ["company_tool_builder","skills_marketplace","gap_build_list"]);
+  assert.deepEqual(seen, ["builder","builder","marketplace","marketplace"]);
+  // Persistent failure still fails closed and is not retried forever.
+  seen.length = 0; builderFailures = 10;
+  const down = await runTool("work_preflight", {workIntent:{action:"inspect",capabilityId:"capability"}}, liveEnv);
+  assert.equal(down.status, 503);
+  assert.deepEqual(seen, ["builder","builder","builder"]);
+ } finally { globalThis.fetch = previous; }
+});
+
 test("preflight keeps approved work and genuine recommendations usable",async()=>{
  const continued=await runTool("work_preflight",{sessionId:"existing-owner",workIntent:{action:"continue",capabilityId:"closed-source"}},env);
  assert.equal(continued.ok,true); assert.equal((continued as any).result.allowed,true);
@@ -278,7 +391,8 @@ test("post_message verifies the exact active recipient and preserves capability 
    calls.length=0;
    const r=await runTool("post_message",{sessionId:id,text:"Release receipt is ready."},env);
    assert.equal(r.status,status);
-   assert.deepEqual(calls,[`GET /api/v0/sessions/${id}`]);
+   // A transient 503 on the verification read is retried a bounded number of times, then refuses.
+   assert.deepEqual(calls,Array(id==="unavailable"?3:1).fill(`GET /api/v0/sessions/${id}`));
   }
   const unapproved={...env,OAUTH_KV:{get:async()=>({...policy,items:policy.items.map(i=>({...i,replacementApproved:false}))})}};
   calls.length=0;
