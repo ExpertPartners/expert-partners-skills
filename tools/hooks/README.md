@@ -12,6 +12,8 @@ The running copies on each Mac are installed locally. This folder is the source,
 
 Work preflight uses `work-preflight.py` and the shared Factory connector before source searches or replacement builds. `install-work-preflight.py --policy <private-projection>` adds the canonical hook to Factory, Claude Code and Codex without replacing unrelated hooks. The projection comes from existing owning Ledger dispositions and contains no independent work queue. Keep it private and update it when the owning dispositions or implementation owners change. Never put business record IDs or policy data in this public repository. Source closure never means implementation passed. Vendor tools that do not execute these hooks are not covered by a host installation, and an existing session is not proven refreshed by a settings write.
 
+The prompt hook `work-preflight-context.py` names only the dispositions a prompt mentions or overlaps, plus counts and one summary line per closure decision, so a prompt costs about 6 KB instead of the whole ledger (about 86 KB before December 8, 2026). Enforcement does not read that text: `closed_searches()` and the PreToolUse backstop use the live policy for every item. The full disposition for any capability is one `work_preflight` call away.
+
 ## Commands
 
 ```bash
