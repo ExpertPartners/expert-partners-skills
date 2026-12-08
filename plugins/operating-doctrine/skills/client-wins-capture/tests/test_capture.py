@@ -37,6 +37,14 @@ class CaptureTests(unittest.TestCase):
                     "person": "Synthetic participant",
                     "quote": "Synthetic contract example, not a testimonial.",
                     "kind": "client_win",
+                    "case_access": {
+                        "company": "EP",
+                        "folder": "private-test-folder",
+                        "verified": True,
+                        "source_access_preserved": True,
+                        "confidentiality": "internal_only",
+                        "evidence": "Synthetic source and destination access comparison",
+                    },
                 }
             ],
             "files": [],
@@ -54,6 +62,11 @@ class CaptureTests(unittest.TestCase):
                 "key": action["key"],
                 "revision": action["revision"],
                 "verified": True,
+                "company": action["case"]["company"],
+                "private": self.data["destinations"][0]["private"],
+                "access_preserved": True,
+                "visibility": action["case"]["visibility"],
+                "consent": action["case"]["consent"],
             }
         ]
 
@@ -173,6 +186,253 @@ class CaptureTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1)
         self.assertFalse(json.loads(result.stdout)["complete"])
+
+    def public_ep(self):
+        destination = self.data["destinations"][0]
+        destination.update(
+            private=False,
+            owner_reconciliation={
+                "company": "EP",
+                "folder": destination["folder"],
+                "authority": "company_ceo",
+                "reference": "https://example.invalid/owner-decision",
+                "verified": True,
+                "private_precondition_reconciled": True,
+            },
+        )
+        self.data["records"][0].update(
+            consent="granted", consent_evidence="Synthetic permission for this destination audience"
+        )
+        self.data["records"][0]["case_access"].update(
+            confidentiality="cleared_for_destination", consent_covers_destination=True
+        )
+
+    def test_business_lines_have_distinct_destinations(self):
+        original = copy.deepcopy(self.data["records"][0])
+        for company in ("AGI", "AGRE"):
+            destination = copy.deepcopy(self.data["destinations"][0])
+            destination.update(company=company, folder=f"synthetic-{company}")
+            self.data["destinations"].append(destination)
+            record = copy.deepcopy(original)
+            record.update(id=company, company=company)
+            record["case_access"].update(company=company, folder=destination["folder"])
+            self.data["records"].append(record)
+        result = self.run_capture()
+        self.assertEqual(len(result["actions"]), 3)
+        self.assertEqual(
+            {a["case"]["company"]: a["folder"] for a in result["actions"]},
+            {"EP": "private-test-folder", "AGI": "synthetic-AGI", "AGRE": "synthetic-AGRE"},
+        )
+
+    def test_legacy_ag_never_redirects_to_personal(self):
+        self.data["destinations"][0]["company"] = "AGI"
+        self.data["records"][0]["company"] = "AG"
+        result = self.run_capture()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(result["blocked"][0]["reason"], "destination_missing")
+        self.data["destinations"][0]["company"] = "AG"
+        self.assertEqual(self.run_capture()["destination_gaps"], ["AG"])
+
+    def test_unbound_agre_does_not_fall_back_to_agi(self):
+        self.data["destinations"][0]["company"] = "AGI"
+        self.data["records"][0]["company"] = "AGRE"
+        self.assertEqual(self.run_capture()["actions"], [])
+
+    def test_owner_reconciliation_allows_honest_public_ep_metadata(self):
+        self.public_ep()
+        result = self.run_capture()
+        self.assertEqual(result["destination_gaps"], [])
+        self.assertEqual(len(result["actions"]), 1)
+        self.assertFalse(self.data["destinations"][0]["private"])
+        self.receipt()
+        self.assertTrue(self.run_capture()["complete"])
+
+    def test_reconciliation_is_exact_verified_ep_only(self):
+        self.public_ep()
+        original = copy.deepcopy(self.data)
+        for updates in (
+            {"company": "AGI"},
+            {"folder": "wrong-folder"},
+            {"authority": "executor"},
+            {"reference": ""},
+            {"reference": "http://example.invalid/decision"},
+            {"verified": False},
+            {"verified": "true"},
+            {"private_precondition_reconciled": False},
+        ):
+            with self.subTest(updates=updates):
+                self.data = copy.deepcopy(original)
+                self.data["destinations"][0]["owner_reconciliation"].update(updates)
+                self.assertEqual(self.run_capture()["actions"], [])
+        for company in ("AGI", "AGRE"):
+            self.data = copy.deepcopy(original)
+            self.data["destinations"][0]["company"] = company
+            self.data["destinations"][0]["owner_reconciliation"]["company"] = company
+            self.data["records"][0]["company"] = company
+            self.data["records"][0]["case_access"]["company"] = company
+            self.assertEqual(self.run_capture()["actions"], [])
+
+    def test_owner_decision_is_not_case_permission(self):
+        self.public_ep()
+        original = copy.deepcopy(self.data)
+        for updates in (
+            {"consent": "unknown"},
+            {"consent": "internal_only"},
+            {"consent": "revoked"},
+            {"consent_evidence": ""},
+        ):
+            with self.subTest(updates=updates):
+                self.data = copy.deepcopy(original)
+                self.data["records"][0].update(updates)
+                self.assertEqual(self.run_capture()["actions"], [])
+        for updates in (
+            {"confidentiality": "internal_only"},
+            {"consent_covers_destination": False},
+            {"source_access_preserved": False},
+            {"verified": False},
+            {"evidence": ""},
+            {"folder": "another-folder"},
+            {"company": "AGI"},
+        ):
+            with self.subTest(updates=updates):
+                self.data = copy.deepcopy(original)
+                self.data["records"][0]["case_access"].update(updates)
+                self.assertEqual(self.run_capture()["actions"], [])
+
+    def test_case_source_restrictions_apply_to_private_destinations(self):
+        for field in ("verified", "source_access_preserved"):
+            with self.subTest(field=field):
+                original = self.data["records"][0]["case_access"][field]
+                self.data["records"][0]["case_access"][field] = False
+                self.assertEqual(self.run_capture()["actions"], [])
+                self.data["records"][0]["case_access"][field] = original
+        del self.data["records"][0]["case_access"]
+        self.assertEqual(self.run_capture()["actions"], [])
+
+    def test_public_revocation_blocks_write_and_requires_review(self):
+        self.public_ep()
+        self.receipt()
+        key = self.data["files"][0]["key"]
+        self.data["records"][0]["consent"] = "revoked"
+        result = self.run_capture()
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(result["review_required"], [key])
+
+    def test_private_history_cannot_be_broadened_by_owner_decision(self):
+        self.receipt()
+        self.public_ep()
+        result = self.run_capture()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(result["unchanged"], [])
+        self.assertEqual(result["blocked"][0]["reason"], "unverified_existing_file")
+
+    def test_legacy_or_other_company_file_is_not_rehomed(self):
+        self.receipt()
+        for company in ("AG", "AGI", "AGRE", None):
+            with self.subTest(company=company):
+                self.data["files"][0]["company"] = company
+                result = self.run_capture()
+                self.assertEqual(result["actions"], [])
+                self.assertEqual(result["unchanged"], [])
+                self.assertEqual(result["blocked"][0]["reason"], "unverified_existing_file")
+
+    def test_readback_requires_actual_access_not_only_content_revision(self):
+        self.receipt()
+        original = copy.deepcopy(self.data["files"][0])
+        for updates in (
+            {"private": False},
+            {"private": None},
+            {"access_preserved": False},
+            {"verified": False},
+        ):
+            with self.subTest(updates=updates):
+                self.data["files"][0] = dict(original, **updates)
+                result = self.run_capture()
+                self.assertFalse(result["complete"])
+                self.assertEqual(result["unchanged"], [])
+
+    def test_stable_key_survives_contract_and_permission_changes(self):
+        key = MODULE.digest(["synthetic", "example-1"])
+        before = self.run_capture()["actions"][0]
+        self.assertEqual(before["key"], key)
+        self.receipt()
+        self.data["records"][0]["case_access"]["evidence"] += " Rechecked."
+        action = self.run_capture()["actions"][0]
+        self.assertEqual(action["key"], key)
+        self.assertEqual(action["file_id"], "test-file")
+        self.assertNotEqual(before["revision"], action["revision"])
+
+    def test_honest_access_booleans_and_duplicate_routes_fail_closed(self):
+        for private in (None, "true", 1, 0):
+            with self.subTest(private=private):
+                self.data["destinations"][0]["private"] = private
+                self.assertEqual(self.run_capture()["actions"], [])
+        self.data["destinations"][0]["private"] = True
+        self.data["destinations"].append(copy.deepcopy(self.data["destinations"][0]))
+        with self.assertRaises(ValueError):
+            self.run_capture()
+
+    def test_public_owner_decision_never_hides_source_failure(self):
+        self.public_ep()
+        self.data["sources"][0]["status"] = "failed"
+        result = self.run_capture()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(result["failed_sources"], ["synthetic"])
+
+    def test_confidentiality_restriction_is_independent_of_granted_consent(self):
+        self.data["records"][0].update(consent="granted", consent_evidence="Synthetic scope")
+        action = self.run_capture()["actions"][0]
+        self.assertEqual(action["case"]["visibility"], "internal_only")
+
+    def test_nonprivate_readback_with_internal_restrictions_is_not_arrival(self):
+        self.public_ep()
+        self.receipt()
+        original = copy.deepcopy(self.data["files"][0])
+        for updates in (
+            {"visibility": "internal_only"},
+            {"visibility": None},
+            {"consent": "revoked"},
+            {"consent": "unknown"},
+            {"consent": None},
+        ):
+            with self.subTest(updates=updates):
+                self.data["files"][0] = dict(original, **updates)
+                result = self.run_capture()
+                self.assertFalse(result["complete"])
+                self.assertEqual(result["unchanged"], [])
+                self.assertEqual(result["actions"], [])
+
+    def test_unknown_and_revoked_remain_internal_on_private_readback(self):
+        for consent in ("unknown", "internal_only", "revoked"):
+            with self.subTest(consent=consent):
+                self.data["files"] = []
+                self.data["records"][0]["consent"] = consent
+                self.assertEqual(
+                    self.run_capture()["actions"][0]["case"]["visibility"], "internal_only"
+                )
+                self.receipt()
+                self.assertTrue(self.run_capture()["complete"])
+
+    def test_unbound_configured_line_is_a_gap_without_wins(self):
+        self.data["records"] = []
+        self.data["destinations"].append({"company": "AGRE"})
+        result = self.run_capture()
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["destination_gaps"], ["AGRE"])
+
+    def test_reconciliation_does_not_override_observed_destination_access(self):
+        self.public_ep()
+        original = copy.deepcopy(self.data["destinations"][0])
+        for updates in (
+            {"private": "false"},
+            {"private": None},
+            {"verified": False},
+            {"access_preserved": False},
+        ):
+            with self.subTest(updates=updates):
+                self.data["destinations"][0] = dict(original, **updates)
+                self.assertEqual(self.run_capture()["actions"], [])
 
 
 if __name__ == "__main__":
