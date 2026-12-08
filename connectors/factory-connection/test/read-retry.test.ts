@@ -22,6 +22,9 @@ test("transient reads recover within the retry limit and a definite answer is no
  assert.equal(n, 1);
  n = 0;
  assert.equal(await retryTransientRead(async () => { if (n++ < 1) throw new TypeError("fetch failed"); return "ok"; }, fast), "ok");
+ // workerd reports a lost connection as a plain Error with no status.
+ n = 0;
+ assert.equal(await retryTransientRead(async () => { if (n++ < 1) throw new Error("Network connection lost."); return "ok"; }, fast), "ok");
 });
 
 test("Retry-After is honored inside the budget and a wait that cannot fit fails closed at once", async () => {

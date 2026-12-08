@@ -202,7 +202,7 @@ test("operational handoffs retain details in the recipient thread and separate s
   }
   if (url.pathname.endsWith("/messages")) {
    if (historyDown) return Response.json({}, { status: 500 });
-   if (init?.method === "GET" && url.searchParams.get("limit") === "100") assert.equal(url.searchParams.get("role"), "user");
+   if (url.searchParams.get("limit") === "200") assert.equal(url.searchParams.get("role"), "user");
    return Response.json({ messages: hideStored ? [] : [...store.values()].map((body, i) => (
     { id: `stored-${i}`, role: "user", createdAt: 0, content: [{ type: "text", text: body }] })) });
   }
@@ -278,6 +278,67 @@ test("operational handoffs retain details in the recipient thread and separate s
   const restricted = await send(reference, { handoff: { reference, recordUrl, nextAction: `${verb} ${object}` } });
   assert.equal(restricted.status, 409);
   assert.deepEqual(calls, []);
+ } finally { globalThis.fetch = previous; }
+});
+
+test("handoff receipt lookup follows pages, matches the first line only and refuses reused or overlapping references", async () => {
+ const previous = globalThis.fetch;
+ const reference = "aaaaaaaa-a4f7-4b52-9d81-7ea80cacf700";
+ const recordUrl = "https://docs.google.com/document/d/existing-record/edit";
+ const nextAction = "Verify the repair with the held fixture.";
+ const sessionId = "hub-orchestrator";
+ const body = ["Operational handoff " + reference, "Existing record: " + recordUrl, "Next action: " + nextAction, "", "detail"].join("\n");
+ const send = (extra: Record<string, unknown> = {}) => runTool("post_message", {
+  sessionId, text: "detail", handoff: { reference, recordUrl, nextAction, ...extra },
+ }, env);
+ const row = (id: string, text: string) => ({ id, role: "user", content: [{ type: "text", text }] });
+ let storedOnSecondPage = true, posts = 0, gets = 0, gate: Promise<void> | undefined, started = false;
+ globalThis.fetch = async (input, init) => {
+  const url = new URL(input.toString());
+  if (url.pathname.endsWith("/messages") && init?.method === "POST") {
+   posts++; started = true;
+   if (gate) await gate;
+   return Response.json({ messageId: "sent" });
+  }
+  if (url.pathname.endsWith("/messages")) {
+   gets++;
+   const cursor = url.searchParams.get("cursor");
+   // A line quoting the marker in an earlier message is not a stored handoff.
+   if (!cursor) return Response.json({ messages: [row("noise", "chatter"), row("quote", `Earlier note\nOperational handoff ${reference}\n`)],
+    pagination: { hasMore: true, nextCursor: "page2" } });
+   return Response.json({ messages: storedOnSecondPage ? [row("stored", body)] : [], pagination: { hasMore: false, nextCursor: null } });
+  }
+  return Response.json({ sessionId });
+ };
+ try {
+  const found = await send();
+  assert.equal((found as any).result.status, "already_delivered");
+  assert.equal((found as any).result.messageId, "stored");
+  assert.deepEqual([posts, gets], [0, 2]);
+  const changed = await send({ nextAction: "Do something else." });
+  assert.equal(changed.status, 409);
+  assert.equal((changed as any).detail.status, "reference_conflict");
+  assert.equal(posts, 0);
+  storedOnSecondPage = false;
+  const fresh = await send();
+  assert.equal(fresh.ok, true);
+  assert.equal((fresh as any).result.status, "submitted");
+  assert.equal(posts, 1);
+  // A second call for the same reference while the first is still sending is refused, then the first completes.
+  posts = 0; started = false;
+  let release!: () => void;
+  gate = new Promise<void>(resolve => { release = resolve; });
+  const first = send();
+  while (!started) await new Promise(resolve => setTimeout(resolve, 1));
+  const overlap = await send();
+  assert.equal(overlap.status, 409);
+  assert.equal((overlap as any).detail.status, "in_progress");
+  assert.equal(posts, 1);
+  release();
+  assert.equal((await first).ok, true);
+  gate = undefined;
+  // The claim is released, so a later resend reads the recipient again instead of being refused.
+  assert.equal((await send()).ok, true);
  } finally { globalThis.fetch = previous; }
 });
 

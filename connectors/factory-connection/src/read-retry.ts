@@ -24,13 +24,13 @@ export class UpstreamReadError extends Error {
 
 type Transient = { status?: number; retryAfter?: string | null };
 
-/** A throttle, an upstream 5xx gateway failure or a dropped connection is worth another read.
- * A definite answer (404, 403, a malformed body) is not. */
+/** A throttle, an upstream gateway failure or a dropped connection is worth another read. A
+ * connection lost under workerd is a plain Error with no status, so any status-less failure is
+ * retried except a malformed body (SyntaxError). A definite answer (403, 404) is not retried. */
 function transient(error: unknown): error is Transient {
-	if (!(error instanceof Error)) return false;
+	if (!(error instanceof Error) || error instanceof SyntaxError) return false;
 	const { status } = error as Transient;
-	return status === undefined ? error.name === "TypeError" || error.name === "TimeoutError" || error.name === "AbortError"
-		: TRANSIENT_STATUSES.has(status);
+	return status === undefined || TRANSIENT_STATUSES.has(status);
 }
 
 /** Run a read, retrying only transient failures: up to `retries` more attempts inside one
