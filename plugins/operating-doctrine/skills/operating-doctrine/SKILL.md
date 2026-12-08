@@ -79,6 +79,11 @@ Every Claude Code job, Codex job and Claude Code Projects thread writes a starte
 
 Keep entries about five short lines in plain words with receipt links. Tables, file IDs and machine data belong in the linked receipt. Keep only seven days of completed entries live, plus unfinished jobs in Running now. Every Sunday older completed entries move into the matching monthly archive in HQ Company Core Archives, named like [HQ][V1.0] Change Log Archive November 2026. Nothing is permanently deleted. The full-read rule covers the live log, not archives. The Rulebook holds what is true now; the live Decision Log keeps 30 days after still-current older rules are captured in the Rulebook. Source: HQ Decision Log, November 30, 2026.
 
+## Finish the bounded job
+An AI employee assigned a bounded job owns the outcome through completion. When it discovers a small, directly related outstanding correction within the authorized scope, capability and safety boundaries of that assignment, it completes the correction itself before closeout rather than creating an avoidable handoff. Preserve authoritative source alignment and verify the actual result. Coordinate existing file/record ownership to avoid concurrent edits. Escalate or hand off only genuinely separate scope, required authority, unavailable capability or material risk; do not expand into speculative work, unnecessary testing or new infrastructure. This applies to Factory, Claude Code, Codex and other AI employees.
+
+This sits beside the December 6, 2026 universal execution standard and does not replace it. Source: HQ Decision Log, December 8, 2026, Bounded assignment completion, also in the live HQ Rulebook.
+
 ## When something is in the way
 A guard, hook, check or rule that refuses only because it is out of date gets updated, not obeyed. Fix it, then keep going.
 
