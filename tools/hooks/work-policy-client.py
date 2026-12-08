@@ -6,11 +6,48 @@ stay in memory. Failure never silently restores an old owning-record snapshot.
 
 import json
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
+import time
 import urllib.error
 import urllib.request
+
+# One live read serves every hook call that follows within this window, so a
+# burst of tool calls does not re-read an unchanged owning record each time (a
+# read costs about 4.5 seconds). A failed read is remembered for the same window
+# so the next calls fail open at once instead of each waiting out the deadline.
+# Set EP_WORK_PREFLIGHT_FRESH_SECONDS=0 to read live on every call.
+FRESH_SECONDS = 30.0
+POLICY_FILE = "work-preflight-policy.json"
+UNAVAILABLE_FILE = ".work-preflight-unavailable"
+STAGES = ["company_tool_builder", "skills_marketplace", "gap_build_list"]
+
+
+def _window():
+    try:
+        return float(os.environ.get("EP_WORK_PREFLIGHT_FRESH_SECONDS", FRESH_SECONDS))
+    except ValueError:
+        return FRESH_SECONDS
+
+
+def _age(path):
+    try:
+        return time.time() - path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def _valid(policy):
+    return (
+        isinstance(policy, dict)
+        and [x.get("stage") for x in policy.get("checks", [])] == STAGES
+        and policy.get("version") == 1
+        and bool(policy.get("source", {}).get("revision"))
+        and bool(policy.get("items"))
+    )
 
 
 def session_state_path(event):
@@ -23,7 +60,36 @@ def session_state_path(event):
 
 
 def refresh():
+    """Return the live policy, reusing a read made moments ago."""
     root = Path.home() / ".config/expert-partners"
+    window = _window()
+    if window > 0:
+        age = _age(root / POLICY_FILE)
+        if age is not None and 0 <= age < window:
+            try:
+                policy = json.loads((root / POLICY_FILE).read_text())
+            except (OSError, ValueError):
+                policy = None
+            if _valid(policy):
+                return policy
+        down = _age(root / UNAVAILABLE_FILE)
+        if down is not None and 0 <= down < window:
+            raise RuntimeError("live preflight was unavailable moments ago")
+    try:
+        policy = _live_refresh(root)
+    except BaseException:
+        # A deadline raised by the caller's alarm lands here too.
+        if window > 0:
+            try:
+                (root / UNAVAILABLE_FILE).touch()
+            except OSError:
+                pass
+        raise
+    (root / UNAVAILABLE_FILE).unlink(missing_ok=True)
+    return policy
+
+
+def _live_refresh(root):
     config = json.loads((root / "work-preflight-client.json").read_text())
     endpoint = config["endpoint"]
     if not endpoint.startswith("https://") or not endpoint.endswith("/api/tools/work_preflight"):
@@ -69,19 +135,16 @@ def refresh():
         raise
     policy = result["policy"]
     stages = [x["stage"] for x in policy["checks"]]
-    if stages != ["company_tool_builder", "skills_marketplace", "gap_build_list"]:
+    if stages != STAGES:
         raise ValueError("invalid preflight source order")
     if policy["version"] != 1 or not policy["source"]["revision"] or not policy["items"]:
         raise ValueError("incomplete owning policy")
     # Runtime view only, never an assignment or tracker. Atomic to concurrent hooks.
-    import os
-    import tempfile
-
     fd, name = tempfile.mkstemp(prefix=".work-policy-", dir=root)
     try:
         with os.fdopen(fd, "w") as output:
             json.dump(policy, output)
-        Path(name).replace(root / "work-preflight-policy.json")
+        Path(name).replace(root / POLICY_FILE)
     finally:
         Path(name).unlink(missing_ok=True)
     return policy

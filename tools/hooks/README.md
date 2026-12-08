@@ -14,6 +14,8 @@ Work preflight uses `work-preflight.py` and the shared Factory connector before 
 
 The prompt hook `work-preflight-context.py` names only the dispositions a prompt mentions or overlaps, plus counts and one summary line per closure decision, so a prompt costs about 6 KB instead of the whole ledger (about 86 KB before December 8, 2026). Enforcement does not read that text: `closed_searches()` and the PreToolUse backstop use the live policy for every item. The full disposition for any capability is one `work_preflight` call away.
 
+The live policy read is reused for 30 seconds (`EP_WORK_PREFLIGHT_FRESH_SECONDS`, 0 reads live every call), and a failed read is remembered for the same window so later calls fail open at once. Before December 8, 2026 every call that mentioned `find` or `search` re-read the unchanged record for about 4.5 seconds. Dispatch through the shared Factory connector still reads the owning record on every request.
+
 ## Commands
 
 ```bash

@@ -479,6 +479,156 @@ class WorkPreflightTests(unittest.TestCase):
                     json.loads((root / "work-preflight-policy.json").read_text()), policy
                 )
 
+    def _client_policy(self):
+        return {
+            "version": 1,
+            "source": {"revision": "current"},
+            "items": [{"id": "existing"}],
+            "checks": [
+                {"stage": name}
+                for name in ["company_tool_builder", "skills_marketplace", "gap_build_list"]
+            ],
+        }
+
+    def _client_home(self, directory):
+        root = pathlib.Path(directory) / ".config/expert-partners"
+        root.mkdir(parents=True)
+        (root / "work-preflight-client.json").write_text(
+            json.dumps(
+                {
+                    "endpoint": "https://example.com/api/tools/work_preflight",
+                    "credentialItem": "reference",
+                    "vault": "vault-reference",
+                }
+            )
+        )
+        return root
+
+    def _live_read(self, policy):
+        process = patch.object(client_module.subprocess, "run")
+        request = patch.object(client_module.urllib.request, "urlopen")
+        return process, request
+
+    def test_a_read_made_moments_ago_serves_the_calls_that_follow(self):
+        policy = self._client_policy()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"HOME": directory}),
+        ):
+            self._client_home(directory)
+            process, request = self._live_read(policy)
+            with process as run, request as urlopen:
+                run.return_value.stdout = json.dumps(
+                    {"fields": [{"id": "credential", "value": "test-only-token"}]}
+                )
+                urlopen.side_effect = lambda *a, **k: io.StringIO(
+                    json.dumps({"result": {"policy": policy}})
+                )
+                self.assertEqual(client_module.refresh(), policy)
+                self.assertEqual(client_module.refresh(), policy)
+                self.assertEqual(client_module.refresh(), policy)
+                self.assertEqual(urlopen.call_count, 1)
+                self.assertEqual(run.call_count, 1)
+
+    def test_zero_window_reads_the_owning_record_live_every_time(self):
+        policy = self._client_policy()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"HOME": directory, "EP_WORK_PREFLIGHT_FRESH_SECONDS": "0"}),
+        ):
+            self._client_home(directory)
+            process, request = self._live_read(policy)
+            with process as run, request as urlopen:
+                run.return_value.stdout = json.dumps(
+                    {"fields": [{"id": "credential", "value": "test-only-token"}]}
+                )
+                urlopen.side_effect = lambda *a, **k: io.StringIO(
+                    json.dumps({"result": {"policy": policy}})
+                )
+                client_module.refresh()
+                client_module.refresh()
+                self.assertEqual(urlopen.call_count, 2)
+
+    def test_an_aged_read_is_replaced_by_a_live_read(self):
+        policy = self._client_policy()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"HOME": directory}),
+        ):
+            root = self._client_home(directory)
+            (root / "work-preflight-policy.json").write_text(json.dumps(policy))
+            old = os.path.getmtime(root / "work-preflight-policy.json") - 600
+            os.utime(root / "work-preflight-policy.json", (old, old))
+            process, request = self._live_read(policy)
+            with process as run, request as urlopen:
+                run.return_value.stdout = json.dumps(
+                    {"fields": [{"id": "credential", "value": "test-only-token"}]}
+                )
+                urlopen.side_effect = lambda *a, **k: io.StringIO(
+                    json.dumps({"result": {"policy": policy}})
+                )
+                client_module.refresh()
+                self.assertEqual(urlopen.call_count, 1)
+
+    def test_a_snapshot_that_is_not_a_live_read_is_never_served_as_fresh(self):
+        policy = self._client_policy()
+        projection = {**policy, "checks": []}
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"HOME": directory}),
+        ):
+            root = self._client_home(directory)
+            (root / "work-preflight-policy.json").write_text(json.dumps(projection))
+            process, request = self._live_read(policy)
+            with process as run, request as urlopen:
+                run.return_value.stdout = json.dumps(
+                    {"fields": [{"id": "credential", "value": "test-only-token"}]}
+                )
+                urlopen.side_effect = lambda *a, **k: io.StringIO(
+                    json.dumps({"result": {"policy": policy}})
+                )
+                self.assertEqual(client_module.refresh(), policy)
+                self.assertEqual(urlopen.call_count, 1)
+
+    def test_a_failed_read_is_remembered_so_the_next_calls_fail_open_at_once(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"HOME": directory}),
+        ):
+            self._client_home(directory)
+            process, request = self._live_read(self._client_policy())
+            with process as run, request as urlopen:
+                run.side_effect = RuntimeError("op unavailable")
+                with self.assertRaises(RuntimeError):
+                    client_module.refresh()
+                with self.assertRaises(RuntimeError):
+                    client_module.refresh()
+                with self.assertRaises(RuntimeError):
+                    client_module.refresh()
+                self.assertEqual(run.call_count, 1)
+                urlopen.assert_not_called()
+
+    def test_a_later_successful_read_clears_the_failure_memory(self):
+        policy = self._client_policy()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"HOME": directory}),
+        ):
+            root = self._client_home(directory)
+            (root / ".work-preflight-unavailable").touch()
+            old = os.path.getmtime(root / ".work-preflight-unavailable") - 600
+            os.utime(root / ".work-preflight-unavailable", (old, old))
+            process, request = self._live_read(policy)
+            with process as run, request as urlopen:
+                run.return_value.stdout = json.dumps(
+                    {"fields": [{"id": "credential", "value": "test-only-token"}]}
+                )
+                urlopen.side_effect = lambda *a, **k: io.StringIO(
+                    json.dumps({"result": {"policy": policy}})
+                )
+                self.assertEqual(client_module.refresh(), policy)
+                self.assertFalse((root / ".work-preflight-unavailable").exists())
+
     def test_source_tools_and_shell_reopen_are_blocked(self):
         for tool, args in [
             ("web__run", {"query": "capstone homework original"}),
