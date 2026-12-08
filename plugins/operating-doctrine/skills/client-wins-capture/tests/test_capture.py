@@ -356,6 +356,90 @@ class CaptureTests(unittest.TestCase):
                 self.data["records"][0]["case_access"]["confidentiality"] = value
                 self.assertEqual(len(self.run_capture()["blocked"]), 1)
 
+    def test_malformed_fields_preserve_healthy_actions_through_cli(self):
+        private_data = copy.deepcopy(self.data)
+        self.public_ep()
+        public_data = copy.deepcopy(self.data)
+        for baseline in (private_data, public_data):
+            healthy = copy.deepcopy(baseline["records"][0])
+            healthy["id"] = "healthy-02"
+            control = dict(baseline, records=[healthy])
+            healthy_result = MODULE.capture(control)
+            control_cli = subprocess.run(
+                [sys.executable, "-I", "-B", str(SCRIPT)],
+                input=json.dumps(control),
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(control_cli.returncode, 0)
+            self.assertEqual(json.loads(control_cli.stdout), healthy_result)
+            self.assertEqual(len(healthy_result["actions"]), 1)
+            for field, value, reason in (
+                ("consent", [], "invalid_consent"),
+                ("consent", {}, "invalid_consent"),
+                ("date", None, "invalid_date"),
+                ("quote", 7, "missing_attribution"),
+            ):
+                malformed = copy.deepcopy(baseline["records"][0])
+                malformed[field] = value
+                key = MODULE.digest([malformed["source"], malformed["id"]])
+                for records in ([malformed, healthy], [healthy, malformed]):
+                    with self.subTest(
+                        private=baseline["destinations"][0]["private"],
+                        field=field,
+                        value=value,
+                        healthy_first=records[0] == healthy,
+                    ):
+                        data = dict(baseline, records=records)
+                        result = subprocess.run(
+                            [sys.executable, "-I", "-B", str(SCRIPT)],
+                            input=json.dumps(data),
+                            text=True,
+                            capture_output=True,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stdout)
+                        actual = json.loads(result.stdout)
+                        self.assertEqual(actual, MODULE.capture(data))
+                        self.assertFalse(actual["complete"])
+                        self.assertEqual(actual["blocked"], [{"key": key, "reason": reason}])
+                        self.assertEqual(actual["actions"], healthy_result["actions"])
+                        self.assertEqual(actual["eligible"], 1)
+                        self.assertEqual(actual["failed_sources"], [])
+
+    def test_record_field_types_are_checked_before_use(self):
+        baseline = copy.deepcopy(self.data)
+        healthy = copy.deepcopy(baseline["records"][0])
+        healthy["id"] = "healthy-02"
+        for field in ("quote", "date", "consent", "company", "kind", "source", "id"):
+            for value in (None, [], {}, 7, True):
+                for healthy_first in (False, True):
+                    with self.subTest(field=field, value=value, healthy_first=healthy_first):
+                        malformed = copy.deepcopy(baseline["records"][0])
+                        malformed[field] = value
+                        records = [healthy, malformed] if healthy_first else [malformed, healthy]
+                        actual = MODULE.capture(dict(baseline, records=records))
+                        self.assertFalse(actual["complete"])
+                        self.assertEqual(len(actual["blocked"]) + len(actual["excluded"]), 1)
+                        self.assertEqual(len(actual["actions"]), 1)
+                        self.assertEqual(actual["actions"][0]["case"]["id"], "healthy-02")
+
+    def test_malformed_fields_do_not_bypass_source_or_access_restrictions(self):
+        self.public_ep()
+        self.receipt()
+        baseline = copy.deepcopy(self.data)
+        for field, value in (("consent", []), ("consent", {}), ("date", None), ("quote", 7)):
+            with self.subTest(field=field, value=value):
+                self.data = copy.deepcopy(baseline)
+                self.data["records"][0][field] = value
+                self.data["records"][0]["case_access"]["verified"] = False
+                self.data["sources"][0]["status"] = "failed"
+                actual = self.run_capture()
+                self.assertFalse(actual["complete"])
+                self.assertEqual(actual["failed_sources"], ["synthetic"])
+                self.assertEqual(actual["actions"], [])
+                self.assertEqual(actual["unchanged"], [])
+                self.assertEqual(actual["review_required"], [self.data["files"][0]["key"]])
+
     def test_malformed_reconciliation_blocks_destination_without_crashing(self):
         self.public_ep()
         for value in (None, [], "invalid", 7):
