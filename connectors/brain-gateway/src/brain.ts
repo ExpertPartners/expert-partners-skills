@@ -52,6 +52,8 @@ export const BRAIN_FOLDERS = {
 	"ag-buyers": "18rDjhZ2CxUMZdY84_5U2ln7Sy3hxPapH",
 	"ag-transactions": "1uTtK6tKQv2VIWUgZwv2UhZq9kPiJtxGA",
 	"ag-show": "1HsjeTRrieZHxuWNSGiQLehdM3-BT6jCL",
+	"ep-case-studies": "1FckwyfX1PylpBGQLXphp8zPntiETpVJd",
+	"ag-agi-case-studies": "1NsleA7GXyQRYPe1pQQGqvi47Odr2485A",
 } as const;
 export type BrainScope = keyof typeof BRAIN_FOLDERS;
 export const CURRENT_DECISION_LOG = "1ausL1HV3ns3VMZH86jD8zjWnAKSQ3DaUfFzkiwR1qWc";
