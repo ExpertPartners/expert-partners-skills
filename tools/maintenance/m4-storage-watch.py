@@ -48,7 +48,7 @@ def guest_free_gib():
     if not table:
         return None
     parts = table.splitlines()[-1].split()
-    if len(parts) < 6 or parts[-1] != "/var/lib/docker" or not parts[3].isdecimal():
+    if len(parts) < 6 or not parts[3].isdecimal():
         return None
     return round(int(parts[3]) / (1024**2), 2)
 
