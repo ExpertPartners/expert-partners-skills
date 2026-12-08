@@ -1,3 +1,6 @@
+## 3.24.0 - 2026-12-08
+
+Separate client-wins capture destinations into EP, AGI and AGRE with ambiguous legacy AG blocked. Add exact EP-only owner reconciliation with honest access observations, case-level consent, confidentiality and source-access checks, privacy-preserving updates and readback regressions. This changes the input contract without changing live bindings or running capture.
 ## 3.23.1 - 2026-12-07
 
 Require live authorized discovery and a relevant attempt before declaring Factory unavailable. Reconcile the exact recipient's paginated receipt and separate owner acknowledgement before calling an assignment undelivered or resending.
