@@ -90,7 +90,10 @@ def compact_source(policy, prompt):
         "named": [
             e
             for e in fallback
-            if any(len(str(n)) >= MIN_NAME_LENGTH and str(n).lower() in lower for n in [e["id"], *e["aliases"]])
+            if any(
+                len(str(n)) >= MIN_NAME_LENGTH and str(n).lower() in lower
+                for n in [e["id"], *e["aliases"]]
+            )
         ][:MAX_RELEVANT_DISPOSITIONS],
     }
     return source

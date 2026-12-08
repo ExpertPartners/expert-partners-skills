@@ -57,7 +57,10 @@ class PromptContextSizeTests(unittest.TestCase):
                 ],
             },
             "checks": [
-                {"stage": "company_tool_builder", "evidence": {"sessionId": "owner", "messages": []}},
+                {
+                    "stage": "company_tool_builder",
+                    "evidence": {"sessionId": "owner", "messages": []},
+                },
                 {"stage": "skills_marketplace", "evidence": {"capabilities": []}},
                 {"stage": "gap_build_list", "evidence": {}},
             ],
