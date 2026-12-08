@@ -51,8 +51,8 @@ test("case-home routing preserves all prior scopes and adds only existing leader
 	}
 });
 
-test("case-home reads use only their own scope and preserve registered-root and withholding boundaries", async () => {
-	for (const { scope, folder, parentScope } of homes) {
+test("direct case-home reads preserve allowlist and withholding boundaries", async () => {
+	for (const { scope, folder } of homes) {
 		const file = { id: "fixture", name: "Fixture", mimeType: "application/vnd.google-apps.document", version: "1", modifiedTime: "2026-12-08T00:00:00Z" };
 		const drive = withRoots(async path => {
 			const url = new URL(path, "https://drive.invalid");
@@ -68,13 +68,68 @@ test("case-home reads use only their own scope and preserve registered-root and 
 		assert.equal((read as any).result.text, "Fictional test case");
 		assert.equal((read as any).result.nextOffset, null);
 		const noContent = async () => { throw Error("Denied call must not fetch content"); };
-		const nested = await runTool("discover", { scope: parentScope, folder }, env, withRoots(noContent), leader);
-		assert.equal(nested.status, 403);
 		const disabled = await runTool("discover", { scope }, { ALLOWED_SCOPES: prior }, noContent, leader);
 		assert.equal(disabled.status, 403);
 		const withheld = await runTool("read", { scope, id: file.id }, { ...env, WITHHELD_SOURCES: '["fixture"]' }, noContent, leader);
 		assert.equal(withheld.status, 403);
 	}
+});
+
+test("registration preserves existing Core case reads and descendants for every department without direct-key grants", async () => {
+	for (const { scope, folder, parentScope, ceo } of homes) {
+		const coreScopes = parentScope === "ag-core" ? [parentScope, "ag-personal-core"] : [parentScope];
+		for (const core of coreScopes) {
+			const root = BRAIN_FOLDERS[core as keyof typeof BRAIN_FOLDERS];
+			const file = { id: "fixture", name: "Fixture", mimeType: "application/vnd.google-apps.document", version: "1", modifiedTime: "2026-12-08T00:00:00Z" };
+			let homeParent = "section";
+			let homeDrive = "D1";
+			const drive = withRoots(async path => {
+				const url = new URL(path, "https://drive.invalid");
+				if (url.pathname.endsWith("/export")) return new Response("Fictional test case");
+				if (url.pathname === "/drive/v3/files") return Response.json({ files: [file] });
+				const id = url.pathname.split("/").pop();
+				if (id === "fixture") return Response.json(file);
+				const parents = id === folder ? [homeParent] : id === "section" ? [root] : [folder];
+				return Response.json({ id, mimeType: "application/vnd.google-apps.folder", trashed: false, driveId: homeDrive, parents });
+			});
+			for (const id of Object.keys(DEPARTMENTS)) {
+				const principal = { kind: "department", id } as const;
+				assert.equal(effectiveScopes(env.ALLOWED_SCOPES, principal).includes(scope), id === ceo);
+				const expected = effectiveScopes(prior, principal).includes(core as any) ? 200 : 403;
+				for (const nested of [folder, "descendant"]) {
+					const found = await runTool("discover", { scope: core, folder: nested }, env, drive, principal);
+					assert.equal(found.status, expected, `${id} ${core} ${nested}`);
+					const read = await runTool("read", { scope: core, folder: nested, id: "fixture" }, env, drive, principal);
+					assert.equal(read.status, expected, `${id} ${core} ${nested}`);
+				}
+			}
+			for (const email of ["allison@expertpartners.com", "don@expertpartners.com"]) {
+				const principal = { kind: "person", email, department: "ep-cco" } as const;
+				const expected = effectiveScopes(prior, principal).includes(core as any) ? 200 : 403;
+				const read = await runTool("read", { scope: core, folder, id: "fixture" }, env, drive, principal);
+				assert.equal(read.status, expected, `${email} narrowed ${core}`);
+			}
+			// Disabling the new direct key must not revoke the older Core path.
+			const oldPath = await runTool("discover", { scope: core, folder }, { ALLOWED_SCOPES: prior }, drive, leader);
+			assert.equal(oldPath.status, 200);
+			for (const nested of [folder, "descendant"]) {
+				const withheld = await runTool("discover", { scope: core, folder: nested }, { ...env, WITHHELD_SOURCES: JSON.stringify([folder]) }, drive, leader);
+				assert.equal(withheld.status, 403);
+			}
+			homeParent = "outside";
+			const moved = await runTool("discover", { scope: core, folder }, env, drive, leader);
+			assert.equal(moved.status, 403);
+			homeParent = "section";
+			homeDrive = "D2";
+			const otherDrive = await runTool("discover", { scope: core, folder }, env, drive, leader);
+			assert.equal(otherDrive.status, 403);
+			const wrongCore = parentScope === "ag-core" ? "ep-core" : "ag-core";
+			const unrelated = await runTool("discover", { scope: wrongCore, folder }, env, drive, leader);
+			assert.equal(unrelated.status, 403);
+		}
+	}
+	const denied = await runTool("discover", { scope: "ag-core", folder: homes[1].folder }, env, async () => { throw Error("Don must not reach AG Drive"); }, { kind: "person", email: "don@expertpartners.com" });
+	assert.equal(denied.status, 403);
 });
 
 test("unknown people, unrelated departments and Don's AG requests are refused before Drive", async () => {

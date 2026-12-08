@@ -90,6 +90,13 @@ export const ROW_PAGE_MAX_BYTES = 1_200_000;
 export const MAX_NESTED_DEPTH = 4;
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const REGISTERED_ROOTS: ReadonlySet<string> = new Set(Object.values(BRAIN_FOLDERS));
+// These case homes were already readable below Company Core before their direct keys existed.
+// Preserve those exact paths, including the legacy AG Core alias, without new profile grants.
+const INHERITED_CORE_CASE_HOME: Partial<Record<BrainScope, string>> = {
+	"ep-core": BRAIN_FOLDERS["ep-case-studies"],
+	"ag-core": BRAIN_FOLDERS["ag-agi-case-studies"],
+	"ag-personal-core": BRAIN_FOLDERS["ag-agi-case-studies"],
+};
 
 /** Where a row page starts and what earlier pages already wrote. Never grants access; every request is re-authorized. */
 export type RowRequest = { start: number; pending: number; emitted: boolean; header: boolean; count: number; maxChars: number; grid?: number; version?: string };
@@ -387,8 +394,10 @@ export function createBrainReads(
 		if (withheld.has(folder)) throw new BrainError("not_in_scope", "The folder is not inside this scope.");
 		let id = folder;
 		for (let depth = 1; depth <= MAX_NESTED_DEPTH; depth++) {
-			// Another scope's registered root is reachable only through its own scope key, where its department check runs.
-			if (REGISTERED_ROOTS.has(id)) throw new BrainError("not_in_scope", "The folder is not inside this scope.");
+			// Registered roots require their own key except the exact pre-existing Core case paths.
+			// Exceptions still prove every parent, Drive, withholding and depth constraint below.
+			if (REGISTERED_ROOTS.has(id) && INHERITED_CORE_CASE_HOME[scope] !== id)
+				throw new BrainError("not_in_scope", "The folder is not inside this scope.");
 			const meta = await folderMeta(id);
 			if (meta.id !== id || meta.mimeType !== FOLDER_MIME || meta.trashed !== false || withheld.has(id))
 				throw new BrainError("not_in_scope", "The folder is not inside this scope.");
