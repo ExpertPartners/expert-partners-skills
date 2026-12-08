@@ -95,7 +95,11 @@ block.
 - MFA, CAPTCHA, or a human approval screen appears.
 - A sign-up page or a new consent screen appears, which is new account access.
 
-When blocked by a human-only screen, follow Rule 2b. If a better tool exists, use it.
+Check which kind of failure happened before starting any sign-in flow.
+
+- A connector or blank page, a profile preflight error, or a `working_page_lost` error is a browser connection issue. Start with ownership and cleanup. After an uncertain action, use a fresh owned page in the same assigned profile to verify the original outcome before retrying.
+- A verified application page in the assigned profile can show a real sign-in prompt because the application's session expired or its policy requires reauthentication. Use the existing saved login or linked single sign-on flow on that page. An account chooser alone does not require a human.
+- Use Rule 2b when the verified page requires an action only the person can complete, such as a passkey or device approval, MFA, CAPTCHA, new consent, or a sign-in the approved routes cannot complete. Report the specific visible prompt and the required action.
 
 ## Rule 2a. Follow the trail before you ask
 

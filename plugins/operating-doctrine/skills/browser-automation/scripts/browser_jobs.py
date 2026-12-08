@@ -170,9 +170,8 @@ VENDOR_ERROR_NOTE = (
     "uncertain. Inspect the page before any retry; nothing was replayed."
 )
 WORKING_PAGE_LOST_NOTE = (
-    "Browser job route: the working page lost its browser connection during this call, so the "
-    "job is now failed. Do not replay the action. Use browser_job_finish, or browser_job_recover "
-    "for a fresh working page."
+    "The working tab lost its browser connection. This action's outcome is uncertain. "
+    "Finish the job or recover a fresh working page and verify the outcome before retrying."
 )
 # Job creation is serialized and takes several seconds each, so ten or twenty
 # simultaneous starts need minutes, not the old 90 seconds. Config may override.
@@ -2113,6 +2112,16 @@ class Route:
                 # connection's, waits a bounded time on a peer-held lock.
                 with bounded_saves():
                     return self.recover(job)
+            if job["status"] == "finished":
+                return result(
+                    {
+                        "job_id": job["job_id"],
+                        "status": "finished",
+                        "code": "browser_job_finished",
+                        "error": "This browser job has closed. Start a new job for further work.",
+                    },
+                    True,
+                )
             if self.inventory is None:
                 # A reconnected client may never send tools/list on this transport.
                 # Listing opens no Chrome connection, so list once here instead of
@@ -2166,6 +2175,7 @@ class Route:
                     job["ownership_pending"] = True
                     self.mark(job, "tool_start")
                     self.checkpoint(job)
+                    capture_stage = "tool"
                     reply = self.tabs(job, args)
                 else:
                     if pending_chooser:
@@ -2239,9 +2249,19 @@ class Route:
                     self.mark(job, "failed:working_page_lost")
                     self.capture_connection_diagnostics(job, "post_call", reason=reported)
                     self.checkpoint(job, "failed")
-                    notes.append(WORKING_PAGE_LOST_NOTE)
-                else:
-                    self.checkpoint(job)
+                    failed = result(
+                        {
+                            "job_id": job["job_id"],
+                            "status": job["status"],
+                            "code": "working_page_lost",
+                            "error": WORKING_PAGE_LOST_NOTE,
+                        },
+                        True,
+                    )
+                    if note:
+                        failed["content"].append({"type": "text", "text": note})
+                    return failed
+                self.checkpoint(job)
                 for text in notes:
                     reply.setdefault("content", []).append({"type": "text", "text": text})
                 return redact(reply)
@@ -2251,11 +2271,24 @@ class Route:
                     job, capture_stage, reason=getattr(error, "close_reason", reported)
                 )
                 self.checkpoint(job, "failed")
+                if capture_stage == "prime":
+                    code_name = "browser_preflight_failed"
+                    message = (
+                        "The browser route stopped before sending this action to the tab. "
+                        "Use browser_job_finish or browser_job_recover."
+                    )
+                else:
+                    code_name = "browser_outcome_uncertain"
+                    message = (
+                        "Operation outcome uncertain. Inspect before retrying; no automatic replay. "
+                        "Use finish or recover for this job."
+                    )
                 return result(
                     {
                         "job_id": job["job_id"],
-                        "status": "failed",
-                        "error": "Operation outcome uncertain. Inspect before retrying; no automatic replay. Use finish or recover for this job.",
+                        "status": job["status"],
+                        "code": code_name,
+                        "error": message,
                     },
                     True,
                 )

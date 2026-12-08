@@ -2111,6 +2111,8 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 reply = route.call(
                     "browser_navigate", {"job_id": job["job_id"], "url": "https://example.com/"}
                 )
+            self.assertTrue(reply["isError"])
+            self.assertEqual(decode(reply)["code"], "browser_preflight_failed")
             self.assertEqual(decode(reply)["status"], "failed")
             self.assertEqual(routed, [])
 
@@ -2134,9 +2136,9 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 "browser_navigate", {"job_id": job["job_id"], "url": "https://www.instagram.com/"}
             )
             self.assertTrue(reply["isError"])
-            texts = [b["text"] for b in reply["content"]]
-            self.assertIn("SYNTHETIC_CANARY", texts[0])  # The caller still sees the vendor reply.
-            self.assertEqual(texts[1:], [b.VENDOR_ERROR_NOTE, b.WORKING_PAGE_LOST_NOTE])
+            self.assertEqual(decode(reply)["code"], "working_page_lost")
+            self.assertEqual(decode(reply)["error"], b.WORKING_PAGE_LOST_NOTE)
+            self.assertNotIn("SYNTHETIC_CANARY", json.dumps(reply))
             receipt = (Path(root) / (job["job_id"] + ".json")).read_text()
             row = json.loads(receipt)
             self.assertEqual((row["status"], row["ownership_pending"]), ("failed", False))
@@ -2163,16 +2165,35 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 row["timings"][-1]["stages"][-1][0], "failed:job_not_ready_finish_or_recover"
             )
 
+    def test_late_browser_call_preserves_finished_job(self):
+        with tempfile.TemporaryDirectory() as root:
+            route = self.route(root)
+            job = self.ready_job(route, b.result({}))
+            route.checkpoint(job, "finished")
+            receipt = Path(root) / (job["job_id"] + ".json")
+            finished = receipt.read_bytes()
+            with patch.object(route, "prime") as prime:
+                reply = route.call(
+                    "browser_navigate", {"job_id": job["job_id"], "url": "https://example.com/"}
+                )
+            prime.assert_not_called()
+            self.assertTrue(reply["isError"])
+            self.assertEqual(decode(reply)["code"], "browser_job_finished")
+            self.assertEqual(job["status"], "finished")
+            self.assertEqual(receipt.read_bytes(), finished)
+
     def test_page_lost_after_a_successful_reply_still_fails_the_job(self):
         with tempfile.TemporaryDirectory() as root:
             route = self.route(root)
-            job = self.ready_job(route, b.result({"navigated": True}))
+            vendor = b.result({"page": "stale connector output"})
+            job = self.ready_job(route, vendor)
             self.working_page_after(route, "closed")
             reply = route.call(
                 "browser_navigate", {"job_id": job["job_id"], "url": "https://www.instagram.com/"}
             )
-            self.assertFalse(reply.get("isError"))
-            self.assertEqual(reply["content"][-1]["text"], b.WORKING_PAGE_LOST_NOTE)
+            self.assertTrue(reply["isError"])
+            self.assertEqual(decode(reply)["code"], "working_page_lost")
+            self.assertNotIn("stale connector output", json.dumps(reply))
             row = json.loads((Path(root) / (job["job_id"] + ".json")).read_text())
             self.assertEqual(row["status"], "failed")
             self.assertEqual(
@@ -2254,7 +2275,8 @@ attempt().then(v=>({v}),e=>({e:e.message})).then(o=>console.log(JSON.stringify({
                 reply = route.call(
                     "browser_click", {"job_id": job["job_id"], "element": "Pay", "ref": "e9"}
                 )
-            self.assertEqual(reply["content"][-1]["text"], b.WORKING_PAGE_LOST_NOTE)
+            self.assertTrue(reply["isError"])
+            self.assertEqual(decode(reply)["code"], "working_page_lost")
             row = json.loads((Path(root) / (job["job_id"] + ".json")).read_text())
             self.assertEqual(row["status"], "failed")
 
