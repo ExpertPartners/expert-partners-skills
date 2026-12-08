@@ -319,6 +319,52 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(result["actions"], [])
         self.assertEqual(result["review_required"], [key])
 
+    def test_existing_nonprivate_case_losing_clearance_requires_review(self):
+        self.public_ep()
+        self.receipt()
+        original = copy.deepcopy(self.data)
+        for field, value in (
+            ("consent", "unknown"),
+            ("consent", "internal_only"),
+            ("confidentiality", "internal_only"),
+            ("consent_covers_destination", False),
+        ):
+            with self.subTest(field=field, value=value):
+                self.data = copy.deepcopy(original)
+                record = self.data["records"][0]
+                target = record if field == "consent" else record["case_access"]
+                target[field] = value
+                result = self.run_capture()
+                self.assertEqual(result["actions"], [])
+                self.assertEqual(result["review_required"], [self.data["files"][0]["key"]])
+
+    def test_malformed_access_blocks_only_affected_record(self):
+        healthy = copy.deepcopy(self.data["records"][0])
+        healthy["id"] = "healthy-record"
+        self.data["records"].append(healthy)
+        original = copy.deepcopy(self.data)
+        for value in (None, [], "invalid", 7):
+            with self.subTest(value=value):
+                self.data = copy.deepcopy(original)
+                self.data["records"][0]["case_access"] = value
+                result = self.run_capture()
+                self.assertEqual(len(result["blocked"]), 1)
+                self.assertEqual(result["actions"][0]["case"]["id"], "healthy-record")
+        for value in ([], {}):
+            with self.subTest(confidentiality=value):
+                self.data = copy.deepcopy(original)
+                self.data["records"][0]["case_access"]["confidentiality"] = value
+                self.assertEqual(len(self.run_capture()["blocked"]), 1)
+
+    def test_malformed_reconciliation_blocks_destination_without_crashing(self):
+        self.public_ep()
+        for value in (None, [], "invalid", 7):
+            with self.subTest(value=value):
+                self.data["destinations"][0]["owner_reconciliation"] = value
+                result = self.run_capture()
+                self.assertEqual(result["destination_gaps"], ["EP"])
+                self.assertEqual(result["actions"], [])
+
     def test_private_history_cannot_be_broadened_by_owner_decision(self):
         self.receipt()
         self.public_ep()

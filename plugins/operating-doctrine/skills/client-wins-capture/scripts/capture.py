@@ -37,6 +37,8 @@ def destination_safe(destination):
     if destination["private"]:
         return True
     reconciliation = destination.get("owner_reconciliation", {})
+    if not isinstance(reconciliation, dict):
+        return False
     return (
         company == "EP"
         and reconciliation.get("company") == company
@@ -50,12 +52,14 @@ def destination_safe(destination):
 
 def case_access_safe(record, destination):
     access = record.get("case_access", {})
+    if not isinstance(access, dict):
+        return False
     if (
         access.get("company") != record.get("company")
         or access.get("folder") != destination.get("folder")
         or access.get("verified") is not True
         or access.get("source_access_preserved") is not True
-        or access.get("confidentiality") not in {"internal_only", "cleared_for_destination"}
+        or access.get("confidentiality") not in ("internal_only", "cleared_for_destination")
         or not has_text(access.get("evidence"))
     ):
         return False
@@ -137,7 +141,16 @@ def capture(data):
         if consent == "granted" and not has_text(record.get("consent_evidence")):
             reason = "missing_consent_evidence"
         files = observed.get(key, [])
-        if consent == "revoked" and files:
+        if files and (
+            consent == "revoked"
+            or (
+                destination.get("private") is False
+                and (
+                    not case_access_safe(record, destination)
+                    or not has_text(record.get("consent_evidence"))
+                )
+            )
+        ):
             review_required.append(key)
         if len(files) > 1:
             reason = "duplicate_destination_key"
