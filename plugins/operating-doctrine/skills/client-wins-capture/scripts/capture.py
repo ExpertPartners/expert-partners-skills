@@ -1,4 +1,4 @@
-"""Plan private case capture and reconcile observed arrivals. No network or secrets."""
+"""Plan access-scoped case capture and reconcile arrivals. No network or secrets."""
 
 import hashlib
 import json
@@ -6,6 +6,68 @@ import re
 import sys
 from datetime import datetime
 from urllib.parse import urlparse
+
+COMPANIES = {"EP", "AGI", "AGRE"}
+
+
+def has_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def https_link(value):
+    if not has_text(value):
+        return False
+    try:
+        url = urlparse(value)
+        return url.scheme == "https" and bool(url.netloc) and not (url.username or url.password)
+    except ValueError:
+        return False
+
+
+def destination_safe(destination):
+    company = destination.get("company")
+    if (
+        company not in COMPANIES
+        or not has_text(destination.get("folder"))
+        or destination.get("verified") is not True
+        or destination.get("access_preserved") is not True
+        or type(destination.get("private")) is not bool
+    ):
+        return False
+    if destination["private"]:
+        return True
+    reconciliation = destination.get("owner_reconciliation", {})
+    if not isinstance(reconciliation, dict):
+        return False
+    return (
+        company == "EP"
+        and reconciliation.get("company") == company
+        and reconciliation.get("folder") == destination["folder"]
+        and reconciliation.get("authority") == "company_ceo"
+        and reconciliation.get("verified") is True
+        and reconciliation.get("private_precondition_reconciled") is True
+        and https_link(reconciliation.get("reference"))
+    )
+
+
+def case_access_safe(record, destination):
+    access = record.get("case_access", {})
+    if not isinstance(access, dict):
+        return False
+    if (
+        access.get("company") != record.get("company")
+        or access.get("folder") != destination.get("folder")
+        or access.get("verified") is not True
+        or access.get("source_access_preserved") is not True
+        or access.get("confidentiality") not in ("internal_only", "cleared_for_destination")
+        or not has_text(access.get("evidence"))
+    ):
+        return False
+    return destination["private"] or (
+        record.get("consent") == "granted"
+        and access["confidentiality"] == "cleared_for_destination"
+        and access.get("consent_covers_destination") is True
+    )
 
 
 def digest(value):
@@ -29,14 +91,13 @@ def capture(data):
     destination_gaps = [
         company
         for company, destination in destinations.items()
-        if company not in {"EP", "AG"}
-        or not destination.get("folder")
-        or any(destination.get(f) is not True for f in ("verified", "private", "access_preserved"))
+        if not destination_safe(destination)
     ]
     observed = {}
     for file in data.get("files", []):
         observed.setdefault(file["key"], []).append(file)
     actions, blocked, excluded, missing, unchanged = [], [], [], [], []
+    review_required = []
     seen = {}
     for record in data.get("records", []):
         source, source_id = record.get("source"), record.get("id")
@@ -60,8 +121,7 @@ def capture(data):
             reason = "missing_attribution"
         try:
             datetime.fromisoformat(record.get("date", "").replace("Z", "+00:00"))
-            url = urlparse(record.get("url", ""))
-            if url.scheme != "https" or not url.netloc or url.username or url.password:
+            if not https_link(record.get("url")):
                 reason = "invalid_source_link"
         except (ValueError, TypeError):
             reason = "invalid_date"
@@ -69,23 +129,45 @@ def capture(data):
         destination = destinations.get(company, {})
         if source not in source_ids or source in failed:
             reason = "source_incomplete"
-        elif company not in {"EP", "AG"} or not destination.get("folder"):
+        elif company not in COMPANIES or not destination.get("folder"):
             reason = "destination_missing"
-        elif any(
-            destination.get(f) is not True for f in ("verified", "private", "access_preserved")
-        ):
+        elif not destination_safe(destination):
             reason = "destination_unsafe"
+        elif not case_access_safe(record, destination):
+            reason = "case_access_restricted"
         consent = record.get("consent", "unknown")
         if consent not in {"unknown", "internal_only", "granted", "revoked"}:
             reason = "invalid_consent"
-        if consent == "granted" and not record.get("consent_evidence", "").strip():
+        if consent == "granted" and not has_text(record.get("consent_evidence")):
             reason = "missing_consent_evidence"
         files = observed.get(key, [])
+        if files and (
+            consent == "revoked"
+            or (
+                destination.get("private") is False
+                and (
+                    not case_access_safe(record, destination)
+                    or not has_text(record.get("consent_evidence"))
+                )
+            )
+        ):
+            review_required.append(key)
         if len(files) > 1:
             reason = "duplicate_destination_key"
         if files and (
             files[0].get("verified") is not True
             or files[0].get("folder") != destination.get("folder")
+            or files[0].get("company") != company
+            or type(files[0].get("private")) is not bool
+            or files[0].get("private") is not destination.get("private")
+            or files[0].get("access_preserved") is not True
+            or (
+                destination.get("private") is False
+                and (
+                    files[0].get("visibility") != "permission_on_record"
+                    or files[0].get("consent") != "granted"
+                )
+            )
             or not files[0].get("id")
         ):
             reason = "unverified_existing_file"
@@ -99,7 +181,24 @@ def capture(data):
             kind=record["kind"],
             consent=consent,
             consent_evidence=record.get("consent_evidence", ""),
-            visibility="permission_on_record" if consent == "granted" else "internal_only",
+            visibility=(
+                "permission_on_record"
+                if consent == "granted"
+                and record["case_access"]["confidentiality"] == "cleared_for_destination"
+                else "internal_only"
+            ),
+            case_access={
+                field: record["case_access"].get(field)
+                for field in (
+                    "company",
+                    "folder",
+                    "verified",
+                    "source_access_preserved",
+                    "confidentiality",
+                    "consent_covers_destination",
+                    "evidence",
+                )
+            },
         )
         revision = digest(case)
         if files and files[0].get("revision") == revision:
@@ -128,6 +227,7 @@ def capture(data):
         "unchanged": unchanged,
         "missing_arrivals": missing,
         "eligible": len(actions) + len(unchanged),
+        "review_required": review_required,
     }
 
 
