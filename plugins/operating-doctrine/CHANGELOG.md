@@ -1,3 +1,6 @@
+## 3.24.3 - 2026-12-08
+
+Make interrupted work resumable from its last checkpoint. The continuity note template gains a six-line resume block (objective and scope, done and verified, remaining assignment, owner and files, blockers, next action) and a mid-work refresh rule, since a session cut off by a usage limit or compaction never reaches wrap. The standing opening prompt now starts from the resume block, reads the Change Log and Decision Log only back to the note's date, treats verified items as done, and rebuilds the block when no note exists.
 ## 3.24.2 - 2026-12-08
 
 Add the December 8, 2026 bounded assignment completion rule to the operating doctrine. An AI employee assigned a bounded job completes small, directly related corrections within that assignment's authorized scope before closeout instead of creating an avoidable handoff, and escalates only genuinely separate scope, required authority, unavailable capability or material risk. It applies to Factory, Claude Code, Codex and other AI employees and sits beside the December 6 universal execution standard.
