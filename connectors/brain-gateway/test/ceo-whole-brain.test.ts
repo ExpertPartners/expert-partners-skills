@@ -17,8 +17,8 @@ const brain = (p: string) => allowed.filter((s) => s.startsWith(p) && !s.endsWit
 
 test("each CEO whole-brain profile reaches every non-private scope of its own brain", () => {
 	assert.deepEqual(brain("hq-").sort(), ["hq-analytics", "hq-audits", "hq-core", "hq-employees", "hq-experience", "hq-finance", "hq-hr", "hq-library", "hq-library-marketing", "hq-operations", "hq-outputs", "hq-partnersync", "hq-skills"]);
-	assert.deepEqual(brain("ep-").sort(), ["ep-acn", "ep-authority-engine", "ep-client-experience", "ep-coaching", "ep-core", "ep-discovery", "ep-epic", "ep-events", "ep-marketing", "ep-mortgage-ventures", "ep-operations", "ep-outputs", "ep-sales", "ep-speaking-presentations"]);
-	assert.deepEqual(brain("ag-").sort(), ["ag-buyers", "ag-case-studies", "ag-client-experience", "ag-core", "ag-course-development", "ag-listings", "ag-marketing", "ag-operations", "ag-outputs", "ag-sales", "ag-show", "ag-strong-ones", "ag-transactions"]);
+	assert.deepEqual(brain("ep-").sort(), ["ep-acn", "ep-authority-engine", "ep-case-studies", "ep-client-experience", "ep-coaching", "ep-core", "ep-discovery", "ep-epic", "ep-events", "ep-marketing", "ep-mortgage-ventures", "ep-operations", "ep-outputs", "ep-sales", "ep-speaking-presentations"]);
+	assert.deepEqual(brain("ag-").sort(), ["ag-agi-case-studies", "ag-buyers", "ag-case-studies", "ag-client-experience", "ag-core", "ag-course-development", "ag-listings", "ag-marketing", "ag-operations", "ag-outputs", "ag-sales", "ag-show", "ag-strong-ones", "ag-transactions"]);
 	for (const [id, prefix] of Object.entries(CEOS)) {
 		const s = effectiveScopes(ALLOWED, dept(id));
 		for (const scope of brain(prefix)) assert.ok(s.includes(scope as any), `${id} reaches ${scope}`);
