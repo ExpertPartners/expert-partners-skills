@@ -1,0 +1,100 @@
+name: access-identity-proof
+
+# Nonproduction proof that this repository's GitHub Actions identity can (1) authenticate to
+# Google Cloud through direct Workload Identity Federation and (2) retrieve one designated
+# value from a 1Password Environment through Credential Broker, with no value ever printed.
+# Manual dispatch only. It deploys nothing, writes nothing and creates no credentials file.
+# Binding metadata lives in repository variables, never in this file, so the provider and
+# Environment owners can bind the exact workflow ref below:
+#   ExpertPartners/expert-partners-skills/.github/workflows/access-identity-proof.yml@refs/heads/main
+# A job whose prerequisites are unset fails with the exact missing names instead of guessing.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: access-identity-proof
+  cancel-in-progress: false
+
+jobs:
+  google-auth:
+    name: Google direct federation and harmless read
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Check prerequisites
+        env:
+          PROVIDER: ${{ vars.GCP_PROOF_WORKLOAD_IDENTITY_PROVIDER }}
+          PROJECT: ${{ vars.GCP_PROOF_PROJECT_ID }}
+        run: |
+          missing=""
+          [ -n "$PROVIDER" ] || missing="$missing GCP_PROOF_WORKLOAD_IDENTITY_PROVIDER"
+          [ -n "$PROJECT" ] || missing="$missing GCP_PROOF_PROJECT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository variables:$missing"
+            exit 1
+          fi
+      - name: Authenticate with direct federation
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_PROOF_WORKLOAD_IDENTITY_PROVIDER }}
+          project_id: ${{ vars.GCP_PROOF_PROJECT_ID }}
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Harmless project metadata read
+        env:
+          TOKEN: ${{ steps.auth.outputs.auth_token }}
+          PROJECT: ${{ vars.GCP_PROOF_PROJECT_ID }}
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://cloudresourcemanager.googleapis.com/v3/projects/$PROJECT")
+          echo "Federated token accepted by Google STS. Project read HTTP status: $status"
+          [ "$status" = "200" ]
+
+  broker-retrieval:
+    name: 1Password Broker consuming-process retrieval
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Check prerequisites
+        env:
+          WORKLOAD: ${{ vars.OP_WORKLOAD_ID }}
+          ENVIRONMENT: ${{ vars.OP_ENVIRONMENT_ID }}
+          VARIABLE: ${{ vars.OP_PROOF_VARIABLE }}
+          HAS_KEY: ${{ secrets.OP_INTEGRATION_KEY != '' }}
+        run: |
+          missing=""
+          [ -n "$WORKLOAD" ] || missing="$missing OP_WORKLOAD_ID"
+          [ -n "$ENVIRONMENT" ] || missing="$missing OP_ENVIRONMENT_ID"
+          [ -n "$VARIABLE" ] || missing="$missing OP_PROOF_VARIABLE"
+          [ "$HAS_KEY" = "true" ] || missing="$missing OP_INTEGRATION_KEY(secret)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository settings:$missing"
+            exit 1
+          fi
+      - name: Load the designated value through Credential Broker
+        id: broker
+        uses: 1password/load-secrets-action@v5
+        with:
+          export-env: false
+        env:
+          OP_WORKLOAD_ID: ${{ vars.OP_WORKLOAD_ID }}
+          OP_ENVIRONMENT_ID: ${{ vars.OP_ENVIRONMENT_ID }}
+          OP_INTEGRATION_KEY: ${{ secrets.OP_INTEGRATION_KEY }}
+      # Only the consuming process sees the value; the log records presence, never content or size.
+      - name: Consume without output
+        env:
+          VALUE: ${{ steps.broker.outputs[vars.OP_PROOF_VARIABLE] }}
+        run: |
+          if [ -n "$VALUE" ]; then
+            echo "Consuming process received the designated value. Nothing was printed."
+          else
+            echo "::error::Broker returned no value for the designated variable name"
+            exit 1
+          fi
