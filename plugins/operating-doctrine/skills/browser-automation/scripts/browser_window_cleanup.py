@@ -23,6 +23,23 @@ def browser_operation(name, args):
     )
 
 
+# Claude Code tools that only read, search or write text. When one of them is
+# classified as browser work purely because its command or file text mentions a
+# browser word, nothing was opened, so a failed observation has nothing to
+# reconcile. The Stop and SessionEnd hooks still clean up any session whose
+# marker exists.
+TEXT_ONLY_TOOLS = {"Bash", "Read", "Grep", "Glob", "Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+
+def text_only_observation(payload):
+    if not isinstance(payload, dict) or payload.get("hook_event_name") != "PostToolUse":
+        return False
+    if payload.get("tool_name") not in TEXT_ONLY_TOOLS:
+        return False
+    text = json.dumps(payload.get("tool_input") or {})
+    return "chrome_profile_state.py" not in text and "browser_job_start" not in text
+
+
 def opening_guard(name, args, owner):
     text = json.dumps(args)
     if name == "functions.exec" and "tools.exec_command" not in text:
@@ -310,6 +327,9 @@ def main():
         print(json.dumps(result))
         return 0
     except Exception:
+        if text_only_observation(payload):
+            # Words in a command or file are not an owned browser. Say nothing.
+            return 0
         # Do not echo tool input, command argv or remote output.
         message = "Owned browser window cleanup incomplete. Preserve unknown and active jobs; reconcile this session's exact receipts before reporting clean."
         if payload.get("hook_event_name") == "Stop" and not payload.get("stop_hook_active"):

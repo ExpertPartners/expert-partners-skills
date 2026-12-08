@@ -48,6 +48,25 @@ class StandingYes(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, rule)
 
+    def test_bounded_job_completion_reaches_sessions_without_skill_loading(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        rule = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        for required in (
+            "Own a bounded job through completion",
+            "small, directly related correction",
+            "inside its authorized scope",
+            "verify the actual result",
+            "genuinely separate scope",
+            "required authority",
+            "unavailable capability",
+            "material risk",
+            "Decision Log December 8, 2026",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, rule)
+
     def test_wrong_room_transfer_reaches_sessions_without_skill_loading(self):
         out = subprocess.run(
             [sys.executable, str(HOOK)], capture_output=True, text=True, check=True

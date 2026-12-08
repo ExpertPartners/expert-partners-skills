@@ -227,6 +227,62 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(outputs[1][0], 0)
         self.assertNotIn("decision", outputs[1][1])
 
+    def _run_hook_with_unreachable_host(self, payload):
+        env = {
+            **os.environ,
+            "EP_NATIVE_TAB_TRACKING": "1",
+            "EP_BROWSER_LIFECYCLE_CONFIG": "/nonexistent/lifecycle.json",
+        }
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS / "browser_window_cleanup.py")],
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=10,
+            input=json.dumps(payload),
+        )
+
+    def test_words_in_a_command_or_file_never_block_when_the_browser_host_is_down(self):
+        for tool, args in (
+            ("Bash", {"command": "grep -n browser_window_cleanup hooks.json"}),
+            ("Read", {"file_path": "/tmp/playwright-notes.md"}),
+            ("Bash", {"command": "ls ~/.config/expert-partners/browser-jobs"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                run = self._run_hook_with_unreachable_host(
+                    {
+                        "session_id": "reader-session",
+                        "hook_event_name": "PostToolUse",
+                        "tool_name": tool,
+                        "tool_input": args,
+                        "tool_response": {"stdout": "ok"},
+                    }
+                )
+                self.assertEqual(run.returncode, 0)
+                self.assertNotIn("incomplete", run.stdout + run.stderr)
+                self.assertNotIn("decision", run.stdout)
+
+    def test_a_real_browser_call_or_opener_still_reports_incomplete_cleanup(self):
+        for tool, args in (
+            ("mcp__playwright-ember__browser_navigate", {"url": "https://example.com"}),
+            (
+                "Bash",
+                {"command": "chrome_profile_state.py --open --session s --purpose task"},
+            ),
+        ):
+            with self.subTest(tool=tool):
+                run = self._run_hook_with_unreachable_host(
+                    {
+                        "session_id": "owner-session",
+                        "hook_event_name": "PostToolUse",
+                        "tool_name": tool,
+                        "tool_input": args,
+                        "tool_response": {"stdout": "ok"},
+                    }
+                )
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("cleanup incomplete", run.stderr)
+
     def test_bind_failure_never_blocks_browser_call_and_legacy_jobs_stay_manual(self):
         def refuse(_):
             raise RuntimeError("legacy_route_not_bound")
