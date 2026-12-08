@@ -202,7 +202,8 @@ test("operational handoffs retain details in the recipient thread and separate s
   }
   if (url.pathname.endsWith("/messages")) {
    if (historyDown) return Response.json({}, { status: 500 });
-   if (url.searchParams.get("limit") === "200") assert.equal(url.searchParams.get("role"), "user");
+   if (Number(url.searchParams.get("limit")) > 100) return Response.json({ message: "Limit must be a number between 1 and 100" }, { status: 400 });
+   if (url.searchParams.get("limit") === "100") assert.equal(url.searchParams.get("role"), "user");
    return Response.json({ messages: hideStored ? [] : [...store.values()].map((body, i) => (
     { id: `stored-${i}`, role: "user", createdAt: 0, content: [{ type: "text", text: body }] })) });
   }
@@ -302,6 +303,8 @@ test("handoff receipt lookup follows pages, matches the first line only and refu
   }
   if (url.pathname.endsWith("/messages")) {
    gets++;
+   // The real Factory API refuses a page larger than 100; the mock must too.
+   if (Number(url.searchParams.get("limit")) > 100) return Response.json({ message: "Limit must be a number between 1 and 100" }, { status: 400 });
    const cursor = url.searchParams.get("cursor");
    // A line quoting the marker in an earlier message is not a stored handoff.
    if (!cursor) return Response.json({ messages: [row("noise", "chatter"), row("quote", `Earlier note\nOperational handoff ${reference}\n`)],
