@@ -20,6 +20,90 @@ context_spec.loader.exec_module(context_module)
 client_module = context_module.load_client()
 
 
+class PromptContextSizeTests(unittest.TestCase):
+    """The prompt hook names only what a prompt touches, so context stays small."""
+
+    @staticmethod
+    def policy(count=300):
+        items = [
+            {
+                "id": f"gap-{n:03d}",
+                "aliases": [f"Capability number {n} alias", f"cap-alias-{n:03d}"],
+                "sourceRecovery": "closed",
+                "ownerSession": "owner",
+                "installed": False,
+                "implementation": "x" * 300,
+            }
+            for n in range(count)
+        ]
+        return {
+            "version": 1,
+            "source": {
+                "url": "u",
+                "revision": "r",
+                "decisionAuthority": {
+                    "status": "unverified",
+                    "sourceOnlyClosures": [i["id"] for i in items],
+                },
+                "decisionRecoveryFallback": [
+                    {
+                        "id": i["id"],
+                        "recovery": "closed",
+                        "decisionId": "closure-a",
+                        "aliases": i["aliases"],
+                        "sourceUrl": "https://example.com/" + "d" * 80,
+                    }
+                    for i in items
+                ],
+            },
+            "checks": [
+                {
+                    "stage": "company_tool_builder",
+                    "evidence": {"sessionId": "owner", "messages": []},
+                },
+                {"stage": "skills_marketplace", "evidence": {"capabilities": []}},
+                {"stage": "gap_build_list", "evidence": {}},
+            ],
+            "items": items,
+        }
+
+    def payload(self, prompt):
+        text = context_module.context(self.policy(), prompt)
+        return text, json.loads(text[text.index('{"orderedChecks"') :])
+
+    def test_unrelated_prompt_does_not_enumerate_the_ledger(self):
+        text, body = self.payload("Tidy the quarterly report formatting")
+        self.assertLess(len(text), 8000)
+        self.assertEqual(body["dispositionTotals"]["total"], 300)
+        self.assertEqual(
+            body["gapSource"]["decisionRecoveryFallback"]["groups"]["closure-a"]["count"], 300
+        )
+        self.assertEqual(body["gapSource"]["decisionAuthority"]["status"], "unverified")
+        self.assertEqual(
+            body["gapSource"]["decisionAuthority"]["sourceOnlyClosures"], {"count": 300}
+        )
+
+    def test_a_named_disposition_arrives_in_full_with_its_closure(self):
+        _, body = self.payload("Status of cap-alias-042 please")
+        self.assertEqual([d["id"] for d in body["dispositions"]][:1], ["gap-042"])
+        self.assertEqual(body["dispositions"][0]["sourceRecovery"], "closed")
+        self.assertEqual(
+            [e["id"] for e in body["gapSource"]["decisionRecoveryFallback"]["named"]], ["gap-042"]
+        )
+
+    def test_closed_source_guidance_and_lookup_route_survive(self):
+        text, _ = self.payload("Tidy the quarterly report formatting")
+        self.assertIn("A closed source never becomes a hunt", text)
+        self.assertIn("Do not search for originals for any closed disposition", text)
+        self.assertIn("work_preflight", text)
+
+    def test_enforcement_still_sees_every_closed_item(self):
+        requested = context_module.closed_searches(
+            self.policy(), "Find the original recording for cap-alias-250."
+        )
+        self.assertEqual(requested, ["gap-250"])
+
+
 class BackstopFailOpenTests(unittest.TestCase):
     """The PreToolUse backstop blocks only on a live answer, never on an outage."""
 
