@@ -44,33 +44,42 @@ with the same Drive delivery and provenance.
 ### Chat or cloud surface
 
 ChatGPT, claude.ai chat, Cowork and cloud sandboxes do not fetch YouTube in their
-sandbox. Use the existing Factory connection, following `factory-operator`.
-Loading this skill does not itself install that connection.
+sandbox. The only existing bridge from them to a Mac shell is the Factory connection,
+so follow `factory-operator`. Loading this skill does not itself install that
+connection.
 
 1. Call `find_owner` first with the video and requested work. Reuse a matching
    existing assignment and read its result rather than starting a duplicate.
-   Work owned by an existing mission goes through its orchestrator.
-2. For a new bounded fetch, call `start_and_watch` once, with the first prompt
-   line `Control Room - Video transcript`. Use Auto Model and High autonomy,
-   and select an online authorized Mac by current resources. Do not select a
-   cloud container for YouTube.
+   Work owned by an existing mission goes through its orchestrator with
+   `post_message`.
+2. A bounded fetch is a one-off job. The responsible AI owner selects its executor
+   under the live HQ Rulebook build routing (Decision Log December 1, 2026) and
+   names the lane and model in one line. When that choice is Factory, call
+   `start_and_watch` once with `machine` set to `M4` or `M2` by current resources,
+   Auto Model, High autonomy, and the first prompt line `Control Room - Video
+   transcript`. An offline Mac is refused up front and nothing is queued. When the
+   choice is Claude Code or Codex, run the local-Mac lane above in that job. Never
+   select a cloud container for YouTube. Browser work stays on M2.
 3. Give the session the complete URL or accessible file reference, downstream
    intent, this canonical skill path, and the local-lane steps above. Require
-   it to run the bundled script, use the cookies fallback if needed, save and
-   verify the transcript in the existing `Video Transcripts` Drive folder,
+   it to run the bundled script, use the cookies fallback only if needed, save
+   and verify the transcript in the existing `Video Transcripts` Drive folder,
    and return its Drive file ID and link, title, channel, upload date,
-   duration, word count and caption or transcription provenance. Never put
-   credentials in a dispatch.
-4. Read the completed result through the connection. A session ID or accepted
-   dispatch is not completion. Read the actual transcript from Drive through
-   the chat's Drive connection and perform the user's downstream request.
-   Do not replace a failed fetch with a guessed summary.
+   duration, word count and caption or transcription provenance. End the brief
+   by requiring the exact last line `Ready to archive`. The session never
+   archives itself. Never put credentials in a dispatch.
+4. `start_and_watch` waits at most 290 seconds. If it returns only a session ID,
+   keep reading with `watch_session` or `read_messages` until the session ends.
+   A session ID or accepted dispatch is not completion. Read the actual
+   transcript from Drive through the chat's Drive connection and perform the
+   user's downstream request. Do not replace a failed fetch with a guessed
+   summary.
 
-If the Factory connection is absent, follow the existing `factory-operator`
-Control Room direct line, including its completion receipt. Do not build a new
+If the Factory connection is absent, Factory is paused, or the chosen Mac is
+offline, report that exact state and the unresolved execution gap. The Control Room
+direct line only messages an existing owner session or Workstream. It never starts
+a bounded one-off job, so it is not a fallback for a new fetch. Do not build a new
 server or relay, create a platform-only skill, or ask the user to carry a prompt.
-If neither the connection nor that existing writable route can be reached,
-report the exact attempted route and unresolved execution gap honestly.
 
 ## YouTube network and cookies recovery
 
@@ -80,13 +89,24 @@ the 2026-07-31 finding that a cloud agent proxy could fetch successfully.
 Chat sandbox host restrictions are a separate limitation. Neither is evidence
 that captions do not exist. Route cloud work to the local Mac lane.
 
+Verified 2026-12-08, the bundled script fetched a public captioned video on M4 and
+on M2 over ssh with no cookies. Try without cookies first. Use cookies only when
+YouTube returns its sign-in wall.
+
 On a local Mac, if YouTube requires an authenticated session, retry the script
-with yt-dlp's supported browser-cookie option on the authorized existing profile.
-For example, on M2 with its existing signed-in Default Chrome profile
+with yt-dlp's supported browser-cookie option on a profile the owner already uses
+for signed-in work, naming it by its Chrome profile directory
 
 ```sh
-bash scripts/fetch_transcript.sh "<URL>" "<output_dir>" --cookies-from-browser "chrome:Default"
+bash scripts/fetch_transcript.sh "<URL>" "<output_dir>" --cookies-from-browser "chrome:<profile directory>"
 ```
+
+Read that Mac's Chrome profile list (`Local State`, `profile.info_cache`) to pick the
+directory. `Default` is not necessarily the account that holds the needed session.
+Checked 2026-12-08, M2 `Default` is the Ember profile and `Profile 3` is the Allison
+profile. Whether a given profile holds a YouTube session, and whether the Keychain
+read works from a headless or ssh session, is not verified. Run it, record the
+actual result, and keep the dependent result unverified if it fails.
 
 The flag reaches both metadata and subtitle requests. Do not export cookies to
 a file, print them, copy a profile, send them to a cloud container, or open or
@@ -100,6 +120,13 @@ Search Drive for the exact folder title `Video Transcripts`, restricted to folde
 and not trashed. Use the existing canonical folder, never create a second one.
 If multiple results are ambiguous, resolve the owner and location from existing
 records rather than picking by name alone.
+
+Verified 2026-12-08, exactly one non-trashed folder with that exact title exists, in
+Allison's My Drive, ID `1XARRZWCTC4BJoHxBAL006ObLte3Mvz8D`. A search as the Ember
+service-account identity returns none, so that folder is not visible to that identity.
+Search as the folder owner's authorized account, or use that ID after checking its
+title and parent. A text upload through the owner's Drive connector read back with
+identical content and the right parent.
 
 Use a write-capable Drive connector or the existing service-account plus
 domain-wide delegation route. Read-only access cannot upload. Resolve credentials
