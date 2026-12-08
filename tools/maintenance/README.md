@@ -9,7 +9,21 @@ The rule: AI scratch work, temporary clones, worktrees and local media copies go
 - Boundary: Allison's own Chrome and Safari are never closed. They start from launchd with the standard app and no automation flag, so none of the tests above match them. The check never reads or logs browser arguments beyond these flags, never touches profiles or logins, and never closes anything on the M2.
 - `--sweep PATH ...` applies the same safe-repository and cache rules to any folder, for a one-time cleanup. Use `--dry-run` first to see what would go.
 - `install-m4-copy-prevention.py` loads the launchd job and adds `tools/hooks/ai-copy-guard.py` to the Factory and Codex PreToolUse hooks. Claude Code runs the guard through `tools/hooks/pre-tool-use-enforcement.sh`. Everything runs from the synced marketplace clone, so there is no hand copy to drift.
-- The free-space warning itself is the existing `m4-storage-watch` launchd job.
+- The existing `m4-storage-watch` launchd job records disk, memory pressure, swap, and CPU load every 15 minutes. If the M4 is below the disk warning and idle, the watcher periodically prunes unreachable package-cache entries using uv's own lock and checks. It preserves runtime histories and active environments.
+
+## Heavy jobs on Allison's Mac
+
+Run local image builds, front-end builds, and other resource-intensive commands through the same host admission command. Pass `--colima` for any script that builds through Colima, including a script that launches more than one Docker command. Start one release or verification build per Mac at a time. Check both the host and Docker guest before relying on a trim or deciding that the builder can proceed.
+
+```bash
+watch="$HOME/HQ-AI-Workspace-M4/Workbench/scripts/m4-storage-watch.py"
+/usr/bin/python3 "$watch" --status --colima
+/usr/bin/python3 "$watch" --colima --run-heavy /path/to/build-script
+```
+
+The watcher defers a new heavy job with exit status 75 when another job owns the M4, the disk is low, memory pressure rises, or CPU load is already high. Background and production owners use their existing job queue to retry after capacity recovers. The wrapper lowers host scheduling priority, gives each job its own temporary directory, and reaps processes in that job's process group before releasing the lock. Workers still close any other resources they open and persist receipts before releasing the assignment. Completed Docker experiments remove only their explicitly named temporary images and containers. The wrapper can expire unused BuildKit cache older than one day and return discarded guest blocks to the host. Production and rollback images, repository state, user processes, browser sessions, and credentials stay out of cleanup.
+
+The Factory, Codex, and Claude Code shell hooks catch direct build commands when their host settings load. Enclosing scripts and other launchers use the same wrapper at the job entry point. Existing jobs can finish on their original route.
 
 Removal is permanent because the Trash is on the same disk and would free nothing. Only verified pushed clones and rebuildable caches qualify.
 

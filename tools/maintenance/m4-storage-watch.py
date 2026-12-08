@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Measure M4 resources and admit one heavy AI operation at a time."""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+BASE = Path.home() / "Library/Application Support/ExpertPartners/m4-storage-watch"
+CONFIG = BASE / "config.json"
+STATE = BASE / "state.json"
+GIB = 1024**3
+COLIMA = "/opt/homebrew/bin/colima"
+DOCKER = "/opt/homebrew/bin/docker"
+SHELL_TOOLS = {"Bash", "Execute", "shell", "exec_command", "local_shell", "container.exec"}
+
+
+def probe(args, timeout=8):
+    try:
+        return subprocess.run(
+            args, capture_output=True, text=True, timeout=timeout, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def host_reading():
+    pressure = probe(["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"])
+    return {
+        "free_gib": round(shutil.disk_usage("/private/tmp").free / GIB, 2),
+        "memory_pressure": int(pressure) if pressure and pressure.isdecimal() else None,
+        "swap": probe(["/usr/sbin/sysctl", "-n", "vm.swapusage"]),
+        "load_per_cpu": round(os.getloadavg()[0] / (os.cpu_count() or 1), 2),
+    }
+
+
+def guest_free_gib():
+    table = probe([COLIMA, "ssh", "--", "df", "-Pk", "/var/lib/docker"])
+    if not table:
+        return None
+    parts = table.splitlines()[-1].split()
+    if len(parts) < 6 or parts[-1] != "/var/lib/docker" or not parts[3].isdecimal():
+        return None
+    return round(int(parts[3]) / (1024**2), 2)
+
+
+def legacy_build_running():
+    commands = probe(["/bin/ps", "-Aww", "-o", "comm="])
+    if commands is None:
+        return True
+    # Include unwrapped Docker clients while in-flight jobs drain. The lock
+    # owns concurrency for jobs started through this script.
+    return any(
+        Path(line.strip()).name in {"docker", "docker-buildx", "buildctl"}
+        for line in commands.splitlines()
+    )
+
+
+def hook_command():
+    """Keep AI shell build entry points on the shared host lock."""
+    try:
+        data = json.load(sys.stdin)
+        if data.get("tool_name") not in SHELL_TOOLS:
+            return 0
+        tool_input = data.get("tool_input", {})
+        command = tool_input.get("command") or tool_input.get("cmd") or ""
+        if isinstance(command, list):
+            command = shlex.join(command)
+        if not isinstance(command, str):
+            return 0
+        scanner = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
+        scanner.whitespace = " \t\r"
+        scanner.whitespace_split = True
+        words = list(scanner)
+    except (AttributeError, ValueError):
+        return 0
+    segment = []
+    for word in [*words, "\n"]:
+        if not re.fullmatch(r"[;&|()\n]+", word):
+            segment.append(word)
+            continue
+        while segment and (
+            Path(segment[0]).name in {"env", "command", "exec"}
+            or re.match(r"^[A-Za-z_]\w*=", segment[0])
+        ):
+            segment.pop(0)
+        if segment and "--help" not in segment:
+            base = Path(segment[0]).name
+            args = segment[1:]
+            docker_build = base == "docker" and (
+                args[:1] == ["build"]
+                or args[:2] in (["buildx", "build"], ["buildx", "bake"], ["compose", "build"])
+                or (args[:1] == ["--context"] and "build" in args[2:])
+            )
+            package_build = base in {"npm", "pnpm", "bun", "yarn"} and (
+                args[:2] == ["run", "build"] or args[:1] == ["build"]
+            )
+            native_build = (
+                base in {"xcodebuild", "ninja", "buildctl", "docker-buildx"}
+                or (base == "cmake" and args[:1] == ["--build"])
+                or (base == "make" and any(arg.startswith(("-j", "--jobs")) for arg in args))
+            )
+            if docker_build or package_build or native_build:
+                print(
+                    f"Start heavy AI work through /usr/bin/python3 {shlex.quote(__file__)} "
+                    "--run-heavy COMMAND to reserve M4 capacity and release its resources at exit.",
+                    file=sys.stderr,
+                )
+                return 2
+        segment = []
+    return 0
+
+
+def capacity_reasons(reading, colima_free, uses_colima, limits):
+    reasons = []
+    if reading["free_gib"] < limits["host_gib"]:
+        reasons.append(
+            f'M4 free space {reading["free_gib"]:.1f} GiB, need {limits["host_gib"]:.1f} GiB'
+        )
+    if reading["memory_pressure"] != 1:
+        reasons.append("M4 memory pressure is elevated or unavailable")
+    if reading["load_per_cpu"] >= limits["load_per_cpu"]:
+        reasons.append("M4 CPU load is already high")
+    if uses_colima and (colima_free is None or colima_free < limits["guest_gib"]):
+        available = "unavailable" if colima_free is None else f"{colima_free:.1f} GiB"
+        reasons.append(f'Colima Docker free space {available}, need {limits["guest_gib"]:.1f} GiB')
+    return reasons
+
+
+def terminate_group(child):
+    try:
+        os.killpg(child.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        child.poll()
+        try:
+            os.killpg(child.pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    child.wait()
+
+
+def maintain_colima(remaining, limits):
+    if remaining is not None and remaining < limits["guest_gib"]:
+        # BuildKit only expires its own unused old cache. Docker images,
+        # containers, volumes and rollback tags are untouched.
+        probe(
+            [
+                DOCKER,
+                "--context",
+                "colima",
+                "buildx",
+                "prune",
+                "--builder",
+                "colima",
+                "--filter",
+                "until=24h",
+                "--reserved-space",
+                "2GB",
+                "--min-free-space",
+                f'{limits["guest_gib"]:g}GB',
+                "--force",
+            ],
+            timeout=90,
+        )
+    if host_reading()["free_gib"] < limits["host_gib"]:
+        probe([COLIMA, "ssh", "--", "sudo", "-n", "fstrim", "/var/lib/docker"], timeout=90)
+
+
+def run_heavy(command, colima, limits):
+    if not command:
+        raise SystemExit("Supply the command after --run-heavy")
+    if not colima and Path(command[0]).name in {"docker", "docker-buildx"}:
+        context = (
+            command[2]
+            if len(command) >= 3 and command[1] == "--context"
+            else probe([DOCKER, "context", "show"])
+        )
+        colima = context == "colima"
+    BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (BASE / "heavy-job.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("M4 heavy work deferred. Another heavy job owns the Mac.", file=sys.stderr)
+            return 75
+        reading = host_reading()
+        reasons = capacity_reasons(reading, None, False, limits)
+        if legacy_build_running():
+            reasons.append("A Docker client or builder is already running")
+        if colima and not reasons:
+            remaining = guest_free_gib()
+            if remaining is not None and remaining < limits["guest_gib"]:
+                maintain_colima(remaining, limits)
+                remaining = guest_free_gib()
+            reasons = capacity_reasons(host_reading(), remaining, True, limits)
+        if reasons:
+            print("M4 heavy work deferred. " + ". ".join(reasons), file=sys.stderr)
+            return 75
+        scratch = Path.home() / "HQ-AI-Workspace-M4/Scratch"
+        with tempfile.TemporaryDirectory(prefix="heavy-job-", dir=scratch) as temp:
+            # Use a separate process group so only this job's descendants are
+            # reaped. Keep the lock until those children and its scratch exit.
+            env = {**os.environ, "TMPDIR": temp, "TMP": temp, "TEMP": temp}
+            child = subprocess.Popen(
+                ["/usr/bin/nice", "-n", "10", *command], env=env, start_new_session=True
+            )
+            try:
+                result = child.wait()
+            finally:
+                terminate_group(child)
+        if colima and not legacy_build_running():
+            maintain_colima(guest_free_gib(), limits)
+        return result
+
+
+def maintain_package_cache(now, state, reading, warning):
+    if (
+        reading["free_gib"] >= warning
+        or reading["memory_pressure"] != 1
+        or reading["load_per_cpu"] >= 0.60
+        or now - state.get("last_cache_maintenance_at", 0) < 6 * 3600
+    ):
+        return
+    state["last_cache_maintenance_at"] = now
+    with (BASE / "heavy-job.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        if legacy_build_running():
+            return
+        result = probe(
+            [
+                "/usr/bin/nice",
+                "-n",
+                "19",
+                "/opt/homebrew/bin/uv",
+                "cache",
+                "prune",
+                "--cache-dir",
+                str(Path.home() / ".cache/uv"),
+            ],
+            timeout=120,
+        )
+        if result is not None:
+            print(
+                f'Package cache maintenance finished. M4 free space {host_reading()["free_gib"]:.1f} GiB.'
+            )
+
+
+def request_shutdown(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+def load_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return default
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--status", action="store_true", help="Print current reading and alert state"
+    )
+    parser.add_argument(
+        "--simulate-free-gib", type=float, help="Dry run: do not notify or change alert state"
+    )
+    parser.add_argument(
+        "--simulate-previous-level",
+        choices=("ok", "warning", "critical"),
+        help="Dry run against this previous alert level",
+    )
+    parser.add_argument(
+        "--simulate-last-notice-hours",
+        type=float,
+        help="Dry run against a notice sent this many hours ago",
+    )
+    parser.add_argument(
+        "--colima", action="store_true", help="Require room on the running Colima Docker disk"
+    )
+    parser.add_argument(
+        "--agent-hook", action="store_true", help="Check AI shell calls for unguarded builds"
+    )
+    parser.add_argument(
+        "--run-heavy",
+        nargs=argparse.REMAINDER,
+        help="Run a heavy job at reduced priority with exclusive M4 capacity",
+    )
+    args = parser.parse_args()
+    if args.agent_hook:
+        return hook_command()
+    cfg = load_json(CONFIG, {})
+    warning = float(cfg.get("warning_gib", 35))
+    critical = float(cfg.get("critical_gib", 15))
+    reset = float(cfg.get("reset_gib", 40))
+    repeat_hours = float(cfg.get("repeat_hours", 24))
+    if not (0 < critical < warning < reset and repeat_hours > 0):
+        raise SystemExit("Invalid storage thresholds in " + str(CONFIG))
+    limits = {
+        "host_gib": float(cfg.get("heavy_job_host_gib", 24)),
+        "guest_gib": float(cfg.get("heavy_job_colima_gib", 12)),
+        "load_per_cpu": float(cfg.get("heavy_job_load_per_cpu", 0.75)),
+    }
+    if not (
+        limits["host_gib"] >= critical
+        and limits["guest_gib"] > 0
+        and 0 < limits["load_per_cpu"] <= 1
+    ):
+        raise SystemExit("Invalid heavy job capacity settings in " + str(CONFIG))
+    if args.run_heavy is not None:
+        command = args.run_heavy
+        if command[:1] == ["--"]:
+            command = command[1:]
+        signal.signal(signal.SIGTERM, request_shutdown)
+        return run_heavy(command, args.colima, limits)
+    reading = host_reading() if args.simulate_free_gib is None else {}
+    free = args.simulate_free_gib if args.simulate_free_gib is not None else reading["free_gib"]
+    level = "critical" if free < critical else "warning" if free < warning else "ok"
+    state = load_json(STATE, {"last_level": "ok", "last_notice_at": 0})
+    now = time.time()
+    if args.simulate_previous_level is not None:
+        state["last_level"] = args.simulate_previous_level
+    if args.simulate_last_notice_hours is not None:
+        state["last_notice_at"] = now - args.simulate_last_notice_hours * 3600
+    previous = state.get("last_level", "ok")
+    due = level != "ok" and (
+        level != previous or now - float(state.get("last_notice_at", 0)) >= repeat_hours * 3600
+    )
+    message = f"{free:.1f} GiB free. Heavy AI jobs defer while the M4 is low on space."
+    result = {
+        **reading,
+        "free_gib": round(free, 2),
+        "level": level,
+        "notify": due,
+        "warning_gib": warning,
+        "critical_gib": critical,
+        "reset_gib": reset,
+        "config": str(CONFIG),
+        "heavy_job_limits": limits,
+    }
+    if args.colima and args.simulate_free_gib is None:
+        result["colima_docker_free_gib"] = guest_free_gib()
+        result["heavy_job_defer_reasons"] = capacity_reasons(
+            reading, result["colima_docker_free_gib"], True, limits
+        )
+    if args.simulate_free_gib is not None or args.status:
+        print(json.dumps(result, sort_keys=True))
+    if args.simulate_free_gib is not None or args.status:
+        return
+    # Hysteresis: a warning is re-armed only after free space exceeds reset.
+    if level == "ok" and free >= reset:
+        state.update(last_level="ok", last_notice_at=0)
+    elif due:
+        subprocess.run(
+            [
+                "/usr/bin/osascript",
+                "-e",
+                'display notification ' + json.dumps(message) + ' with title "M4 storage warning"',
+            ],
+            check=False,
+            timeout=10,
+        )
+        state.update(last_level=level, last_notice_at=now)
+        print(f"{level}: {message}")
+    elif level != "ok":
+        state["last_level"] = level
+    BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    maintain_package_cache(now, state, reading, warning)
+    tmp = STATE.with_suffix(".tmp")
+    state["last_reading"] = reading
+    tmp.write_text(json.dumps(state) + "\n")
+    os.chmod(tmp, 0o600)
+    tmp.replace(STATE)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
