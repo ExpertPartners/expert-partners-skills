@@ -1,3 +1,6 @@
+## 3.24.1 - 2026-12-08
+
+Return an explicit browser connection error when an owned Chrome tab loses its Playwright connection. Suppress stale page output, distinguish an action stopped before reaching the tab from an uncertain outcome, and document when an actual sign-in screen needs human action.
 ## 3.24.0 - 2026-12-08
 
 Separate client-wins capture destinations into EP, AGI and AGRE with ambiguous legacy AG blocked. Add exact EP-only owner reconciliation with honest access observations, case-level consent, confidentiality and source-access checks, privacy-preserving updates and readback regressions. This changes the input contract without changing live bindings or running capture.
