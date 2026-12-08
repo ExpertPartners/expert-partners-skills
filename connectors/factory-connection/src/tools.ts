@@ -125,9 +125,9 @@ function handoffMessage(a: { text: string; handoff?: z.infer<typeof operationalH
 	].join("\n");
 }
 
-/** How far back a receipt check reads: up to 5 pages of the newest 200 user messages. A reference is
+/** How far back a receipt check reads: up to 10 pages of the newest 100 user messages (Factory's page maximum). A reference is
  * unique, so a legitimate retry is always recent; the window is stated, never claimed to be unbounded. */
-const RECEIPT_PAGES = 5;
+const RECEIPT_PAGES = 10;
 
 /** The recipient's stored copy of one handoff, found by its reference on the message's first line.
  * Read-only. A hit proves presence; a miss proves absence only inside the window above. */
@@ -136,7 +136,7 @@ async function findHandoffReceipt(f: Pick<Factory, "call">, sessionId: string, r
 	let cursor: string | undefined;
 	for (let page = 0; page < RECEIPT_PAGES; page++) {
 		const d = await retryTransientRead(() =>
-			f.call<any>("GET", `/api/v0/sessions/${sessionId}/messages`, { query: { limit: 200, role: "user", cursor } }));
+			f.call<any>("GET", `/api/v0/sessions/${sessionId}/messages`, { query: { limit: 100, role: "user", cursor } }));
 		if (!Array.isArray(d?.messages)) throw new Error("Recipient history unavailable");
 		for (const m of d.messages) {
 			const text = messageText(m, 200000);
@@ -417,7 +417,7 @@ export const TOOLS: ToolDef[] = [
 		readOnly: true,
 		schema: z.object({
 			sessionId: id,
-			limit: z.number().int().min(1).max(200).optional(),
+			limit: z.number().int().min(1).max(100).optional(),
 			cursor: z.string().optional(),
 			role: z.enum(["user", "assistant", "tool"]).optional(),
 			full: z.boolean().optional(),
