@@ -54,6 +54,8 @@ export const BRAIN_FOLDERS = {
 	"ag-show": "1HsjeTRrieZHxuWNSGiQLehdM3-BT6jCL",
 	"ep-case-studies": "1FckwyfX1PylpBGQLXphp8zPntiETpVJd",
 	"ag-agi-case-studies": "1NsleA7GXyQRYPe1pQQGqvi47Odr2485A",
+	// HQ system folder holding the Repository Map and the GitHub Archive Index. Leaders only, root only.
+	"hq-github-archive": "1_AsF7Op2NbdDb8u6wZztQlNGFcJZxNWa",
 } as const;
 export type BrainScope = keyof typeof BRAIN_FOLDERS;
 export const CURRENT_DECISION_LOG = "1ausL1HV3ns3VMZH86jD8zjWnAKSQ3DaUfFzkiwR1qWc";
@@ -90,6 +92,8 @@ export const ROW_PAGE_MAX_BYTES = 1_200_000;
 export const MAX_NESTED_DEPTH = 4;
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const REGISTERED_ROOTS: ReadonlySet<string> = new Set(Object.values(BRAIN_FOLDERS));
+// Archived repository snapshots sit in subfolders here; only the current root documents are served.
+const ROOT_ONLY_SCOPES: ReadonlySet<BrainScope> = new Set(["hq-github-archive"]);
 // These case homes were already readable below Company Core before their direct keys existed.
 // Preserve those exact paths, including the legacy AG Core alias, without new profile grants.
 const INHERITED_CORE_CASE_HOME: Partial<Record<BrainScope, string>> = {
@@ -391,6 +395,7 @@ export function createBrainReads(
 	async function nestedFolder(scope: BrainScope, folder: string, rootMeta: FolderMeta) {
 		const root = BRAIN_FOLDERS[scope];
 		if (folder === root) return { id: root, depth: 0 };
+		if (ROOT_ONLY_SCOPES.has(scope)) throw new BrainError("not_in_scope", "The folder is not inside this scope.");
 		if (withheld.has(folder)) throw new BrainError("not_in_scope", "The folder is not inside this scope.");
 		let id = folder;
 		for (let depth = 1; depth <= MAX_NESTED_DEPTH; depth++) {
@@ -418,6 +423,7 @@ export function createBrainReads(
 	 */
 	async function scopeRoot(scope: BrainScope): Promise<FolderMeta> {
 		const id = BRAIN_FOLDERS[scope];
+		if (withheld.has(id)) throw new BrainError("not_in_scope", "The folder is not inside this scope.");
 		const params = new URLSearchParams({ fields: "id,mimeType,trashed,driveId", supportsAllDrives: "true" });
 		const res = await drive(`/drive/v3/files/${encodeURIComponent(id)}?${params}`);
 		if (res.status === 403 || res.status === 404) {

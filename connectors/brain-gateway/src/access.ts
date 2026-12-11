@@ -27,6 +27,8 @@ const AG_SYSTEM = ["ag-outputs"];
 // Shared HQ governance (Rulebook, Decision Log) is context for every department in both companies.
 // The AI Experience Director folder (hq-experience) is shared the same way, so builders consult it before designing.
 const GOVERNANCE = ["hq-core", "hq-experience"];
+/** System folders reachable by the human leaders only, never through a department or whole-brain profile. */
+const LEADER_ONLY: readonly string[] = ["hq-github-archive"];
 /** Company knowledge is shared by AI profiles, not by changing the human leader boundary. */
 export const COMPANY_CORES: readonly BrainScope[] = ["hq-core", "ep-core", "ag-core"];
 
@@ -35,7 +37,7 @@ export const COMPANY_CORES: readonly BrainScope[] = ["hq-core", "ep-core", "ag-c
  * legacy ag-personal-* keys are excluded because they route to the same folders as ag-core and ag-marketing.
  */
 const wholeBrain = (prefix: "hq-" | "ep-" | "ag-"): BrainScope[] =>
-	(Object.keys(BRAIN_FOLDERS) as BrainScope[]).filter((s) => s.startsWith(prefix) && !s.endsWith("-private") && !s.startsWith("ag-personal-"));
+	(Object.keys(BRAIN_FOLDERS) as BrainScope[]).filter((s) => s.startsWith(prefix) && !s.endsWith("-private") && !s.startsWith("ag-personal-") && !LEADER_ONLY.includes(s));
 
 /**
  * Departments from [HQ][V1.0] Departments, Workspaces and Brain Folders. Each lists the folders its map
