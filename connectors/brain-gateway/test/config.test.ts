@@ -21,9 +21,10 @@ test("deployed allowlist includes mapped department homes and ep-private, withou
 		"ag-personal-core", "ag-personal-marketing",
 		"ag-course-development", "ag-buyers", "ag-transactions", "ag-show",
 		"ep-case-studies", "ag-agi-case-studies",
+		"hq-github-archive",
 	];
 	assert.deepEqual(allowedScopes(env.ALLOWED_SCOPES), expected);
-	assert.equal(new Set(allowedScopes(env.ALLOWED_SCOPES)).size, 45);
+	assert.equal(new Set(allowedScopes(env.ALLOWED_SCOPES)).size, 46);
 	for (const denied of ["ag-private", "bogus"])
 		assert.throws(() => assertScope(env.ALLOWED_SCOPES, denied));
 	const listed = await runTool("list_scopes", {}, env, async () => { throw new Error("Listing scopes must not read Drive"); });

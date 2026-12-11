@@ -13,7 +13,8 @@ const allowed = ALLOWED.split(",");
 const dept = (id: string) => ({ kind: "department" as const, id });
 const person = (email: string, department?: string) => ({ kind: "person" as const, email, department });
 const CEOS = { "ep-ceo": "ep-", "ag-ceo": "ag-", "hq-chro": "hq-" } as const;
-const brain = (p: string) => allowed.filter((s) => s.startsWith(p) && !s.endsWith("-private") && !s.startsWith("ag-personal-"));
+const LEADER_ONLY = ["hq-github-archive"];
+const brain = (p: string) => allowed.filter((s) => s.startsWith(p) && !s.endsWith("-private") && !s.startsWith("ag-personal-") && !LEADER_ONLY.includes(s));
 
 test("each CEO whole-brain profile reaches every non-private scope of its own brain", () => {
 	assert.deepEqual(brain("hq-").sort(), ["hq-analytics", "hq-audits", "hq-core", "hq-employees", "hq-experience", "hq-finance", "hq-hr", "hq-library", "hq-library-marketing", "hq-operations", "hq-outputs", "hq-partnersync", "hq-skills"]);

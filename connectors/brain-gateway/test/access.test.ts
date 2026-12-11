@@ -24,7 +24,7 @@ test("Allison leads all three brains, Don leads HQ and EP only, AG is Allison al
 	assert.ok(!d.some((s) => s.startsWith("ag-")));
 	assert.ok(d.includes("hq-finance") && d.includes("ep-sales"), "leader level means the whole HQ and EP brain");
 	assert.ok(d.includes("ep-private"), "Don reads EP Private");
-	assert.equal(d.length, 29, "Don gets all 13 HQ scopes and all 16 EP scopes");
+	assert.equal(d.length, 30, "Don gets all 14 HQ scopes and all 16 EP scopes");
 	assert.ok(d.includes("ep-events") && d.includes("ep-acn") && d.includes("hq-library-marketing"));
 });
 
