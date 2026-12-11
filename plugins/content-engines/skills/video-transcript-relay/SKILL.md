@@ -1,6 +1,6 @@
 ---
 name: "video-transcript-relay"
-description: "Fetch a video transcript, save it to Google Drive, and use it for the requested analysis, hooks, posts or training. Use for a YouTube, Vimeo, Loom or Instagram URL or video file with intent to use what is said, including pull the transcript, what does this video say, mine this for hooks, or analyze this reference film. On a local Mac run the bundled script directly. In ChatGPT, Claude chat, Cowork or cloud sandboxes dispatch through the existing Factory connection and read the result from Drive. Never ask the user to paste a transcript or relay a prompt. Inherits operating-doctrine."
+description: "Fetch a video transcript, save it to Google Drive, and use it for the requested analysis, hooks, posts or training. Use whenever a YouTube, youtu.be, Vimeo, Loom or Instagram video link is sent on its own with no other words, and for a video link or file with intent to use what is said, including pull the transcript, what does this video say, summarize this video, mine this for hooks, or analyze this reference film. For what is said in a video, use this skill before vidIQ, Firecrawl, page reads or other transcript tools, which do not save the transcript to the company Drive folder. On a local Mac run the bundled script directly. In ChatGPT, Claude chat, Cowork or cloud sandboxes dispatch through the existing Factory connection and read the result from Drive. Never ask the user to paste a transcript or relay a prompt. Inherits operating-doctrine."
 tier: plugin
 zone: content
 status: live
@@ -26,7 +26,8 @@ product name. M4 work is invisible background work only. All browser and visible
 work belongs on Ember's M2.
 
 1. Capture the video URL or file and the intent already present in the request.
-   If intent is unknown, fetch anyway and retain that uncertainty.
+   A bare video link with no other words is a transcript request. If intent is
+   unknown, fetch anyway, deliver the Drive link, and retain that uncertainty.
 2. Check for `yt-dlp`, installing it with `brew install yt-dlp` or
    `pipx install yt-dlp` if absent.
 3. Run `bash scripts/fetch_transcript.sh "<URL>" "<output_dir>"` from the skill
@@ -46,7 +47,9 @@ with the same Drive delivery and provenance.
 ChatGPT, claude.ai chat, Cowork and cloud sandboxes do not fetch YouTube in their
 sandbox. The only existing bridge from them to a Mac shell is the Factory connection,
 so follow `factory-operator`. Loading this skill does not itself install that
-connection.
+connection. A bare video link counts as a transcript request here too. Do not answer it
+with a page read, a video description or a vidIQ or Firecrawl lookup in place of the
+dispatch.
 
 1. Call `find_owner` first with the video and requested work. Reuse a matching
    existing assignment and read its result rather than starting a duplicate.
