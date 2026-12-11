@@ -61,3 +61,14 @@ test("GitHub Archive serves its root only, never the archived repository folders
 		assert.equal(calls.length, 0, tool);
 	}
 });
+
+test("a withheld scope root is refused before any listing, so registration cannot unhide it", async () => {
+	for (const key of ["WITHHELD_ARCHIVE_ROOTS", "WITHHELD_SOURCES"]) {
+		const calls: string[] = [];
+		for (const tool of ["discover", "read"]) {
+			const r = await runTool(tool, { scope, id: "map" }, { ...env, [key]: JSON.stringify([folder]) }, withRoots(async path => { calls.push(path); return Response.json({ files: [doc] }); }), { kind: "person", email: "allison@expertpartners.com" });
+			assert.equal(r.status, 403, `${key} ${tool}`);
+		}
+		assert.ok(calls.every(path => new URL(path, "https://drive.invalid").pathname !== "/drive/v3/files"), key);
+	}
+});

@@ -423,6 +423,7 @@ export function createBrainReads(
 	 */
 	async function scopeRoot(scope: BrainScope): Promise<FolderMeta> {
 		const id = BRAIN_FOLDERS[scope];
+		if (withheld.has(id)) throw new BrainError("not_in_scope", "The folder is not inside this scope.");
 		const params = new URLSearchParams({ fields: "id,mimeType,trashed,driveId", supportsAllDrives: "true" });
 		const res = await drive(`/drive/v3/files/${encodeURIComponent(id)}?${params}`);
 		if (res.status === 403 || res.status === 404) {
