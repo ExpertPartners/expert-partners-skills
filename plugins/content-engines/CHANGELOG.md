@@ -1,3 +1,6 @@
+## 0.17.3 - 2026-12-11
+
+video-transcript-relay now claims a bare YouTube, youtu.be, Vimeo, Loom or Instagram link with no other words, and its description tells chat surfaces to use it before vidIQ, Firecrawl or page reads for what is said in a video. A fresh claude.ai chat picked vidIQ and a fresh ChatGPT chat picked a Firecrawl transcript skill for a link-only message, because the earlier description required stated intent. Both lanes now treat a bare link as a transcript request and deliver the Drive link.
 ## 0.17.2 - 2026-12-08
 
 Correct video-transcript-relay routing against current doctrine. A bounded fetch names its selected lane, `start_and_watch` takes a Mac by name and the session ends with `Ready to archive`. The Control Room direct line is no longer offered as a fallback for starting a new fetch, because it only messages an existing owner. Cookie guidance now names the Chrome profile by directory instead of assuming `Default`, the Drive section records the verified folder and its owner-only visibility, and the skill records the 2026-12-08 local fetch results on M4 and M2.
