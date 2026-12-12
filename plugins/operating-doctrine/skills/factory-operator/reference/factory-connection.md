@@ -8,11 +8,12 @@ One service, three users. The Factory connection is a Cloudflare Worker that wra
 
 ## Routing every request
 
-Decision Log December 1 and 2, 2026. The responsible AI owner chooses the implementation tool for routine work among existing authorized capabilities, with Factory first. Allison retains additional spending and founder-reserved matters. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Use Factory Auto Model for Workstreams. Decide what the message is before calling anything.
+Decision Log December 1, 2 and 11, 2026. The responsible AI owner chooses among existing authorized execution routes. Use Factory Auto Model for coordinated Workstreams and apply the launch allocation procedure below to independent slices. Allison retains additional spending and founder-reserved matters. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Decide what the message calls for before starting work.
 
 | The message is | Do this |
 | --- | --- |
 | A status question ("where is X", "what is running") | `whats_running`, or `find_owner` then `read_messages` on the owner. Start nothing. |
+| A launch review or new assignment with authorized follow-through | Identify the next unfinished launch outcome and apply the allocation procedure below. Use the same accountable owner and work record. |
 | A correction to work already assigned | `find_owner`, then `post_message` to the session that owns it. Start nothing new. |
 | A duplicate (the owner's recent assignments already cover it) | Say who owns it and what it is doing. Start nothing. |
 | A new assignment for a continuing program that has a Workstream | `post_message` to that Workstream's orchestrator. Never start a parallel session. |
@@ -51,15 +52,26 @@ Capacity and surface fit help choose a route. They never reassign work.
 - **Where figures live.** Dated allowance snapshots and measurements belong in the task's evidence receipt, not in this public repository.
 - **Defaults still apply.** Factory Auto Model stays the default. These choices never weaken the duplicate, delivery or recipient-history checks above.
 
+### Allocate the next launch assignment
+
+Apply this on a launch progress review or a new assignment that calls for action. Put the nearest verified revenue or launch constraint first. Check the live Change Log, the incumbent's actual remaining work and the latest proof. A running badge or a stale title alone does not establish what is unfinished.
+
+1. **Separate coordination from execution.** Keep sequencing across owners, systems, launch dependencies and release decisions in the current Factory Workstream when its coordination materially helps. For a bounded deliverable, define the exact inputs, allowed changes, acceptance checks and return location. Compare it with active work and ready evidence before assigning an executor. Separate evidence, analysis or a safe isolated test can move forward with the incumbent's coordination while its other work continues.
+2. **Use available included capacity first for new work.** After checking ownership, access, tool fit, timing and acceptance, compare confirmed included capacity on eligible surfaces. Use reset timing when it affects the next launch milestone. Prefer the included route that can finish reliably in time. Reserve prepaid Factory execution for a material advantage, such as coordinating interdependent agents, answering a cross-system failure with the required access, or protecting a near-term release. Record that concrete advantage in the same assignment. Allowances guide new execution and never interrupt active work or impose a cap.
+3. **Match the actual surface.** Use Codex or standalone Claude Code for bounded code, API and validation work. Use ordinary chats or workspace Projects for evidence review, decisions and drafts. Use Cowork where its existing tools and access fit the work. Apply the live Claude Code Projects Field Guide to new cloud coordination work and keep existing Factory Workstreams in place. Browser work follows the owned M2 route. Check the actual tool and account on the selected surface.
+4. **Use Droid Core where it fits.** Consider it for short, repeatable evidence reads, routing and implementation checks with an explicit pass condition. Use it only if the required model and tools are available under the existing configuration and the output can be verified. The Core pool is separate from Standard and prepaid usage. Never assume exhaustion switches the account to Core. Validate the actual lane and result before relying on Core for launch coordination. Keep complex dependent work, ambiguous cross-system repairs and release authority with the proven routes and owners. Preserve Factory Auto and current organization settings.
+5. **Carry the item through the existing rail.** When direct dispatch is supported, coordinate the precise non-overlapping slice with the incumbent and execute or dispatch it through the authorized route. Return the result and acceptance evidence to the same work record. When direct dispatch is unavailable, supply the exact platform (including Codex Local or Cloud), conversation name, model, effort, owner and a complete copy-ready instruction with inputs, boundaries, acceptance checks and return destination. Mark the brief ready, dispatched, blocked or complete using actual evidence. A brief cannot start the same work twice.
+
 ### Capacity snapshots on request
 
 When an authorized executive AI asks what capacity is available, give a timestamped snapshot across providers.
 
-- **Existing read-only routes only.** Use the connection's `get_factory_usage_limits({})` on the founder OAuth MCP surface (it is not in the Hub bearer registry), each provider's own usage view, and the existing skills. Do not build a dashboard or tracker for it.
+- **Existing read-only routes only.** Use the connection's `get_factory_usage_limits({})` on founder OAuth, native `get_usage_limits` where the Codex host exposes it, and the signed-in Claude Usage view through the existing authorized route. Keep these observations retrievable for authorized executives in the incumbent's private evidence receipt. Use evidence from the current review rather than adding a monitor, dashboard or tracker.
 - **Keep the measures apart.** Context window use, billed tokens and subscription allowances are different things. Say which one each figure is.
 - **Count shared pools once.** Surfaces drawing on one account window are one row.
 - **Show the edges.** Give reset times and extra or prepaid balances where the source supports them. Label stale, unavailable or unsupported values as such, with the time and identity each figure was read for.
 - **Read, never change.** A snapshot never purchases credits, resets allowances, sets caps or removes plugins. Context efficiency and canonical tool discovery continue through their existing owners.
+
 ## Without the connection
 
 After authorized discovery and a relevant authorized attempt where exposed, use the existing Factory Inbox route in `SKILL.md` if the current surface cannot do the work and the route is authorized. Do not use it to bypass a refusal or resend an unresolved assignment.
