@@ -8,7 +8,7 @@ One service, three users. The Factory connection is a Cloudflare Worker that wra
 
 ## Routing every request
 
-Decision Log December 1 and 2, 2026. The responsible AI owner chooses the implementation tool for routine work among existing authorized capabilities, with Factory first. Allison retains additional spending and founder-reserved matters. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Use Factory Auto Model for Workstreams. Decide what the message is before calling anything.
+Decision Log December 1, 2 and 11, 2026. The responsible AI owner chooses among existing authorized execution routes. Use Factory Auto Model for coordinated Workstreams and apply the launch allocation procedure below to independent slices. Allison retains additional spending and founder-reserved matters. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Decide what the message calls for before starting work.
 
 | The message is | Do this |
 | --- | --- |
