@@ -5,8 +5,11 @@ import OAuthProvider from "@cloudflare/workers-oauth-provider";
 import { managedAuthorization } from "./managed-auth.ts";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
+import { z } from "zod";
 import { handleAccessRequest } from "./access-handler";
 import { isAllowedEmail } from "./allow";
+import { Factory } from "./factory.ts";
+import { getFactoryUsageLimits } from "./factory-usage.ts";
 import { handleHubApi, json } from "./hub-api.ts";
 import { runTool, TOOLS } from "./tools";
 import type { Props } from "./workers-oauth-utils";
@@ -19,6 +22,16 @@ function createServer() {
 	const server = new McpServer({ name: "Factory connection", version: "1.0.0" }, { instructions: `${INSTRUCTIONS}\n\n${HANDOFF_INSTRUCTIONS}` });
 	const props = getMcpAuthContext()?.props as Props | undefined;
 	if (!props || !isAllowedEmail(env.ALLOWED_EMAILS, props.email)) return server;
+	// This read includes the organization prepaid balance when Factory grants it to the connector principal.
+	// Keep it on the existing founder OAuth surface, outside the shared Hub bearer tool registry.
+	server.registerTool("get_factory_usage_limits", {
+		description: "Read current Factory allowance and reset times for Standard and Droid Core and the organization prepaid extra-usage balance when available. Uses the existing connector's Factory principal. Null fields are unavailable or unmetered as indicated. Read-only.",
+		inputSchema: z.strictObject({}),
+		annotations: { readOnlyHint: true, openWorldHint: true },
+	}, async () => {
+		const r = await getFactoryUsageLimits(new Factory(env.FACTORY_API_KEY));
+		return { content: [{ type: "text" as const, text: JSON.stringify(r.result) }], isError: !r.ok };
+	});
 	for (const t of TOOLS) {
 		server.registerTool(
 			t.name,
