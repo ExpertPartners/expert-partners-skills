@@ -16,18 +16,33 @@ Decision Log December 1 and 2, 2026. The responsible AI owner chooses the implem
 | A correction to work already assigned | `find_owner`, then `post_message` to the session that owns it. Start nothing new. |
 | A duplicate (the owner's recent assignments already cover it) | Say who owns it and what it is doing. Start nothing. |
 | A new assignment for a continuing program that has a Workstream | `post_message` to that Workstream's orchestrator. Never start a parallel session. |
+| Allison assigns another authorized executor to part of owned work | The executor coordinates with the incumbent, agrees a non-overlapping portion in the existing record and completes it directly. The incumbent stays accountable (below). |
 | A new continuing program with no Workstream | Write a Workstream brief for Allison to start (below). Workstreams run on Auto Model. |
 | A bounded one-off job | Not a Factory session. Name the lane in one line as a Claude Code or Codex job with the recommended model from the model guide in `SKILL.md`. The responsible AI owner picks the lane among capable routes (below). Never put balances or allowance figures in a public record. |
 | A job whose architecture is unclear | Start it with `interactionMode: "spec"` first. |
 
 Always call `find_owner` before starting anything. A match with kind `workstream-or-mission` is a Workstream orchestrator or mission that owns continuing work. Its `recentAssignments` are a short preview, not proof an assignment is missing. Use the exact recipient history and the recovery procedure in `SKILL.md` for any delivery claim.
 
+### Accountable owner and executor
+
+Decision Log, December 11, 2026: accountable ownership and execution responsibility are distinct.
+
+- **One owner, one record.** Each piece of work has one accountable owner and one authoritative work record. Orchestrators keep accountability and may coordinate execution across authorized platforms by demonstrated capability, capacity and efficiency.
+- **Assigned executors do the work.** When Allison explicitly assigns an authorized AI or environment (Codex, Claude Code or another supported surface) to work that an incumbent owns, that executor:
+  - coordinates with the incumbent;
+  - agrees a non-overlapping portion in the existing work record;
+  - completes that portion directly.
+- **No transfer by default.** The incumbent stays accountable. The executor does not take over the whole job, and it does not stop just because an incumbent exists or because Factory comes first. A handoff helps execution. It never replaces it.
+- **Duplicates and conflicts are refused.** Work that duplicates or conflicts with the owner's current scope is rejected, and access, security, scope, independent acceptance and dedup checks still apply.
+- **Real blockers get recovery, not abandonment.** A genuinely blocked executor uses an authorized recovery route and records the actual blocker or transfer in the same record. Responsibility for the outcome stays where it was.
+- **Nothing new is created.** This adds no tracker, Workstream or approval gate.
+
 ### Choosing among capable routes
 
 Capacity and surface fit help choose a route. They never reassign work.
 
-- **Existing assignments stay put.** Work already owned continues with its owner, machine and route. Allowance or usage figures alone never move it to another tool, model or account.
-- **Net-new work starts with `find_owner`.** Honor the owning Workstream, its permissions, the capability the work needs, its dependencies and its surface: M2 for browser and visible work, M4 for invisible background work.
+- **Accountability stays put.** Work already owned keeps its accountable owner and work record. Allowance or usage figures alone never reassign ownership or move execution to another tool, model or account. An explicitly assigned executor still does its agreed portion, as described above.
+- **Ownership, capability and permissions come first.** New execution assignments start with `find_owner`. Honor the owning Workstream, its permissions, the capability the work needs, its dependencies and its surface: M2 for browser and visible work, M4 for invisible background work. Only then use fresh capacity and observed efficiency to choose among the suitable routes (Decision Log, December 11, 2026). Active work does not move without a reason beyond capacity.
 - **Compare only capable routes.** For each candidate, weigh tool availability, observed efficiency on similar tasks, and a fresh account-specific allowance with its reset time. Record each figure's source, the time it was read and the signed-in identity it belongs to. A value nobody read is unknown, not zero and not full.
 - **Shared windows are one pool.** Surfaces that draw on the same account window share that one pool. Do not count them as separate capacity. A prepaid or extra-credit balance is separate from included windows.
 - **A depleted window is an input, not a cap.** An included window at or near zero is one comparison input. It never caps, pauses or slows work, and it never justifies a purchase, reset, spending cap or approval gate (Decision Log, November 30, 2026). A dated snapshot describes one account at one time, never a company-wide total.
@@ -36,6 +51,15 @@ Capacity and surface fit help choose a route. They never reassign work.
 - **Where figures live.** Dated allowance snapshots and measurements belong in the task's evidence receipt, not in this public repository.
 - **Defaults still apply.** Factory Auto Model stays the default. These choices never weaken the duplicate, delivery or recipient-history checks above.
 
+### Capacity snapshots on request
+
+When an authorized executive AI asks what capacity is available, give a timestamped snapshot across providers.
+
+- **Existing read-only routes only.** Use the connection's `get_factory_usage_limits({})` on the founder OAuth MCP surface (it is not in the Hub bearer registry), each provider's own usage view, and the existing skills. Do not build a dashboard or tracker for it.
+- **Keep the measures apart.** Context window use, billed tokens and subscription allowances are different things. Say which one each figure is.
+- **Count shared pools once.** Surfaces drawing on one account window are one row.
+- **Show the edges.** Give reset times and extra or prepaid balances where the source supports them. Label stale, unavailable or unsupported values as such, with the time and identity each figure was read for.
+- **Read, never change.** A snapshot never purchases credits, resets allowances, sets caps or removes plugins. Context efficiency and canonical tool discovery continue through their existing owners.
 ## Without the connection
 
 After authorized discovery and a relevant authorized attempt where exposed, use the existing Factory Inbox route in `SKILL.md` if the current surface cannot do the work and the route is authorized. Do not use it to bypass a refusal or resend an unresolved assignment.
