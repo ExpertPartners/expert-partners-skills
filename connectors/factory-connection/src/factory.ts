@@ -31,7 +31,7 @@ export class Factory {
 	async call<T = any>(
 		method: string,
 		path: string,
-		opts: { query?: Query; body?: unknown; base?: string } = {},
+		opts: { query?: Query; body?: unknown; base?: string; redirect?: RequestInit["redirect"]; signal?: AbortSignal } = {},
 	): Promise<T> {
 		const url = new URL(path, opts.base ?? this.base);
 		for (const [k, v] of Object.entries(opts.query ?? {})) {
@@ -39,6 +39,8 @@ export class Factory {
 		}
 		const init: RequestInit = {
 			method,
+			...(opts.redirect ? { redirect: opts.redirect } : {}),
+			...(opts.signal ? { signal: opts.signal } : {}),
 			headers: {
 				Authorization: `Bearer ${this.key}`,
 				Accept: "application/json",

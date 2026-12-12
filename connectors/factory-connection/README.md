@@ -30,6 +30,8 @@ The tool returns a short receipt, not the technical detail it sent to the recipi
 
 All ten Sessions API actions, start-and-watch helpers, what every session is doing, find the owning session or Workstream, Computers, the CI Automations API, webhook automation triggers, Agent Readiness reports and AutoWiki. The full list and the live test results are in the skill reference.
 
+The founder OAuth MCP surface also provides `get_factory_usage_limits({})`. It reads Factory's current Standard and Droid Core usage windows, reset times, and the organization prepaid balance when the connector principal can see it. The response names the source and observation time. Missing fields stay null, and unlimited windows are marked explicitly. The action is absent from the Hub bearer registry. It uses the existing Factory API credential and a fixed GET. It cannot purchase credits, reset allowances, or change overage settings.
+
 ## Secrets
 
 Secrets live only in 1Password and in the Worker's Cloudflare secrets. Nothing in this folder holds one.
