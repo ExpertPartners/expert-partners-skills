@@ -1,3 +1,6 @@
+## 0.17.5 - 2026-12-12
+
+Teach Post Scheduler to verify the founder's credential and exact Google Business Profile location, then use the supported Blotato route with the approved publish time.
 ## 0.17.4 - 2026-12-12
 
 Require post-scheduler to verify release authority and submit an explicit future time, including when it uses the next available calendar slot. Keep posts in draft when a destination or publish time cannot be verified.
