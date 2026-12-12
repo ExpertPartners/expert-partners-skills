@@ -1,3 +1,6 @@
+## 3.24.6 - 2026-12-12
+
+Use verified included capacity to choose the next authorized launch execution slice. Keep Workstream accountability, compare real surface capability and timing, consider Droid Core for bounded proven work, and reserve prepaid Factory usage for a material advantage. Return a complete execution brief when direct dispatch is unavailable.
 ## 3.24.5 - 2026-12-12
 
 Factory routing and action closeout now follow the December 11, 2026 decisions on accountable ownership and on trigger-driven execution, actionable intelligence and shared capacity awareness.
