@@ -17,10 +17,24 @@ Decision Log December 1 and 2, 2026. The responsible AI owner chooses the implem
 | A duplicate (the owner's recent assignments already cover it) | Say who owns it and what it is doing. Start nothing. |
 | A new assignment for a continuing program that has a Workstream | `post_message` to that Workstream's orchestrator. Never start a parallel session. |
 | A new continuing program with no Workstream | Write a Workstream brief for Allison to start (below). Workstreams run on Auto Model. |
-| A bounded one-off job | Not a Factory session. Name the lane in one line as a Claude Code or Codex job with the recommended model from the model guide in `SKILL.md`. Allison picks the tool. Never report subscription balances. |
+| A bounded one-off job | Not a Factory session. Name the lane in one line as a Claude Code or Codex job with the recommended model from the model guide in `SKILL.md`. The responsible AI owner picks the lane among capable routes (below). Never put balances or allowance figures in a public record. |
 | A job whose architecture is unclear | Start it with `interactionMode: "spec"` first. |
 
 Always call `find_owner` before starting anything. A match with kind `workstream-or-mission` is a Workstream orchestrator or mission that owns continuing work. Its `recentAssignments` are a short preview, not proof an assignment is missing. Use the exact recipient history and the recovery procedure in `SKILL.md` for any delivery claim.
+
+### Choosing among capable routes
+
+Capacity and surface fit help choose a route. They never reassign work.
+
+- **Existing assignments stay put.** Work already owned continues with its owner, machine and route. Allowance or usage figures alone never move it to another tool, model or account.
+- **Net-new work starts with `find_owner`.** Honor the owning Workstream, its permissions, the capability the work needs, its dependencies and its surface: M2 for browser and visible work, M4 for invisible background work.
+- **Compare only capable routes.** For each candidate, weigh tool availability, observed efficiency on similar tasks, and a fresh account-specific allowance with its reset time. Record each figure's source, the time it was read and the signed-in identity it belongs to. A value nobody read is unknown, not zero and not full.
+- **Shared windows are one pool.** Surfaces that draw on the same account window share that one pool. Do not count them as separate capacity. A prepaid or extra-credit balance is separate from included windows.
+- **A depleted window is an input, not a cap.** An included window at or near zero is one comparison input. It never caps, pauses or slows work, and it never justifies a purchase, reset, spending cap or approval gate (Decision Log, November 30, 2026). A dated snapshot describes one account at one time, never a company-wide total.
+- **Retrieval hints.** For a known canonical document, a narrow Brain Gateway route may be passed as a hint. New or unmatched sources keep automatic discovery.
+- **Gaps go to existing owners.** When ownership is unclear or no capable route exists, route to the existing owners and the Company Test Bench. Do not open a new project, dashboard or tracker.
+- **Where figures live.** Dated allowance snapshots and measurements belong in the task's evidence receipt, not in this public repository.
+- **Defaults still apply.** Factory Auto Model stays the default. These choices never weaken the duplicate, delivery or recipient-history checks above.
 
 ## Without the connection
 
