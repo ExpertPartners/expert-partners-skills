@@ -65,7 +65,7 @@ Every element below must make it across, or be explicitly marked not applicable.
 
 ## The work split
 
-You orchestrate in Cowork through the Notion and Airtable connectors. The GHL work belongs to Claude Code, which holds the Marketplace app token. GHL is not read-only. The data and CRM layer is writable through that token (contacts, tags, custom fields and values, opportunities and stage moves, calendars, email templates, products and order-form pricing, trigger links, media), and the behavioral test-audit runs there too. Only the builder layer (funnel pages, slugs, forms, surveys, the workflow canvas, pipeline renames, publish, domain) has no write API and stays a UI action, done through Ember's M2 browser route (browser-automation skill). Any time Code is needed, send the bridge block to Factory through the Factory connection, or to Claude Code or Codex when they fit (or run it yourself where you have Code tools), and read the result. For builder-UI steps no API can reach, run them through that browser route yourself.
+You orchestrate in Cowork through the Notion and Airtable connectors. For HighLevel, the implementing AI uses the access order in connection-first-implementation. Verify the location, discover the native operation, then check the authorized Marketplace/API route and existing PartnerSync or n8n automations. Use Ember's M2 for a genuine gap or authorized recovery. For read-only documentation, use an authorized definition read and avoid opening a production workflow editor that can auto-save.
 
 ## Guardrail: never create a duplicate
 
@@ -93,7 +93,7 @@ Diff the source read against the GHL Old Expert Partners Migration Audit and the
 
 ### Step 5: Build the destination, element by element
 
-Rebuild the funnel in the destination location through Ember's M2 browser route (browser-automation skill), one object-model element at a time. Pages and steps with the right slug, forms and surveys, workflows and triggers, tags, pipeline and stage, trigger links, custom fields and values, calendars, products and order forms. Check each element is built before moving to the next. Track progress in the Airtable destination tracker as you go.
+Reuse an approved funnel structure in the destination where supported. Rebind each dependency through the first authorized route that supports it. Build only the missing elements. Pages and steps with the right slug, forms and surveys, workflows and triggers, tags, pipeline and stage, trigger links, custom fields and values, calendars, products and order forms. Check each element is built before moving to the next. Track progress in the Airtable destination tracker as you go.
 
 ### Step 6: Rebuild the messages
 
