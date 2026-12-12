@@ -1,6 +1,6 @@
 ---
 name: factory-operator
-description: "Choose the lowest-cost reliable Factory configuration (session or Workstream, machine, model, reasoning, autonomy, overage and BYOK posture) and pre-flight the account's usage windows before starting Droid work. Use when someone is about to start, resize or rescue Factory work, asks which Droid model or settings to use, hits a Factory rate limit or the 90% banner, asks about Factory credits, Droid Core, Extra Usage or BYOK, or uses the Factory connection to start, message, find or check Factory sessions and Workstreams. Picks the settings and applies them. Inherits operating-doctrine."
+description: "Choose capable execution routes and make use of included capacity across Codex, Claude and Factory. Use for launch allocation, launch status with authorized follow-through, or new assignments where capacity or Workstream ownership matters. Also use when starting, resizing or rescuing Factory work, choosing a model, machine or reasoning effort, checking Droid Core, Extra Usage, a usage warning or BYOK, or operating Factory sessions and Workstreams. Applies authorized decisions and verifies the result. Inherits operating-doctrine."
 user-invocable: true
 allowed-tools:
   - Read
@@ -98,13 +98,13 @@ The receipt reports `delivery` from a read of the recipient thread, and `acknowl
 North, use your writable Drive action to create a single plain Google Doc or UTF-8 text file with content in HQ Business Brain → Factory Inbox. Use the exact format above with a fresh Request ID, `Session: new` or the existing session UUID, `Mac: M4` or `Mac: M2`, then `Prompt:` on its own line followed by the whole instruction. Do not add Markdown fences or credentials. Read the matching JSON receipt in Receipts and report its session link and status, then the completion receipt for the result. A read-only Drive connection cannot submit files, so use the existing writable action. Allison does not paste anything or start the Factory session.
 
 ## Workflow
-1. **State.** Check actual machine availability and provider errors when relevant. Do not report subscription balances or turn usage windows into a work cap.
-2. **Surface.** Automation for triggered repeats, a Workstream on Auto Model for continuing or multi-part work, and Claude Code or Codex (not a Factory session) for a bounded one-off job. A GitHub issue or Hub record is optional.
+1. **State.** Check actual machine availability and provider errors when relevant. For authorized executive allocation, read the relevant allowance and reset windows on demand. Share timestamped evidence in the existing private record.
+2. **Surface.** Keep Workstream coordination with the incumbent. Use the capacity allocation procedure in `reference/factory-connection.md` to identify the next useful outcome and choose a capable executor for an independent slice. Automations serve triggered repeats. A GitHub issue or Hub record is optional.
 3. **Machine.** Ember's M2 owns browser, clicking and visible desktop work. Headless APIs, Git, builds, tests and Factory execution run on either Mac, chosen by CPU, RAM, swap, disk and availability. M4 work stays invisible and never controls browser, screen, mouse or focus.
 4. **Model.** Auto Model is the default for this mission and its agents. Use the lowest effective reasoning and minimal agents. Pin a model only for a specific task reason. Credits never constrain the scope or pace of work.
 5. **Parallelism.** One session for a small task. Add agents for sizeable independent scopes.
 6. **BYOK.** BYOK is optional, never a prerequisite or blocker. Use an existing per-machine configuration when a task needs it. See `reference/byok-setup.md`.
-7. **Overage.** Droid Core fits routine batches. Use Extra Usage when the work needs it. Fable and Mythos stay out of cybersecurity, bio and chem content.
+7. **Included and paid usage.** Prefer a capable included route that meets the launch deadline for new work. Droid Core fits routine batches with a bounded acceptance check. Use prepaid Factory execution when the existing coordinated route has a material capability or timing advantage. Keep the current Workstream and organization settings. Fable and Mythos stay out of cybersecurity, bio and chem content.
 8. **Check.** Verify the delivered result and actual model when relevant. Fix an unexpected downgrade; do not treat spending or credit totals as acceptance criteria.
 
 ## Output
