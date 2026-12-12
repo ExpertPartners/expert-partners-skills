@@ -1,3 +1,6 @@
+## 0.17.4 - 2026-12-12
+
+Require post-scheduler to verify release authority and submit an explicit future time, including when it uses the next available calendar slot. Keep posts in draft when a destination or publish time cannot be verified.
 ## 0.17.3 - 2026-12-11
 
 video-transcript-relay now claims a bare YouTube, youtu.be, Vimeo, Loom or Instagram link with no other words, and its description tells chat surfaces to use it before vidIQ, Firecrawl or page reads for what is said in a video. A fresh claude.ai chat picked vidIQ and a fresh ChatGPT chat picked a Firecrawl transcript skill for a link-only message, because the earlier description required stated intent. Both lanes now treat a bare link as a transcript request and deliver the Drive link.
