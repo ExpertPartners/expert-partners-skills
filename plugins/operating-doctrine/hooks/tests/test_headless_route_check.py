@@ -563,7 +563,13 @@ class FounderOverrides(HookCase):
         for url in cases:
             with self.subTest(url=url):
                 note = self.assertAllowed(self.run_hook(url))
-                self.assertIn("GoHighLevel workflows, no API, no public workflow API", note)
+                self.assertIn("native operational MCP first", note)
+                self.assertIn("authorized Marketplace or API operations second", note)
+                self.assertIn("existing PartnerSync or n8n automations third", note)
+                self.assertIn("grant and location eligibility", note)
+                self.assertIn(
+                    "Ember browser, <operation and observed gap or recovery reason>", note
+                )
                 self.assertNotIn("PartnerSync builder", note)
 
     def test_ghl_private_integrations_paths_are_allowed(self):
@@ -597,7 +603,7 @@ class FounderOverrides(HookCase):
             self.run_hook(None, "mcp__playwright-ember__browser_run_code_unsafe", {"code": code})
         )
         self.assertIn("GoHighLevel / PartnerSync builder", note)
-        self.assertIn("GoHighLevel workflows, no API", note)
+        self.assertIn("GoHighLevel workflows, Ember browser", note)
 
     def test_ag_whitelabel_mapped_live_allows_workflows_and_denies_contacts(self):
         whitelabel = (
@@ -608,7 +614,7 @@ class FounderOverrides(HookCase):
         note = self.assertAllowed(
             self.run_hook("https://link.allisongaddy.com/v2/location/abc/automation/workflow/wf1")
         )
-        self.assertIn("GoHighLevel workflows, no API", note)
+        self.assertIn("GoHighLevel workflows, Ember browser", note)
         reason = self.assertDenied(
             self.run_hook("https://link.allisongaddy.com/v2/location/abc/contacts")
         )

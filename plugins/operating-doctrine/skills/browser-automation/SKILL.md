@@ -3,7 +3,7 @@ name: browser-automation
 description: >
   Scripted browser work through the signed-in Chrome on Ember's M2, the computer set aside
   for AI browser work. Fires when a task needs a browser to get something done, above all
-  GoHighLevel jobs the API cannot reach (building or editing workflows and automations,
+  GoHighLevel jobs that need authorized browser recovery or a UI-only operation (such as
   merging contacts, settings and UI-only screens), and also any site with no API, page
   checks, screenshots, or data pulls. Always works in the already signed-in Chrome through
   the shared Playwright Extension connector, which never raises Chrome's debugging prompt,
@@ -219,12 +219,13 @@ Choose the path that finishes the whole job reliably and quickly.
 1. **Headless whenever the system has it.** Rule 0 decides. Contacts, tags, custom fields,
    opportunities, and messages in GHL have API routes, so they never go through the
    browser. Do not split one job across tools just because one step is easier somewhere.
-2. **Signed-in Chrome only where no headless route exists.** Workflow building and editing,
-   contact merges, settings, and any screen without an API, with that reason written in the
-   report. GHL has no public API to create or edit workflows (verified 2026-10-20, still an
-   open request on HighLevel's ideas board).
-   Recheck the API for other features at the start of each new kind of job, because GHL
-   keeps adding them.
+2. **Use Ember for genuine gaps or authorized recovery.** For HighLevel workflows, first check
+   native operational MCP, then authorized Marketplace or API operations, then existing
+   PartnerSync or n8n automations. Workflow v3 support depends on the operation's grant
+   and the destination location's eligibility. An inventory read proves only inventory.
+   Diagnose connector failures first where practical. Record the reason for browser use,
+   including the affected operation. Check current support for contact merges, settings
+   and other features when beginning a new kind of job.
 
 Durable also means scripts that survive GHL interface changes. Use visible text, roles, and
 labels to find things, not fragile CSS paths. Wait for the page to be ready instead of
@@ -480,7 +481,9 @@ Tabs left open, none
 ```
 
 The result is one of `live, used <route>`, `setting up, setup job filed first`,
-`no API, <reason>`, `not on the access map, <what you did>`, or `not checked, <why>`. For
-example, `Headless route checked, GoHighLevel workflows, no API, no public workflow API`.
+`no API, <reason>`, `not on the access map, <what you did>`, `not checked, <why>`, or
+`Ember browser, <operation and observed gap or recovery reason>`. For example, when the
+location returns the named error and an authorized operator uses the workflow builder,
+report `Headless route checked, GoHighLevel workflows, Ember browser, definition read returned WORKFLOW_API_NOT_ENABLED_FOR_LOCATION`.
 The headless route check hook hands the session the line to use, both when it refuses a call
 and when it lets one through.

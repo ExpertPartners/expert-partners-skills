@@ -875,21 +875,19 @@ GHL_BUILDER_NOTE = (
 )
 
 
-# GoHighLevel has no public API to create, read the steps of, or edit workflows (verified
-# 2026-10-20 and rechecked 2026-11-24; still an open request on HighLevel's ideas board), so
-# the access map's live GoHighLevel row cannot cover the workflow builder. Contacts, tags,
-# custom fields and other API-covered paths still go through the access map. A single
-# workflow opens in the builder at automation/workflow/<id>, singular, and the workflow
-# definitions endpoint answers WORKFLOW_API_NOT_ENABLED_FOR_LOCATION for some locations.
+# Workflow v3 operations depend on the location's feature eligibility and the caller's
+# grants. Keep these builder paths available for genuine gaps and authorized recovery.
 GHL_WORKFLOW_PATH_RE = re.compile(
     r"^/v2/location/[^/?#]+/(?:automation/workflows?|workflows?)(?:[/?#]|$)",
     re.I,
 )
 GHL_WORKFLOW_NOTE = (
-    "Headless route check: GoHighLevel has no public workflow API, so the workflow builder "
-    "is let through for reading and editing workflows. Every other GoHighLevel path still "
-    "goes through the access map. Report it as: Headless route checked, GoHighLevel "
-    "workflows, no API, no public workflow API."
+    "For GoHighLevel workflows, try native operational MCP first, authorized Marketplace or "
+    "API operations second, and existing PartnerSync or n8n automations third. Check the "
+    "operation's grant and location eligibility. An inventory read proves only inventory. "
+    "Diagnose a connector failure before using the Ember browser for a genuine gap or "
+    "authorized recovery. Report it as: Headless route checked, "
+    "GoHighLevel workflows, Ember browser, <operation and observed gap or recovery reason>."
 )
 
 # GoHighLevel's public API cannot create a Private Integration token or read or grant its

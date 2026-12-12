@@ -66,7 +66,7 @@ Before you write anything, query the Funnels database for the funnel name and fo
 
 ## The work split
 
-You orchestrate in Cowork through the Notion connector: reading and writing the two databases, reading Drive audit docs, reading the Airtable tracker. The GHL work belongs to Claude Code, which holds the Marketplace app token. GHL is not read-only. The data and CRM layer is writable through that token, so Code writes contacts, tags, custom field definitions, custom values, opportunities and stage moves, calendars, email templates, products and order-form pricing, trigger links, and media directly, and runs the behavioral test-audit. Only the builder layer (funnel pages, forms, surveys, the workflow canvas, pipeline renames, publish, and domain) has no write API and stays a UI action, done through Ember's M2 browser route (browser-automation skill). Any time Code is needed, send the bridge block to Factory through the Factory connection, or to Claude Code or Codex when they fit (or run it yourself where you have Code tools), and read the result. For builder-UI steps no API can reach, run them through that browser route yourself.
+You orchestrate in Cowork through the Notion connector: reading and writing the two databases, reading Drive audit docs, reading the Airtable tracker. For HighLevel, the implementing AI uses the access order in connection-first-implementation. Verify the location, discover the native operation, then check the authorized Marketplace/API route and existing PartnerSync or n8n automations. Use Ember's M2 for a genuine gap or authorized recovery. For read-only documentation, use an authorized definition read and avoid opening a production workflow editor that can auto-save.
 
 ## The completeness rule
 

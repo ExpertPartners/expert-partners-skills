@@ -33,7 +33,18 @@ Walk it top down. Stop at the first rung that can do the job, and say which rung
 
 Use authorized discovery on the current surface and attempt the relevant operation before saying a connection is unavailable. If discovery does not expose the operation, name that surface and limitation instead of claiming an outage. If a call fails, report the actual error and classify it narrowly: refusal, wrong request or target, throttling, or provider failure. Try the next authorized rung before reporting a blocker, never bypass a real refusal. Configuration is not execution proof, and a working connection is not production proof. Recover the requested work first, then record the cause and evidence.
 
-Stronger system-specific rules outrank the general ladder where they apply, such as the Drive business brains for canon, GoHighLevel through its direct API, and Firecrawl first for web data. The systems map (expert-partners-systems-map skill) is the register of what exists. This skill inherits it and does not copy it.
+Stronger system-specific rules outrank the general ladder where they apply, such as the Drive business brains for canon, the HighLevel access order below, and Firecrawl first for web data. The systems map (expert-partners-systems-map skill) is the register of what exists. This skill inherits it and does not copy it.
+
+## HighLevel operations
+
+Resolve the brand and exact sub-account ID from the PartnerSync Identity Canon and access record. Match that ID to the live grant and use it on every call. A display name can belong to two accounts. A missing or ambiguous match requires another identity check before a write.
+
+1. Discover the native operational MCP tools in the actual client. Find the relevant operation, inspect its input and risk, and verify the location with a harmless read. The Marketplace Developer MCP operates on developer apps and versions.
+2. When the native route cannot complete the operation, use the existing HighLevel Marketplace connector or authorized API. Prefer its dedicated operation or search its endpoint catalog. Check token scope and location entitlement separately.
+3. Reuse an existing PartnerSync or n8n automation when it implements the assignment. Verify the business result in its execution record.
+4. For a genuine gap or authorized recovery, use the signed-in Ember M2 workflow for the same authorized identity and location. Read the exact resource back. After an ambiguous write, find the original record or copy history before retrying.
+
+Use the current AI Implementation SOP and PartnerSync access audit for client-specific evidence. A credential refresh renews the existing grant. Additional scopes require the provider's supported authorization flow. Respect the requesting client's brand boundary when selecting any fallback.
 
 ## Browser work
 

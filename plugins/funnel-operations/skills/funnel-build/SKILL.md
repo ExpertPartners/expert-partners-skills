@@ -63,7 +63,7 @@ A funnel is never just its pages. Plan and build against the full model from the
 
 ## The work split
 
-You orchestrate in Cowork through the Notion connector. The GHL work belongs to Claude Code, which holds the Marketplace app token. GHL is not read-only. The data and CRM layer is writable through that token (contacts, tags, custom fields and values, opportunities and stage moves, calendars, email templates, products and order-form pricing, trigger links, media), and the behavioral test-audit runs there. Only the builder layer (funnel pages, forms, surveys, the workflow canvas, pipeline renames, publish, domain) has no write API and stays a UI action, done through Ember's M2 browser route (browser-automation skill). Any time Code is needed, send the bridge block to Factory through the Factory connection, or to Claude Code or Codex when they fit (or run it yourself where you have Code tools), and read the result. For builder-UI steps no API can reach, run them through that browser route yourself.
+The implementing AI follows the HighLevel order in connection-first-implementation. Check the exact operation in the native operational MCP, then the authorized Marketplace/API, then existing PartnerSync or n8n automations. Use the Ember M2 browser for a genuine gap or authorized recovery. Workflow inventory, definition access, draft edits and publishing each require separate evidence.
 
 ## Guardrail: never create a duplicate
 
@@ -81,13 +81,15 @@ Take what the funnel is for, what it should accomplish, and which brand location
 
 Query the Notion Funnels database for the proposed name and slug. Report what you found, decide whether this is a new funnel or a variant, and proceed.
 
+Before rebuilding, look for an approved reusable funnel, workflow or selected snapshot in the source location. Inspect embedded links, custom values, tracking scripts and dependencies for credentials or customer information before copying. Limit the selection to the approved structure. Resolve both location IDs and search the destination before import. Keep the copy disconnected from public domains and triggers while rebinding forms, calendars, senders, products, payment settings, integrations and registration paths. Verify the copied pages or draft definition and destination IDs. Check copy history before retrying an uncertain import.
+
 ### Step 3: Plan against the object model
 
 Walk the object model and decide which elements this funnel needs. How many pages and steps, what the slug will be, what forms and surveys, what workflows and triggers, what tags, which pipeline and stage, any trigger links, custom fields and values, whether it books (calendars) or takes payment (products and order forms), and what email, SMS, and snippet sequence it needs. Write the plan down so the build has a target.
 
 ### Step 4: Build the funnel in GHL
 
-Build each element through Ember's M2 browser route (browser-automation skill), one at a time, in the planned order. Pages and steps with the chosen slug, forms and surveys, workflows and triggers, tags, pipeline and stage, trigger links, custom fields and values, calendars and order forms if needed. Check each element exists before the next.
+Build each element in the planned order through the first authorized route that supports it. Pages and steps with the chosen slug, forms and surveys, workflows and triggers, tags, pipeline and stage, trigger links, custom fields and values, calendars and order forms if needed. Check each element exists before the next.
 
 ### Step 5: Build the messages
 
