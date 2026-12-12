@@ -1,3 +1,6 @@
+## 0.9.3 - 2026-12-12
+
+Use the verified location and operation when selecting HighLevel access. Prefer the native operational MCP, recover through existing authorized connections, reuse approved assets, and check HighLevel changes during the existing capability sweep.
 ## 0.9.2 - 2026-11-30
 
 Add a fail-closed inbox manifest which checks exact source identity, incomplete listings, duplicates, and explicit filing holds before classification.

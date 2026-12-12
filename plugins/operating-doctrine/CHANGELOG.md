@@ -1,3 +1,6 @@
+## 3.24.7 - 2026-12-12
+
+Use the verified location and operation when selecting HighLevel access. Prefer the native operational MCP, recover through existing authorized connections, reuse approved assets, and check HighLevel changes during the existing capability sweep.
 ## 3.24.6 - 2026-12-12
 
 Use verified included capacity to choose the next authorized launch execution slice. Keep Workstream accountability, compare real surface capability and timing, consider Droid Core for bounded proven work, and reserve prepaid Factory usage for a material advantage. Return a complete execution brief when direct dispatch is unavailable.

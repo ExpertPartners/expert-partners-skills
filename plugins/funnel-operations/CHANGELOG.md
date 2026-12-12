@@ -1,3 +1,6 @@
+## 0.3.5 - 2026-12-12
+
+Use the verified location and operation when selecting HighLevel access. Prefer the native operational MCP, recover through existing authorized connections, reuse approved assets, and check HighLevel changes during the existing capability sweep.
 ## 0.3.4 - 2026-11-28
 
 Distinguish workflow inventory from verified definitions, diagnose vendor feature refusals correctly, use the existing shared connection and passive M2 read route, and require evidence for read-only and per-environment access claims.
