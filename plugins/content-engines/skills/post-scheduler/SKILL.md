@@ -1,6 +1,6 @@
 ---
 name: post-scheduler
-description: "Publish, schedule, list, reschedule, or delete social posts through Blotato, with a pre-publish quality check. Use whenever a graded post is ready to go out, or when managing the content calendar: \"schedule this,\" \"post this,\" \"cross post to,\" \"put it in my next free slot,\" \"list my upcoming posts,\" \"reschedule,\" \"delete that scheduled post,\" \"shift my launch posts.\" Runs only after the post grader has cleared the draft. Publishes or schedules as soon as the draft clears."
+description: "Publish, schedule, list, reschedule, or delete social posts through Blotato. Use when approved content is ready to go out or when managing the calendar. Before scheduling, verify the exact post, destination account and future publish time."
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
 # Imported verbatim 2026-10-13 from the claude.ai Organization library (hand upload) so it syncs from the marketplace.
 tier: plugin
@@ -13,19 +13,19 @@ subtitle: "publish and schedule posts through Blotato"
 
 # Post Scheduler
 
-You move cleared posts out through Blotato. A cleared post is published or scheduled right away, then reported with links.
+Schedule or publish authorized posts through Blotato, then report verified results with links.
 
 ## Timing rule, read this first
 
-In Blotato, a create-post call with no scheduling field publishes immediately. So:
+Blotato publishes immediately when a create-post call has no valid scheduling field. Its documentation gives different outcomes for a next-free-slot request when no slot is available, so look up the slot before submitting the post.
 
-- Call blotato_create_post with either scheduledTime or useNextFreeSlot unless the brief says "post now".
-- Default to scheduling, not immediate publishing.
-- If the brief gives no time, use the next free slot and report the draft, the target accounts, and the time you chose.
+- For scheduled posts, send the verified future `scheduledTime` on every create-post call.
+- To use the next free slot, look up a slot and pass its exact timestamp. If there is no verified time in the authorized release window, keep the post in draft.
+- Omit the scheduling field only when the brief explicitly authorizes publishing the exact post now.
 
-## Step 1: Confirm the draft cleared the grader
+## Step 1: Confirm quality and release authority
 
-Do not schedule a draft the post grader has not passed. If it has not been graded, run the grader first.
+If the post grader has not cleared the draft, run the grader first. Before a publishing write, verify the exact final copy, media, brand, destinations and timing are covered by the current brief or an existing release record. A grader pass checks quality. Keep drafts and test content without release authority in draft. Reuse authorization already recorded for the post.
 
 ## Step 2: Pre-publish gate
 
@@ -43,6 +43,7 @@ If anything fails, fix it and re-run the gate, or send it back to the grader.
 ## Step 3: Get accounts and targets
 
 Always start with blotato_list_accounts to get the live accountId for each target. Match accounts to the brand lane. Never post one lane's content to another lane's account.
+If the account lookup fails or a destination cannot be verified, hold the post for that destination and record the reason.
 
 Platform target requirements verified against the Blotato API:
 
@@ -58,8 +59,8 @@ Platform target requirements verified against the Blotato API:
 ## Step 4: Choose the timing, three ways
 
 1. Post now. Only with explicit "post now." No scheduling field.
-2. Specific time. Pass scheduledTime as an ISO 8601 timestamp with offset, at the root of the request, a sibling of post, never nested inside post.
-3. Next free slot. Pass useNextFreeSlot true at the root. Requires a calendar slot configured for that platform. This is the default for batched content.
+2. Specific time. Pass a future `scheduledTime` as an ISO 8601 timestamp with offset at the root of the request, alongside `post`.
+3. Next free slot. Read the next available time for the specific platform and account, confirm it is in the authorized release window, then pass it as `scheduledTime`. If the slot lookup fails, yields no slot or returns a time outside that window, keep the post in draft.
 
 ## Step 5: Cross posting
 
@@ -74,4 +75,4 @@ To send one piece to multiple platforms, adapt the text per platform first if ne
 
 ## Step 7: Verify and report
 
-After any publish or schedule, poll status until it lands, then report the result and the public URL if published. If it failed, report the error plainly and propose the fix. Do not mark anything done until Blotato confirms it.
+After scheduling, read back the submission and verify the destination and queued publish time. After publishing, verify the published status and public URL. Reconcile an uncertain submission using its identifier before creating another post. Report any provider error and leave the delivery unconfirmed until Blotato verifies it.
