@@ -1,8 +1,8 @@
 {
   "schema": "expert-partners-ai-workforce/v1",
   "source": "canonical",
-  "generatedAt": "2026-12-11T21:50:56Z",
-  "verifiedAt": "2026-12-11T21:50:56Z",
+  "generatedAt": "2026-12-12T00:59:25Z",
+  "verifiedAt": "2026-12-12T00:59:25Z",
   "records": [
     {
       "id": "real-estate-agent-toolkit",
@@ -266,11 +266,11 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged as the content-engines plugin, version 0.17.3, in the expert-partners plugin marketplace.",
+        "Packaged as the content-engines plugin, version 0.17.4, in the expert-partners plugin marketplace.",
         "Contains 25 skills. Each one activates when a request matches its purpose."
       ],
       "sourceLinks": [],
-      "lastVerified": "Not yet verified on any platform. Package version 0.17.3.",
+      "lastVerified": "Not yet verified on any platform. Package version 0.17.4.",
       "containsSkillIds": [
         "brand-film-reverse-engineering",
         "connected-launch-workflow",
@@ -302,7 +302,7 @@
       "accessNote": "Where this is available has not been verified yet.",
       "technicalDetail": {
         "canonicalSource": "expert-partners-skills/plugins/content-engines",
-        "packageVersion": "0.17.3",
+        "packageVersion": "0.17.4",
         "marketplace": "expert-partners",
         "presentedAs": "plugin",
         "skillCount": "25"
@@ -1523,7 +1523,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -1538,7 +1538,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -2865,7 +2865,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -2880,7 +2880,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -3004,7 +3004,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3019,7 +3019,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -3439,7 +3439,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -3454,7 +3454,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -4539,7 +4539,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -4557,7 +4557,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "ep-brand, fam-epic-brand, ag-personal-brand"
       },
@@ -4993,7 +4993,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -5008,7 +5008,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -5116,7 +5116,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -5131,7 +5131,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -5300,7 +5300,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -5315,7 +5315,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -5562,7 +5562,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -5577,7 +5577,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -6401,7 +6401,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6417,7 +6417,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "xavier-offer-builder"
       },
@@ -6476,7 +6476,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6491,7 +6491,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -6541,7 +6541,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -6556,7 +6556,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -7329,7 +7329,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7344,7 +7344,7 @@
         "lifecycle": "designed",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)"
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)"
       },
       "keywords": [
         "brief",
@@ -7387,7 +7387,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7402,7 +7402,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -7440,7 +7440,7 @@
       "id": "post-scheduler",
       "humanName": "Post Scheduler",
       "kind": "skill",
-      "summary": "Publish, schedule, list, reschedule, or delete social posts through Blotato, with a pre-publish quality check.",
+      "summary": "Publish, schedule, list, reschedule, or delete social posts through Blotato.",
       "status": "Unknown",
       "maintainer": "ExpertPartners",
       "collectionIds": [],
@@ -7450,7 +7450,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7465,12 +7465,11 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
         "blotato",
-        "check",
         "content",
         "delete",
         "engines",
@@ -7478,9 +7477,7 @@
         "marketing",
         "post",
         "posts",
-        "pre",
         "publish",
-        "quality",
         "reschedule",
         "schedule",
         "scheduler",
@@ -7491,7 +7488,7 @@
         "publish and schedule posts through Blotato"
       ],
       "useCases": [
-        "Use whenever a graded post is ready to go out, or when managing the content calendar: \"schedule this,\" \"post this,\" \"cross post to,\" \"put it in my next free slot,\" \"list my upcoming posts,\" \"reschedule,\" \"delete that scheduled post,\" \"shift my launch posts.\" Runs only after the post grader has cleared the draft."
+        "Use when approved content is ready to go out or when managing the calendar."
       ],
       "askExamples": [],
       "example": false
@@ -7510,7 +7507,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7525,7 +7522,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -7761,7 +7758,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7776,7 +7773,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -7823,7 +7820,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -7838,7 +7835,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8750,7 +8747,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8765,7 +8762,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -8935,7 +8932,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -8951,7 +8948,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "defersTo": "brand-voice"
       },
@@ -9018,7 +9015,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9033,7 +9030,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -9600,7 +9597,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9615,7 +9612,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
@@ -9716,7 +9713,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9734,7 +9731,7 @@
         "lifecycle": "designed",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "ag-personal-brand, document-formatting-standard, ember-browser-routing",
         "brandScope": "ag-personal-brand"
@@ -9838,7 +9835,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -9854,7 +9851,7 @@
         "lifecycle": "designed",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine",
         "calls": "xavier-offer-builder"
       },
@@ -10036,7 +10033,7 @@
       "portable": "unknown",
       "verifiedSurfaces": [],
       "invocationInstructions": [
-        "Packaged in the Content Engines plugin, version 0.17.3.",
+        "Packaged in the Content Engines plugin, version 0.17.4.",
         "Describe what you need in plain language. An AI assistant that has this skill loaded uses it when your request matches its purpose."
       ],
       "sourceLinks": [],
@@ -10051,7 +10048,7 @@
         "lifecycle": "live",
         "tier": "plugin",
         "zone": "content",
-        "packaging": "content-engines plugin v0.17.3 (expert-partners marketplace)",
+        "packaging": "content-engines plugin v0.17.4 (expert-partners marketplace)",
         "inherits": "operating-doctrine"
       },
       "keywords": [
