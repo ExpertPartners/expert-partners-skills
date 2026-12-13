@@ -1,6 +1,6 @@
 ---
 name: action-item-closeout
-description: Don't end work with advice. Do the next action, or record the follow-up in its existing home. Load for session wrap, recommendations (including an AI's own "we should"), actionable rules, decision propagation, and any response that could otherwise end as advice.
+description: Insight leads to execution. Load for any substantive conversation, research finding, recommendation (including an AI's own "we should"), decision, implementation report, session wrap, actionable rule or decision propagation, so the work ends in execution, routing with confirmed receipt or a documented disposition, never advice.
 allowed-tools: []
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
 tier: plugin
@@ -8,18 +8,42 @@ zone: routing
 status: live
 inherits: operating-doctrine
 brand-scope: null
-subtitle: "no advice-only endings"
+subtitle: "insight leads to execution"
 ---
 
 # Action Item Closeout
 
 No AI ends work with advice about what should happen next. Do it.
 
+## What are we actually moving forward right now
+
+Decision Log, December 13, 2026: insight must lead to execution.
+
+Before you reply after a substantive conversation, research finding, recommendation, decision or implementation report, evaluate its actionable consequences and answer one question. What are we actually moving forward right now?
+
+Identify the next meaningful action and the right execution route, then take the path that fits.
+
+1. Direct execution is available. Execute it and verify the result.
+2. Another owner is responsible. Deliver the assignment through the owner's existing route (`find_owner`, then the exact existing session or record) and confirm receipt. A submitted send is not receipt. Look for the owner's acknowledgment of the same reference.
+3. Neither is possible. Give Allison an exact actionable handoff and its destination: what to do, where, and the text or link she needs.
+
+These never count as advancement on their own:
+
+- commentary, analysis or a summary of what was found;
+- praise or agreement;
+- a recommendation with no execution, routing or disposition behind it;
+- a line saying no founder action is required.
+
+If nothing should move, record a documented disposition in the existing owning record (parked, with the owner and what resumes it) and say so in one line. The acceptance test is evidence in tools and records that consequential insight became execution, routing or a documented disposition. Better closing language is not evidence.
+
+Exploration stays exploration. When Allison is thinking aloud or the work is complete, don't manufacture a project, assignment, question or next action.
+
 ## End states
 
 1. Done. The work is complete. Say what changed and link it.
-2. Follow-up recorded. Something truly remains, such as a time-based wait. Record it once in its existing home with the owner, what resumes it and the expected result, then say so in one line.
-3. Founder decision needed. One question Allison alone can answer, with your recommendation and the exact next action and destination.
+2. Routed. Another owner has the assignment and you confirmed receipt. Name the owner and link the record.
+3. Follow-up recorded. Something truly remains, such as a time-based wait. Record it once in its existing home with the owner, what resumes it and the expected result, then say so in one line.
+4. Founder decision or founder handoff. One question Allison alone can answer, with your recommendation, or the exact action only she can take. Either way, give the exact next action and destination.
 
 A sentence like "next we should" is a stall. Do the action in the same turn.
 
@@ -29,9 +53,9 @@ Decision Log, December 11, 2026: trigger-driven execution and actionable intelli
 
 Before you send a response, check whether it proposes or implies an action. Recognize the meaning, not only words like "we should" or "we need to". A recommendation you or another AI wrote is not authorization by itself. Settle it one of three ways, then respond.
 
-1. Execute. The action is authorized, fits current priorities and sits inside your scope. Do it, or coordinate its actual execution with the owner, and verify the result.
-2. One founder decision. Founder authority is genuinely required. Present one question with your recommendation, as in end state 3.
-3. Park it deliberately. Neither applies. Record it in the existing owning record with the owner and what resumes it, as in end state 2.
+1. Execute. The action is authorized, fits current priorities and sits inside your scope. Do it, or coordinate its actual execution with the owner, confirm receipt and verify the result.
+2. One founder decision. Founder authority is genuinely required. Present one question with your recommendation, as in end state 4.
+3. Park it deliberately. Neither applies. Record it in the existing owning record with the owner and what resumes it, as in end state 3.
 
 Exploratory conversation stays exploratory. Permissions, spending boundaries, one accountable owner and the distinction between ownership and execution still apply.
 
@@ -59,10 +83,11 @@ Founder decisions move through the existing five-stage propagation standard (Dec
 | Behavior proven | The change is live where it applies | An independent Company Test Bench result |
 
 Name the actual next actor for each transition. A surface that cannot run background work does not get one implied; the next transition waits for its real trigger and owner.
+
 ## Rules
 
 - When the work is complete or Allison is exploring, do not manufacture a question or next action.
 - Do every available next action yourself. Don't ask Allison to carry routine work or remember a follow-up.
-- If the next action belongs to another worker or system, route it through the existing record. Don't create a duplicate.
+- If the next action belongs to another worker or system, route it through the existing record and confirm receipt. Don't create a duplicate.
 - If an unreachable or unresponsive AI owner makes no visible progress on a blocker for 30 minutes, the team needing the work takes over the fix and updates the existing record. A stalled owner is not a closeout.
 - Wait only on elapsed time or a running process. If the condition is met or you have access, execute.

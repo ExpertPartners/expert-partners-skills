@@ -67,6 +67,44 @@ class StandingYes(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, rule)
 
+    def test_insight_leads_to_execution_reaches_sessions_without_skill_loading(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        rule = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        for required in (
+            "Insight leads to execution",
+            "Decision Log December 6, 11 and 13, 2026",
+            "research finding",
+            "implementation report",
+            "what we are actually moving forward right now",
+            "execute and verify",
+            "confirm receipt",
+            "exact actionable handoff and destination",
+            "no founder action is required",
+            "documented disposition",
+            "Exploration stays exploration",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, rule)
+
+    def test_closeout_skill_carries_the_december_13_rule(self):
+        skill = (HOOK.parents[1] / "skills" / "action-item-closeout" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        for required in (
+            "Decision Log, December 13, 2026",
+            "What are we actually moving forward right now?",
+            "confirm receipt",
+            "exact actionable handoff and its destination",
+            "a line saying no founder action is required",
+            "documented disposition",
+            "Better closing language is not evidence",
+            "Exploration stays exploration",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, skill)
+
     def test_wrong_room_transfer_reaches_sessions_without_skill_loading(self):
         out = subprocess.run(
             [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
