@@ -107,36 +107,46 @@ def capture(data):
                 raise ValueError("conflicting records for one source key")
             continue
         seen[key] = record
-        if record.get("fixture") is True or re.search(
-            r"\blorem ipsum\b", record.get("quote", ""), re.I
+        quote = record.get("quote")
+        if record.get("fixture") is True or (
+            has_text(quote) and re.search(r"\blorem ipsum\b", quote, re.I)
         ):
             excluded.append({"key": key, "reason": "fixture"})
             continue
-        if record.get("kind") not in {"client_win", "testimonial", "review"}:
+        if record.get("kind") not in ("client_win", "testimonial", "review"):
             excluded.append({"key": key, "reason": "not_client_evidence"})
             continue
         reason = None
         required = ("id", "person", "quote", "date", "url")
         if any(not isinstance(record.get(f), str) or not record[f].strip() for f in required):
             reason = "missing_attribution"
-        try:
-            datetime.fromisoformat(record.get("date", "").replace("Z", "+00:00"))
-            if not https_link(record.get("url")):
-                reason = "invalid_source_link"
-        except (ValueError, TypeError):
+        date = record.get("date")
+        if not has_text(date):
             reason = "invalid_date"
+        else:
+            try:
+                datetime.fromisoformat(date.replace("Z", "+00:00"))
+                if not https_link(record.get("url")):
+                    reason = "invalid_source_link"
+            except ValueError:
+                reason = "invalid_date"
         company = record.get("company")
-        destination = destinations.get(company, {})
-        if source not in source_ids or source in failed:
+        destination = destinations.get(company, {}) if has_text(company) else {}
+        if not has_text(source) or source not in source_ids or source in failed:
             reason = "source_incomplete"
-        elif company not in COMPANIES or not destination.get("folder"):
+        elif not has_text(company) or company not in COMPANIES or not destination.get("folder"):
             reason = "destination_missing"
         elif not destination_safe(destination):
             reason = "destination_unsafe"
         elif not case_access_safe(record, destination):
             reason = "case_access_restricted"
         consent = record.get("consent", "unknown")
-        if consent not in {"unknown", "internal_only", "granted", "revoked"}:
+        if not isinstance(consent, str) or consent not in {
+            "unknown",
+            "internal_only",
+            "granted",
+            "revoked",
+        }:
             reason = "invalid_consent"
         if consent == "granted" and not has_text(record.get("consent_evidence")):
             reason = "missing_consent_evidence"
