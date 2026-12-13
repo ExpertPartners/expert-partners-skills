@@ -1,3 +1,6 @@
+## 3.24.9 - 2026-12-13
+
+Recognize Codex host-attested full skill reads from sibling marketplace cache installations only when their skill text exactly matches the executing plugin. Keep foreign files, differing releases, missing output and unsupported clients insufficient as save evidence.
 ## 3.24.8 - 2026-12-13
 
 ### native save guard reads Codex host journal facts
