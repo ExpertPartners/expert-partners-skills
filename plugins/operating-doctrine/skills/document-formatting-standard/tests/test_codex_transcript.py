@@ -6,6 +6,7 @@ from pathlib import Path
 import shlex
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -273,6 +274,52 @@ class CodexTranscriptTests(unittest.TestCase):
             ),
         ]
         self.assertEqual(set(), hook.evidence(self.read(rows))[0])
+
+    def sibling_skill_read(self, *, cache=True, changed=False, returned=True):
+        sources = {name: skill_source(name).read_text() for name in hook.SKILLS}
+        base = Path(self.folder.name).resolve() / ("cache" if cache else "checkouts")
+        own = base / "market-a" / "operating-doctrine" / "3.24.8"
+        sibling = base / "market-b" / "operating-doctrine" / "3.24.8"
+        for root in (own, sibling):
+            for name, source in sources.items():
+                path = root / "skills" / name / "SKILL.md"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(
+                    source + ("\nDifferent release.\n" if changed and root == sibling else "")
+                )
+        with patch.object(hook, "__file__", str(own / "hooks" / "native_save.py")):
+            output = "".join(sources[name] for name in sorted(sources)) if returned else ""
+            command = "cat " + str(sibling) + "/skills/{" + ",".join(sorted(sources)) + "}/SKILL.md"
+            rows = [
+                META,
+                prose("user", "Synthetic sibling-cache fixture."),
+                command_execution("exec-read", command, output),
+                prose("assistant", "I'll add the entry to synthetic-document-0001."),
+            ]
+            skills = hook.evidence(self.read(rows))[0]
+            event = drive_write_event()
+            event["transcript_path"] = str(self.path)
+            return skills, hook.check(event)
+
+    def test_identical_sibling_cache_skill_reads_allow_the_announced_write(self):
+        skills, result = self.sibling_skill_read()
+        self.assertEqual(hook.SKILLS, skills)
+        self.assertEqual({}, result)
+
+    def test_changed_sibling_cache_skill_reads_do_not_attest_current_skills(self):
+        skills, result = self.sibling_skill_read(changed=True)
+        self.assertEqual(set(), skills)
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+
+    def test_sibling_cache_skill_reads_still_require_returned_content(self):
+        skills, result = self.sibling_skill_read(returned=False)
+        self.assertEqual(set(), skills)
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+
+    def test_non_cache_sibling_skill_reads_are_not_evidence(self):
+        skills, result = self.sibling_skill_read(cache=False)
+        self.assertEqual(set(), skills)
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
 
     def test_partially_returned_skill_content_proves_only_that_skill(self):
         rows = self.skill_read_rows(skill_source("deliverable-link").read_text())
