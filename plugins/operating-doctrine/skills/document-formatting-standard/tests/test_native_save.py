@@ -243,6 +243,48 @@ class HookTests(unittest.TestCase):
         result = self.check(skills(), "PreToolUse", tool_name="Execute", tool_input=WRITE)
         self.assertIn("Announce", json.dumps(result))
 
+    def test_plain_shell_skill_read_is_not_skill_evidence_on_skill_tool_hosts(self):
+        # A Codex host attests its shell reads as completed host events; a plain Bash
+        # tool call on a Skill-tool host stays Skill-only.
+        root = Path(hook.__file__).resolve().parents[1]
+        heads = "".join(
+            (root / "skills" / name / "SKILL.md").read_text() for name in sorted(hook.SKILLS)
+        )
+        command = f"cat {root}/skills/{{{','.join(sorted(hook.SKILLS))}}}/SKILL.md"
+        rows = call("Bash", {"command": command}, "exit 0\n" + heads)
+        self.assertEqual(set(), hook.evidence(rows)[0])
+        result = self.check(
+            rows,
+            "PreToolUse",
+            tool_name="google_api",
+            tool_input={
+                "url": "https://docs.googleapis.com/v1/documents/synthetic:batchUpdate",
+                "method": "POST",
+            },
+        )
+        self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+        self.assertIn(
+            "invoke the existing Skill procedures",
+            result["hookSpecificOutput"]["permissionDecisionReason"],
+        )
+
+    def test_empty_prose_refusal_names_the_visible_text_route_for_headless_hosts(self):
+        # Claude Code -p hosts omit thinking display and have no SendUserMessage, so the
+        # refusal must tell them an announcement is a visible assistant text block.
+        result = self.check(
+            skills(),
+            "PreToolUse",
+            tool_name="google_api",
+            tool_input={
+                "url": "https://docs.googleapis.com/v1/documents/synthetic:batchUpdate",
+                "method": "POST",
+            },
+        )
+        reason = result["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("No assistant prose", reason)
+        self.assertIn("visible assistant text block", reason)
+        self.assertIn("hidden thinking does not count", reason)
+
     def test_nested_execute_with_real_prewrite_announcement_allowed(self):
         rows = skills() + [prose(f"I’ll save {NAME} in HQ Operations.")]
         self.assertEqual({}, self.check(rows, "PreToolUse", tool_name="Execute", tool_input=WRITE))

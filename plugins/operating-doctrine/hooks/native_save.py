@@ -73,7 +73,9 @@ def codex_message(payload):
     if not isinstance(payload, dict):
         raise ValueError("Invalid Codex response item")
     kind = payload.get("type")
-    if kind in ("reasoning", "additional_tools"):
+    if kind in ("reasoning", "additional_tools", "configuration_update"):
+        # Host notices: hidden reasoning, the tool list, and a harness-authored
+        # configuration change carry no evidence of a request, a tool or an announcement.
         return None
     if kind == "message":
         role = payload.get("role")
@@ -143,6 +145,73 @@ def codex_message(payload):
     raise ValueError("Unsupported Codex response item")
 
 
+CODEX_HOST = object()
+
+
+def codex_event_messages(payload):
+    """A Codex host records its own executed facts as completed items: every shell
+    command and composed MCP call with its output. Those events are journal evidence
+    the way a Skill-tool host's tool calls are; the orchestrator's JavaScript stays
+    opaque, and these events never execute or interpret any code."""
+    if not isinstance(payload, dict) or payload.get("type") != "item_completed":
+        return []
+    item = payload.get("item")
+    if not isinstance(item, dict):
+        return []
+    call_id, status = item.get("id"), item.get("status")
+    if not isinstance(call_id, str) or not call_id or not isinstance(status, str):
+        return []
+    failed = status != "completed"
+    if item.get("type") == "CommandExecution":
+        command, output = item.get("command"), item.get("aggregated_output")
+        if (
+            not isinstance(command, list)
+            or len(command) != 3
+            or command[0] not in ("/bin/zsh", "/bin/bash", "/bin/sh")
+            or command[1] not in ("-c", "-lc")
+            or not all(isinstance(part, str) and part for part in command)
+            or not isinstance(output, str)
+        ):
+            return []
+        failed = failed or type(item.get("exit_code")) is not int or item["exit_code"] != 0
+        # An in-memory token cannot be supplied in serialized tool arguments.
+        name, value = "Bash", {"command": command[2], "codex_host": CODEX_HOST}
+    elif item.get("type") == "McpToolCall":
+        server, tool = item.get("server"), item.get("tool")
+        arguments, result = item.get("arguments"), item.get("result")
+        if (
+            not isinstance(server, str)
+            or not server
+            or not isinstance(tool, str)
+            or not tool
+            or not isinstance(arguments, dict)
+            or not isinstance(result, dict)
+        ):
+            return []
+        name = "mcp__" + re.sub(r"\W", "_", server) + "__" + re.sub(r"\W", "_", tool)
+        value, output = arguments, result
+        failed = failed or bool(result.get("isError") or result.get("is_error"))
+    else:
+        return []
+    return [
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": call_id, "name": name, "input": value}],
+        },
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": call_id,
+                    "content": output,
+                    "is_error": failed,
+                }
+            ],
+        },
+    ]
+
+
 def records(path):
     result = []
     codex = False
@@ -182,6 +251,12 @@ def records(path):
                     if call_id not in codex_calls or call_id in codex_completed:
                         continue
                     codex_completed.add(call_id)
+            elif row.get("type") == "event_msg":
+                # Completed host items are Codex journal facts, read only after session
+                # metadata establishes the journal; other event kinds stay unread.
+                if codex:
+                    result.extend(codex_event_messages(row.get("payload")))
+                continue
             elif row.get("type") == "api-request-blob":
                 # Claude desktop logs a copy of each API request; the events it repeats
                 # are already rows of their own, and its hook text is not a user request.
@@ -1146,6 +1221,10 @@ def fresh(receipt, args):
     module.recheck_receipt(module.Google(args["--adapter"], args["--subject"]), receipt)
 
 
+def skill_source(skill):
+    return Path(__file__).resolve().parents[1] / "skills" / skill / "SKILL.md"
+
+
 def loaded_skill(name, value, body):
     """Recognize successful native Skill results, not prose claiming a load."""
     if name != "Skill":
@@ -1159,7 +1238,7 @@ def loaded_skill(name, value, body):
     canonical = "operating-doctrine:" + skill
     if requested not in (skill, canonical):
         return None
-    path = str(Path(__file__).resolve().parents[1] / "skills" / skill / "SKILL.md")
+    path = str(skill_source(skill))
     if "is now active" in body and path in body:
         return skill
     # Cloud hosts return a launch receipt instead of a Mac-local source path.
@@ -1177,6 +1256,58 @@ def skill_injection(content):
     return bool(texts) and all(
         isinstance(t, str) and t.startswith("Base directory for this skill: ") for t in texts
     )
+
+
+def shell_read_skills(name, value, body):
+    """A Codex host has no Skill tool. Its equivalent skill evidence is a host-attested
+    read-only read of the installed SKILL.md whose recorded output returns that file's
+    full content. Prose, a foreign file or a failed command never loads a skill."""
+    if name not in ("Bash", "Execute") or value.get("codex_host") is not CODEX_HOST:
+        return set()
+    try:
+        parts = shlex.split(value.get("command", ""))
+    except ValueError:
+        return set()
+    if not parts:
+        return set()
+    command, rest = parts[0], parts[1:]
+    executable = Path(command).name
+    if "/" in command and command not in ("/bin/" + executable, "/usr/bin/" + executable):
+        return set()
+    if executable == "cat":
+        operands = rest
+    elif executable == "head" and (rest[:1] == ["-n"] and len(rest) > 2 and rest[1].isdigit()):
+        operands = rest[2:]
+    elif executable == "head" and len(rest) > 1 and re.fullmatch(r"-\d+", rest[0]):
+        operands = rest[1:]
+    elif executable == "sed":
+        if rest[:1] == ["-n"]:
+            rest = rest[1:]
+        operands = rest[1:] if len(rest) > 1 and re.fullmatch(r"\d+(?:,\d+)?p", rest[0]) else []
+    else:
+        operands = []
+    root = str(Path(__file__).resolve().parents[1])
+    read = set()
+    for operand in operands:
+        single = re.fullmatch(re.escape(root) + r"/skills/([\w-]+)/SKILL\.md", operand)
+        braced = re.fullmatch(
+            re.escape(root) + r"/skills/\{([\w-]+(?:,[\w-]+)+)\}/SKILL\.md", operand
+        )
+        if single:
+            read.add(single[1])
+        elif braced:
+            read.update(braced[1].split(","))
+        else:
+            return set()
+    proven = set()
+    for skill in read & SKILLS:
+        try:
+            source = skill_source(skill).read_text()
+        except OSError:
+            continue
+        if source and source in body:
+            proven.add(skill)
+    return proven
 
 
 def evidence(messages, transcript=None):
@@ -1225,6 +1356,7 @@ def evidence(messages, transcript=None):
             skill = loaded_skill(name, value, body)
             if skill:
                 skills.add(skill)
+            skills.update(shell_read_skills(name, value, body))
             native_args = (
                 native_formatter_args(value.get("command", ""), transcript)
                 if name in ("Execute", "Bash")
@@ -1612,8 +1744,10 @@ def check(event, recheck=None):
                     ""
                     if prose
                     else " No assistant prose since the request is recorded in this host's "
-                    "transcript. Where replies reach the user through SendUserMessage, send the "
-                    "announcement with that tool before the write; its sent message counts."
+                    "transcript. Announce in a visible assistant text block; hidden thinking "
+                    "does not count. Where replies reach the user through SendUserMessage, "
+                    "send the announcement with that tool before the write; its sent "
+                    "message counts."
                 )
             )
         if reason:
