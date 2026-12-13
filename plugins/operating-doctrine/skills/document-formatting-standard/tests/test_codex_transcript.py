@@ -24,6 +24,61 @@ WRITE = {
 }
 
 
+def command_execution(call_id, command, output, status="completed"):
+    """Shape of the December 13 Codex Desktop journal: the host records every executed
+    shell command as a completed item with its argv, status and aggregated output."""
+    return {
+        "type": "event_msg",
+        "payload": {
+            "type": "item_completed",
+            "item": {
+                "type": "CommandExecution",
+                "id": call_id,
+                "command": ["/bin/zsh", "-lc", command],
+                "status": status,
+                "exit_code": 0 if status == "completed" else 1,
+                "aggregated_output": output,
+            },
+        },
+    }
+
+
+def mcp_tool_call(call_id, server, tool, arguments, result):
+    return {
+        "type": "event_msg",
+        "payload": {
+            "type": "item_completed",
+            "item": {
+                "type": "McpToolCall",
+                "id": call_id,
+                "server": server,
+                "tool": tool,
+                "arguments": arguments,
+                "status": "completed",
+                "result": result,
+            },
+        },
+    }
+
+
+def skill_source(name):
+    return Path(hook.__file__).resolve().parents[1] / "skills" / name / "SKILL.md"
+
+
+def skill_read_command():
+    root = str(Path(hook.__file__).resolve().parents[1])
+    return "cat " + root + "/skills/{" + ",".join(sorted(hook.SKILLS)) + "}/SKILL.md"
+
+
+def drive_write_event(document_id="synthetic-document-0001"):
+    return {
+        "hook_event_name": "PreToolUse",
+        "transcript_path": None,
+        "tool_name": "mcp__codex_apps__google_drive__batch_update_document",
+        "tool_input": {"document_id": document_id, "requests": []},
+    }
+
+
 def response(kind, **values):
     return {"type": "response_item", "payload": {"type": kind, **values}}
 
@@ -165,6 +220,209 @@ class CodexTranscriptTests(unittest.TestCase):
         self.assertEqual(set(), skills)
         self.assertEqual([], receipts)
         self.assertEqual([], prose_evidence)
+
+    def skill_read_rows(self, output, status="completed"):
+        return [
+            META,
+            prose("user", "Synthetic Codex host fixture."),
+            command_execution("exec-read", skill_read_command(), output, status=status),
+        ]
+
+    def test_host_command_skill_reads_load_the_required_skills(self):
+        output = "".join(skill_source(name).read_text() for name in sorted(hook.SKILLS))
+        rows = self.skill_read_rows(output)
+        rows.append(prose("assistant", "I'll add the entry to synthetic-document-0001."))
+        skills, writes, receipts, _ = hook.evidence(self.read(rows))
+        self.assertEqual(hook.SKILLS, skills)
+        self.assertEqual([], writes)
+        self.assertEqual([], receipts)
+        event = drive_write_event()
+        event["transcript_path"] = str(self.path)
+        self.assertEqual({}, hook.check(event))
+
+    def test_host_skill_read_without_returned_content_loads_nothing(self):
+        for output in ("Launching skill: document-formatting-standard", "", "Not the file."):
+            with self.subTest(output=output):
+                rows = self.skill_read_rows(output)
+                self.assertEqual(set(), hook.evidence(self.read(rows))[0])
+                event = drive_write_event()
+                event["transcript_path"] = str(self.path)
+                result = hook.check(event)
+                self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
+                self.assertIn(
+                    "invoke the existing Skill procedures",
+                    result["hookSpecificOutput"]["permissionDecisionReason"],
+                )
+
+    def test_failed_host_command_never_attests_a_skill(self):
+        output = "".join(skill_source(name).read_text() for name in sorted(hook.SKILLS))
+        self.assertEqual(
+            set(), hook.evidence(self.read(self.skill_read_rows(output, status="failed")))[0]
+        )
+
+    def test_foreign_skill_file_reads_are_not_skill_evidence(self):
+        output = "".join(skill_source(name).read_text() for name in sorted(hook.SKILLS))
+        root = str(Path(hook.__file__).resolve().parents[1])
+        rows = [
+            META,
+            prose("user", "Synthetic Codex host fixture."),
+            command_execution(
+                "exec-read",
+                "cat /tmp/synthetic/skills/{" + ",".join(sorted(hook.SKILLS)) + "}/SKILL.md",
+                output,
+            ),
+        ]
+        self.assertEqual(set(), hook.evidence(self.read(rows))[0])
+
+    def test_partially_returned_skill_content_proves_only_that_skill(self):
+        rows = self.skill_read_rows(skill_source("deliverable-link").read_text())
+        self.assertEqual({"deliverable-link"}, hook.evidence(self.read(rows))[0])
+
+    def test_truncated_skill_headers_do_not_prove_a_read(self):
+        output = "".join(skill_source(name).read_text()[:120] for name in sorted(hook.SKILLS))
+        self.assertEqual(set(), hook.evidence(self.read(self.skill_read_rows(output)))[0])
+
+    def test_serialized_host_marker_cannot_impersonate_host_execution(self):
+        output = "".join(skill_source(name).read_text() for name in sorted(hook.SKILLS))
+        for marker in (True, "CODEX_HOST", {}):
+            rows = [
+                META,
+                response(
+                    "function_call",
+                    call_id="fake",
+                    name="exec_command",
+                    arguments={"cmd": skill_read_command(), "codex_host": marker},
+                ),
+                response("function_call_output", call_id="fake", output=output),
+            ]
+            self.assertEqual(set(), hook.evidence(self.read(rows))[0])
+
+    def test_completed_nonzero_command_does_not_load_skills(self):
+        output = "".join(skill_source(name).read_text() for name in sorted(hook.SKILLS))
+        for code in (1, None, False):
+            rows = self.skill_read_rows(output)
+            rows[-1]["payload"]["item"]["exit_code"] = code
+            self.assertEqual(set(), hook.evidence(self.read(rows))[0])
+
+    def test_unseeded_host_event_does_not_load_skills(self):
+        output = "".join(skill_source(name).read_text() for name in sorted(hook.SKILLS))
+        self.assertEqual(set(), hook.evidence(self.read(self.skill_read_rows(output)[-1:]))[0])
+
+    def test_host_command_write_keeps_stop_verification(self):
+        rows = [
+            META,
+            prose("user", "Synthetic Codex host fixture."),
+            command_execution(
+                "exec-write",
+                "curl -X POST https://docs.googleapis.com/v1/documents/synthetic:batchUpdate",
+                '{"documentId":"synthetic"}',
+            ),
+            prose("assistant", "Done."),
+        ]
+        self.read(rows)
+        result = hook.check({"hook_event_name": "Stop", "transcript_path": str(self.path)})
+        self.assertEqual("block", result["decision"])
+        self.assertIn("no successful formatting/readback", result["reason"])
+
+    def test_host_mcp_write_keeps_stop_verification(self):
+        rows = [
+            META,
+            prose("user", "Synthetic Codex host fixture."),
+            mcp_tool_call(
+                "exec-write",
+                "codex_apps",
+                "google_drive.batch_update_document",
+                {"document_id": "synthetic", "requests": []},
+                {
+                    "content": [
+                        {"type": "text", "text": '{"documentId":"synthetic","replies":[{}]}'}
+                    ]
+                },
+            ),
+            prose("assistant", "Done."),
+        ]
+        self.read(rows)
+        result = hook.check({"hook_event_name": "Stop", "transcript_path": str(self.path)})
+        self.assertEqual("block", result["decision"])
+        self.assertIn("no successful formatting/readback", result["reason"])
+
+    def test_host_mcp_reads_never_attest_a_write(self):
+        rows = [
+            META,
+            prose("user", "Synthetic Codex host fixture."),
+            mcp_tool_call(
+                "exec-read",
+                "brain-gateway",
+                "read",
+                {"scope": "hq-core", "id": "synthetic"},
+                {"content": [{"type": "text", "text": '{"file": {"id": "synthetic"}}'}]},
+            ),
+            prose("assistant", "No save."),
+        ]
+        self.read(rows)
+        self.assertEqual(
+            {}, hook.check({"hook_event_name": "Stop", "transcript_path": str(self.path)})
+        )
+
+    def test_unreadable_host_events_neither_attest_nor_invalidate_the_journal(self):
+        rows = [
+            META,
+            {"type": "event_msg", "payload": {"type": "task_started"}},
+            {
+                "type": "event_msg",
+                "payload": {
+                    "type": "item_started",
+                    "item": {
+                        "type": "CommandExecution",
+                        "id": "exec-running",
+                        "command": ["/bin/zsh", "-lc", "cat /etc/hosts"],
+                        "status": "running",
+                        "aggregated_output": "",
+                    },
+                },
+            },
+            {
+                "type": "event_msg",
+                "payload": {
+                    "type": "item_completed",
+                    "item": {
+                        "type": "CommandExecution",
+                        "id": "exec-malformed",
+                        "command": ["/bin/zsh", "-lc"],
+                        "status": "completed",
+                        "aggregated_output": "x",
+                    },
+                },
+            },
+            {
+                "type": "event_msg",
+                "payload": {
+                    "type": "item_completed",
+                    "item": {"type": "Reasoning", "id": "reasoning-1", "status": "completed"},
+                },
+            },
+            prose("user", "A real request."),
+            prose("assistant", "A visible answer."),
+        ]
+        messages = self.read(rows)
+        self.assertEqual(["user", "assistant"], [message["role"] for message in messages])
+        self.assertEqual(
+            (set(), [], [], [(1, "A visible answer.")]),
+            hook.evidence(messages),
+        )
+
+    def test_host_configuration_notice_is_not_evidence(self):
+        # Shape observed live on December 13: the harness raises reasoning effort
+        # mid-session and journals it as a response item with no tool or message.
+        rows = [
+            META,
+            response("configuration_update", reasoning={"effort": "high"}),
+            prose("user", "A real request."),
+            prose("assistant", "A visible answer."),
+        ]
+        messages = self.read(rows)
+        self.assertEqual(["user", "assistant"], [message["role"] for message in messages])
+        self.assertEqual([(1, "A visible answer.")], hook.evidence(messages)[3])
 
     def test_unpaired_notifications_and_hidden_text_are_not_evidence(self):
         messages = self.read(
