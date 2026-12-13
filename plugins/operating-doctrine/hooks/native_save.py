@@ -1286,23 +1286,36 @@ def shell_read_skills(name, value, body):
         operands = rest[1:] if len(rest) > 1 and re.fullmatch(r"\d+(?:,\d+)?p", rest[0]) else []
     else:
         operands = []
-    root = str(Path(__file__).resolve().parents[1])
+    own = Path(__file__).resolve().parents[1]
+    roots = [str(own)]
+    if own.parents[2].name == "cache":
+        # Codex can run this hook from one marketplace's install of the plugin while
+        # the model reads another marketplace's install of the same release.
+        roots += sorted(
+            str(x) for x in own.parents[2].glob("*/" + own.parent.name + "/*") if x != own
+        )
     read = set()
     for operand in operands:
-        single = re.fullmatch(re.escape(root) + r"/skills/([\w-]+)/SKILL\.md", operand)
-        braced = re.fullmatch(
-            re.escape(root) + r"/skills/\{([\w-]+(?:,[\w-]+)+)\}/SKILL\.md", operand
-        )
-        if single:
-            read.add(single[1])
-        elif braced:
-            read.update(braced[1].split(","))
+        for root in roots:
+            single = re.fullmatch(re.escape(root) + r"/skills/([\w-]+)/SKILL\.md", operand)
+            braced = re.fullmatch(
+                re.escape(root) + r"/skills/\{([\w-]+(?:,[\w-]+)+)\}/SKILL\.md", operand
+            )
+            if single or braced:
+                names = [single[1]] if single else braced[1].split(",")
+                read.update((name, Path(root) / "skills" / name / "SKILL.md") for name in names)
+                break
         else:
             return set()
     proven = set()
-    for skill in read & SKILLS:
+    for skill, path in read:
+        if skill not in SKILLS:
+            continue
         try:
             source = skill_source(skill).read_text()
+            # A sibling install counts only while its file is this install's exact text.
+            if path.read_text() != source:
+                continue
         except OSError:
             continue
         if source and source in body:
