@@ -113,6 +113,8 @@ Report short. What changed, where it lives, what's next. Link everything.
 In status answers, list every stalled item, its owner, how long it has been stuck, what is being done now and the exact action Allison could take to unblock it. If no action from her would help, say so for that item. Never say nothing is waiting while work is stalled.
 
 ## Where truth lives
+For a Decision Log question, use the existing Brain Gateway `decisions` with `queries` for the topic and alternative names. The Gateway checks the full live source. Follow `nextMatch` through null with `start_match`, the same queries and the first `selectionSha256` as `expect_selection`. Check the current Rulebook, effective scope, date ties, replacements and referenced sources. Keep the source ID, version, digest and passage offsets. A missing phrase requires another search or a source check. On older clients use `read` with queries and verify coverage. Use every pinned page for full-source tasks or gaps that targeted reads cannot resolve. Discard mixed revisions. Headings alone never establish a decision.
+
 Business knowledge and decisions live in the Google Drive business brains, starting with the HQ Rulebook and Decision Log. The newest Decision Log entry wins. Code lives in GitHub. Secrets live in 1Password.
 
 ## History

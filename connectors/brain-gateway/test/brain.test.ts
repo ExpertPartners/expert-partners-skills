@@ -403,3 +403,78 @@ test("a malformed withheld list fails closed instead of serving everything", asy
 	const unset = await runTool("discover", { scope: "ep-core" }, { ALLOWED_SCOPES: SCOPES }, drive);
 	assert.ok(unset.ok && (unset.result as any).withheld === 0);
 });
+
+
+const topic = "Decision Log\r\n2026-01-01. Project routing rule\r\nOsprey uses red.\r\nOctober 5, 2026 | Coastal route\r\nReplaces Project routing rule. Use blue.\r\n2026-10-05, Conditions\r\nOsprey stays red inland.\r\n2026-11-11. Decoy\r\nOspreys nest.\r\n";
+function topicSource(value = topic, version = "1") {
+	return fakeDrive({ pages: [[file(CURRENT_DECISION_LOG)]], bodies: { [CURRENT_DECISION_LOG]: value }, versions: { [CURRENT_DECISION_LOG]: [version] } });
+}
+function lookup(args: object, value = topic, version = "1") {
+	return runTool("decisions", args, { ALLOWED_SCOPES: SCOPES }, topicSource(value, version).drive, { kind: "person", email: "don@expertpartners.com" });
+}
+
+test("decision lookup scans the current log, follows renamed replacements and preserves ties and offsets", async () => {
+	const r = await lookup({queries: ["osprey"]});
+	assert.ok(r.ok);
+	const e = r.result as any;
+	assert.equal(e.file.id, CURRENT_DECISION_LOG);
+	assert.equal(e.scanned, 4);
+	assert.equal(e.totalMatches, 3);
+	assert.equal(e.newestMatchingDate, "2026-10-05");
+	assert.equal(e.sameDayCount, 2);
+	assert.equal(e.nextMatch, null);
+	assert.equal(e.passages[0].match, "linked");
+	assert.equal(e.dependenciesComplete, false);
+	assert.equal(e.preamble, "Decision Log\r\n");
+	for (const p of e.passages) assert.equal(p.text, topic.slice(p.start, p.end));
+	assert.match(e.contentSha256, /^[a-f0-9]{64}$/);
+	assert.deepEqual(e.passages.map((p: any) => p.date), ["2026-10-05", "2026-10-05", "2026-01-01"]);
+});
+
+test("evidence pages bind query, version and exact export, without dropping matches", async () => {
+	const a = { queries: ["osprey"], max_chars: 128 };
+	const r = await lookup(a);
+	assert.ok(r.ok);
+	const e = r.result as any;
+	assert.ok(e.nextMatch > 0);
+	const b = { ...a, start_match: e.nextMatch, expect_selection: e.selectionSha256 };
+	const next = await lookup(b);
+	assert.ok(next.ok);
+	assert.equal(e.passages.length + (next.result as any).passages.length, 3);
+	for (const failure of [await lookup({...b, queries:["decoy"]}), await lookup(b, topic+"x"), await lookup(b, topic, "2"), await lookup({...b, expect_selection:undefined})]) {
+		assert.equal(failure.ok, false);
+		assert.ok(!JSON.stringify(failure).includes("inland"));
+	}
+});
+
+test("a missing topic returns no unrelated text, malformed or oversize evidence fails closed", async () => {
+	const r = await lookup({queries:["unknown"]});
+	assert.ok(r.ok);
+	assert.equal((r.result as any).coverage, "no-literal-match");
+	assert.ok(!JSON.stringify(r).includes("Osprey"));
+	for (const source of ["not a log", topic+"2026-02-31. Bad date", topic+"~~~\n", topic+"2026-12-01. Osprey\n"+"x".repeat(200)]) {
+		const f = await lookup({queries:["osprey"],max_chars:128},source);
+		assert.equal(f.ok,false);
+	}
+});
+
+test("long sources retain a late entry and avoid sending the unrelated body", async () => {
+	const t = topic+"x".repeat(1480000)+"\nDecember 13, 2026. Owner’s choice\nOsprey now uses yellow.\n";
+	const r = await lookup({queries:["owner's choice"]}, t);
+	assert.ok(r.ok);
+	assert.ok(JSON.stringify(r).length<2000);
+	assert.match((r.result as any).passages[0].text,/yellow/);
+	assert.equal((r.result as any).totalChars,t.length);
+});
+
+test("decisions deny out of scope and withdrawn membership without exposing passages", async () => {
+	const q = {queries:["osprey"]};
+	const bad = topicSource();
+	const deny = await runTool("decisions", q, {ALLOWED_SCOPES:"ep-core"},bad.drive);
+	assert.equal(deny.status,403);
+	assert.equal(bad.calls.length,0);
+	const revoked = fakeDrive({ pages:[[file(CURRENT_DECISION_LOG)]], bodies:{[CURRENT_DECISION_LOG]:topic},listingsAfterRead:[[]] });
+	const r = await runTool("decisions", q, {ALLOWED_SCOPES:SCOPES},revoked.drive);
+	assert.equal(r.ok,false);
+	assert.ok(!JSON.stringify(r).includes("Osprey"));
+});

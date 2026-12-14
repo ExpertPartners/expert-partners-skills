@@ -17,7 +17,7 @@ import { currentNarrowing, mcpPrincipal, parseNarrowing, runNarrowed } from "./m
 import { runTool, TOOLS } from "./tools";
 import type { Principal } from "./access.ts";
 
-const INSTRUCTIONS = `Read-only access to the Expert Partners Business Brains in Google Drive (HQ, EP, AG). Start with list_scopes, then discover a scope to find documents, then read one by id. Read the Rulebook and Decision Log from hq-core before relying on any rule. Reads return the live document, never a copy, and fail closed when a complete verified read is not possible. Nothing here can write.`;
+const INSTRUCTIONS = `Read-only access to the Expert Partners Business Brains in Google Drive (HQ, EP, AG). Start with list_scopes, then discover a scope to find documents, then read one by id. Check the current HQ Rulebook and use decisions with topic queries and aliases to scan the entire live Decision Log. Read all matching pages and cited sources. Resolve applicability and supersession by date, never position. A missing term is not proof of absence. Use complete verified read pages for full-source tasks or unresolved evidence. Reads return the live document, never a copy, and fail closed when a complete verified read is not possible. Nothing here can write.`;
 
 function createServer() {
 	// Captured once per request so tool handlers keep the principal resolved before dispatch.

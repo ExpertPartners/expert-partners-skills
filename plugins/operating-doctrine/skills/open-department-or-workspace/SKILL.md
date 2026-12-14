@@ -32,9 +32,9 @@ Honor the requested tool, machine, model and effort. Verify what is actually ava
 
 ## 2. Read the governing sources completely
 
-Call brain-gateway list_scopes, discover hq-core and read the Departments map. Read the full current Decision Log, HQ Rulebook and Human Experience Standard, then the named company canon, owning department instructions and the closest existing workspace instruction model.
+Call brain-gateway list_scopes, discover hq-core and read the Departments map. Use the operating-doctrine Decision Log topic lookup for every affected rule, including previous names and superseding decisions. Read the complete HQ Rulebook and Human Experience Standard, then the named company canon, owning department instructions and the closest existing workspace instruction model.
 
-For each required document, begin at offset 0, follow the returned nextOffset until null and retain file ID, version, offsets, read time and content digest. Every page must have the same version. Restart that document if its version changes. Report an exact missing range if a read cannot complete and keep working on independent steps. A newest-headings tool is not the full Decision Log.
+For each required full document, begin at offset 0, follow the returned nextOffset until null and retain file ID, version, offsets, read time and content digest. Every page must have the same version. Restart that document if its version changes. Report an exact missing range if a read cannot complete and keep working on independent steps. A newest-headings tool is not the full Decision Log.
 
 Read applicable held Cal evidence before advising on method. Use the map's documented ownership principle without inventing Cal teachings or reopening closed source searches. Keep course examples, approved company adaptations and current founder decisions distinct.
 
