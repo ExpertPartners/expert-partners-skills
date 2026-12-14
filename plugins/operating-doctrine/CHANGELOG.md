@@ -1,3 +1,6 @@
+## 3.24.12 - 2026-12-14
+
+Keep host skill discovery off for private browser runs. Isolate the user home and diagnostic logs in the temporary run directory while retaining native subscription storage.
 ## 3.24.11 - 2026-12-14
 
 Keep technical window ownership separate from company assignments. Isolate private browser execution and retain access decisions and cleanup.
