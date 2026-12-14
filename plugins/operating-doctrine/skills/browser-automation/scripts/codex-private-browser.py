@@ -52,6 +52,7 @@ def command(home, cwd):
         "forced_login_method": "chatgpt",
         "history.persistence": "none",
         "skills.include_instructions": False,
+        "log_dir": str(cwd),
         "project_doc_max_bytes": 0,
         "web_search": "disabled",
         "developer_instructions": RULE,
@@ -89,7 +90,6 @@ def command(home, cwd):
         "in_app_browser",
     ):
         cmd.extend(["--disable", flag])
-    cmd.extend(["--enable", "skip_host_skill_discovery"])
     for key, value in options.items():
         cmd.extend(["-c", key + "=" + json.dumps(value)])
     return cmd + ["-"]
