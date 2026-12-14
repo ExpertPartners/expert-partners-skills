@@ -1,3 +1,6 @@
+## 0.17.6 - 2026-12-14
+
+Content Coach routes non-social deliverables to their existing specialists before the post pipeline, checks current linked evidence and distinguishes private drafts from verified delivery.
 ## 0.17.5 - 2026-12-12
 
 Teach Post Scheduler to verify the founder's credential and exact Google Business Profile location, then use the supported Blotato route with the approved publish time.
