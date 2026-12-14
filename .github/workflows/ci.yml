@@ -80,6 +80,18 @@ jobs:
           python3 -m pip install --quiet --require-hashes -r requirements-tooling.txt
           python3 .ep/skill-description-lint.py --selftest
 
+      - name: Verify marketplace imports and unique skill discovery
+        run: |
+          python3 tools/plugin-sync/chatgpt-import-check.py
+          python3 -m unittest discover -s tools/plugin-sync/tests -p 'test_chatgpt_import.py'
+          python3 -m unittest discover -s tools/plugin-sync/tests -p 'test_gemini_links.py'
+
+      - name: Validate native plugin manifests
+        run: |
+          npm ci --prefix tools/skill-map --no-audit --no-fund --ignore-scripts
+          npm rebuild --prefix tools/skill-map @anthropic-ai/claude-code --ignore-scripts=false
+          npm run --prefix tools/skill-map validate-native
+
       - name: Python formatting (changed files)
         if: steps.changed.outputs.python_count != '0'
         run: |

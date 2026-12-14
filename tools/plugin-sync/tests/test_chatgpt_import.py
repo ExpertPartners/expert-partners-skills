@@ -71,8 +71,9 @@ LIVE = "---\nname: {n}\ndescription: Does {n}.\n---\n\nBody.\n"
 def coverage_root(listed=("p",), extra_plugins=()):
     root = Path(tempfile.mkdtemp())
     (root / ".claude-plugin").mkdir()
-    (root / ".claude-plugin" / "marketplace.json").write_text(json.dumps(
-        {"plugins": [{"name": n, "source": f"./plugins/{n}"} for n in listed]}))
+    (root / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps({"plugins": [{"name": n, "source": f"./plugins/{n}"} for n in listed]})
+    )
     for n in tuple(listed) + tuple(extra_plugins):
         (root / "plugins" / n / ".claude-plugin").mkdir(parents=True)
         (root / "plugins" / n / ".claude-plugin" / "plugin.json").write_text("{}")
@@ -88,27 +89,56 @@ def put(root, rel, text):
 
 
 class SourceCoverage(unittest.TestCase):
+    def test_duplicate_name_across_plugins_blocks_flat_delivery(self):
+        root = coverage_root(listed=("one", "two"))
+        errors = chk.check_coverage(root)
+        self.assertEqual(len(errors), 1)
+        for plugin in ("one", "two"):
+            self.assertIn(f"plugins/{plugin}/skills/a/SKILL.md", errors[0])
+
+    def test_directory_must_match_skill_name(self):
+        root = coverage_root()
+        put(root, "plugins/p/skills/a/SKILL.md", LIVE.format(n="renamed"))
+        self.assertIn("match its directory", chk.check_coverage(root)[0])
+
+    def test_unquoted_colon_has_an_actionable_filename(self):
+        bad = SKILL.format(n="broken").replace("Does broken.", "Try: broken")
+        self.assertEqual(
+            chk.check_plugin(plugin_dir(skills={"broken": bad})),
+            ["demo/broken/SKILL.md: invalid YAML front matter"],
+        )
+
     def test_packaged_skills_pass(self):
         self.assertEqual(chk.check_coverage(coverage_root()), [])
 
     def test_omitted_live_root_skill_fails(self):
         root = coverage_root()
         put(root, "skills/intake/SKILL.md", LIVE.format(n="intake"))
-        self.assertEqual(chk.check_coverage(root),
-                         ["skills/intake/SKILL.md: live skill has no marketplace plugin bundle"])
+        self.assertEqual(
+            chk.check_coverage(root),
+            ["skills/intake/SKILL.md: live skill has no marketplace plugin bundle"],
+        )
 
     def test_live_skill_in_unlisted_plugin_fails(self):
         errs = chk.check_coverage(coverage_root(extra_plugins=("q",)))
         self.assertIn("plugins/q: plugin is not listed in .claude-plugin/marketplace.json", errs)
-        self.assertIn("plugins/q/skills/a/SKILL.md: live skill has no marketplace plugin bundle", errs)
+        self.assertIn(
+            "plugins/q/skills/a/SKILL.md: live skill has no marketplace plugin bundle", errs
+        )
 
     def test_historical_and_deployed_evidence_pass(self):
         root = coverage_root()
-        put(root, "operating-doctrine/SKILL.md",
-            "# operating-doctrine has one true copy\n\nRetired; see plugins/operating-doctrine.\n")
-        put(root, "archive/skills/old/SKILL.md",
+        put(
+            root,
+            "operating-doctrine/SKILL.md",
+            "# operating-doctrine has one true copy\n\nRetired; see plugins/operating-doctrine.\n",
+        )
+        put(
+            root,
+            "archive/skills/old/SKILL.md",
             "# DEPLOYED COPY (2026-09-04, skill-deploy pipeline): the canonical home is\n"
-            + LIVE.format(n="old"))
+            + LIVE.format(n="old"),
+        )
         put(root, ".agents/skills/intake/SKILL.md", LIVE.format(n="intake"))
         self.assertEqual(chk.check_coverage(root), [])
 
@@ -133,7 +163,9 @@ def plugin_dir(manifest=None, skills=None):
     m.update(manifest or {})
     (plug / ".claude-plugin" / "plugin.json").write_text(json.dumps(m))
     (plug / "skills").mkdir()
-    for name, text in (skills if skills is not None else {"alpha": SKILL.format(n="alpha")}).items():
+    for name, text in (
+        skills if skills is not None else {"alpha": SKILL.format(n="alpha")}
+    ).items():
         (plug / "skills" / name).mkdir()
         if text is not None:
             (plug / "skills" / name / "SKILL.md").write_text(text)
@@ -155,7 +187,10 @@ class PluginRules(unittest.TestCase):
         for message, manifest in cases.items():
             with self.subTest(message=message):
                 self.assertEqual(chk.check_plugin(plugin_dir(manifest)), [f"demo: {message}"])
-        self.assertIn("demo: description missing or over 1024", chk.check_plugin(plugin_dir({"description": " "})))
+        self.assertIn(
+            "demo: description missing or over 1024",
+            chk.check_plugin(plugin_dir({"description": " "})),
+        )
 
     def test_each_broken_skill_is_reported(self):
         cases = {
@@ -169,11 +204,15 @@ class PluginRules(unittest.TestCase):
         }
         for message, text in cases.items():
             with self.subTest(message=message):
-                self.assertEqual(chk.check_plugin(plugin_dir(skills={"alpha": text})), [f"demo/alpha: {message}"])
+                self.assertEqual(
+                    chk.check_plugin(plugin_dir(skills={"alpha": text})), [f"demo/alpha: {message}"]
+                )
 
     def test_missing_or_symlinked_skill_file_fails(self):
-        self.assertEqual(chk.check_plugin(plugin_dir(skills={"alpha": None})),
-                         ["demo/alpha: SKILL.md must be a regular file"])
+        self.assertEqual(
+            chk.check_plugin(plugin_dir(skills={"alpha": None})),
+            ["demo/alpha: SKILL.md must be a regular file"],
+        )
         plug = plugin_dir()
         (plug / "skills" / "beta").mkdir()
         (plug / "skills" / "beta" / "SKILL.md").symlink_to(plug / "skills" / "alpha" / "SKILL.md")
@@ -182,21 +221,31 @@ class PluginRules(unittest.TestCase):
         self.assertIn("demo: symlink skills/beta/SKILL.md", errs)
 
     def test_hidden_duplicate_and_nested_skills_fail(self):
-        plug = plugin_dir(skills={".hidden": SKILL.format(n="hidden"), "alpha": SKILL.format(n="same"),
-                                  "beta": SKILL.format(n="same")})
+        plug = plugin_dir(
+            skills={
+                ".hidden": SKILL.format(n="hidden"),
+                "alpha": SKILL.format(n="same"),
+                "beta": SKILL.format(n="same"),
+            }
+        )
         (plug / "skills" / "beta" / "inner").mkdir()
         (plug / "skills" / "beta" / "inner" / "skill.md").write_text("nested")
-        self.assertEqual(chk.check_plugin(plug), [
-            "demo/.hidden: hidden skill directory",
-            "demo/beta: duplicate skill name",
-            "demo/beta: nested SKILL.md",
-        ])
+        self.assertEqual(
+            chk.check_plugin(plug),
+            [
+                "demo/.hidden: hidden skill directory",
+                "demo/beta: duplicate skill name",
+                "demo/beta: nested SKILL.md",
+            ],
+        )
 
     def test_agent_yaml_problems_are_attached_to_the_plugin(self):
         plug = plugin_dir()
         (plug / "skills" / "alpha" / "agents").mkdir()
         (plug / "skills" / "alpha" / "agents" / "openai.yaml").write_text("interface: none\n")
-        self.assertEqual(chk.check_plugin(plug), ["alpha/agents/openai.yaml: interface mapping required"])
+        self.assertEqual(
+            chk.check_plugin(plug), ["alpha/agents/openai.yaml: interface mapping required"]
+        )
 
     def test_every_repository_plugin_passes_and_main_exits_zero(self):
         out = io.StringIO()
@@ -220,8 +269,10 @@ class AgentYamlRules(unittest.TestCase):
             "interface.icon_large must be a non-empty path": self.BASE + "  icon_large: ''\n",
             "interface.icon_small file missing": self.BASE + "  icon_small: ./assets/missing.svg\n",
             "interface.brand_color must be six-digit hex": self.BASE + "  brand_color: red\n",
-            "policy may contain only products and allow_implicit_invocation": self.BASE + "policy:\n  extra: 1\n",
-            "allow_implicit_invocation must be true or false": self.BASE + "policy:\n  allow_implicit_invocation: yes please\n",
+            "policy may contain only products and allow_implicit_invocation": self.BASE
+            + "policy:\n  extra: 1\n",
+            "allow_implicit_invocation must be true or false": self.BASE
+            + "policy:\n  allow_implicit_invocation: yes please\n",
             "policy.products must be CHAT, CODEX or both": self.BASE + "policy:\n  products: []\n",
             "only dependencies.tools is supported": self.BASE + "dependencies:\n  services: []\n",
             "interface mapping required": "- not a mapping\n",
@@ -231,8 +282,10 @@ class AgentYamlRules(unittest.TestCase):
                 self.assertEqual(self.errors(yaml_text), [f"s/agents/openai.yaml: {message}"])
 
     def test_good_optional_fields_pass(self):
-        text = (self.BASE + "  icon_large: ./assets/icon.svg\n  brand_color: '#1A2b3C'\n"
-                "policy:\n  products: [CHAT]\n  allow_implicit_invocation: false\ndependencies:\n  tools: []\n")
+        text = (
+            self.BASE + "  icon_large: ./assets/icon.svg\n  brand_color: '#1A2b3C'\n"
+            "policy:\n  products: [CHAT]\n  allow_implicit_invocation: false\ndependencies:\n  tools: []\n"
+        )
         self.assertEqual(self.errors(text), [])
 
     def test_no_agent_file_is_fine(self):
@@ -262,7 +315,9 @@ class SvgRules(unittest.TestCase):
         self.assertEqual(self.errors('<svg width="48" height="48"/>'), [])
 
     def test_comma_separated_viewbox_is_read(self):
-        self.assertEqual(self.errors('<svg viewBox="0,0,24,24"/>'), ["x: svg is smaller than 48x48"])
+        self.assertEqual(
+            self.errors('<svg viewBox="0,0,24,24"/>'), ["x: svg is smaller than 48x48"]
+        )
 
     def test_non_svg_icons_are_not_parsed(self):
         self.assertEqual(self.errors("binary", name="icon.png"), [])
