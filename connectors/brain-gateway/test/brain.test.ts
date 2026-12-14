@@ -508,3 +508,29 @@ test("decisions deny out of scope and withdrawn membership without exposing pass
 	assert.equal(r.ok,false);
 	assert.ok(!JSON.stringify(r).includes("Osprey"));
 });
+
+test("interleaved dates expose bounded source ranges even when an interrupted word cannot match", async () => {
+	const src = [
+		"Decision Log", "November 23, 2026. Lookup", "Open the handNovember 24, 2026. Embedded scope",
+		"Preserve this decision.", "2026-11-25. Second heading", "book.", "2026-11-26. Other",
+		"See November 23, 2026. Real citation.", "~~~", "testNovember 24, 2026. Example", "~~~", "",
+	].join("\r\n");
+	const result = await lookup({ queries: ["handbook"] }, src);
+	assert.ok(result.ok);
+	const e = result.result as any;
+	assert.equal(e.scanned, 3);
+	assert.equal(e.totalMatches, 0);
+	assert.deepEqual(e.boundaryWarnings, [{
+		offset: src.indexOf("November 24"), start: src.indexOf("November 23"), end: src.indexOf("2026-11-26"),
+	}]);
+	assert.match(e.boundaryNotice, /interleaved/);
+	const found = await lookup({ queries: ["embedded scope"] }, src);
+	assert.ok(found.ok);
+	const direct = found.result as any;
+	assert.deepEqual(direct.boundaryWarnings, e.boundaryWarnings);
+	assert.equal(direct.passages[0].text, src.slice(src.indexOf("November 23"), src.indexOf("2026-11-25")));
+	assert.equal(direct.contentSha256, e.contentSha256);
+	const clean = await lookup({ queries: ["osprey"] });
+	assert.ok(clean.ok);
+	assert.equal((clean.result as any).boundaryWarnings, undefined);
+});
