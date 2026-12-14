@@ -1,3 +1,6 @@
+## 3.24.13 - 2026-12-14
+
+The native save guard recognizes paired Factory Skill results from the established expert-partners-skills checkout only when the complete returned procedure matches the installed copy, allowing Factory's omitted YAML front matter and outer whitespace. Bounded descriptor-relative reads reject symlink ancestry, nonregular files, changed files and differing checkout bytes. Incomplete receipts and other clients cannot use this fallback. Existing installed-cache, Claude cloud and Codex full-text routes remain unchanged.
 ## 3.24.12 - 2026-12-14
 
 Keep host skill discovery off for private browser runs. Isolate the user home and diagnostic logs in the temporary run directory while retaining native subscription storage.
