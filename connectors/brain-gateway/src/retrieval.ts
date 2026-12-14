@@ -8,7 +8,7 @@ const DATED = /^(?:#{1,6}\s+)?(?:(?:January|February|March|April|May|June|July|A
  * indivisible: guessing paragraph boundaries could separate a rule from its qualifications.
  * Always retain the preamble. All literal matches across the entire source are included.
  */
-function frames(text: string) {
+function frames(text: string, inspectJoined = false) {
 	let fence: string | undefined;
 	const lines = [...text.matchAll(/[^\n]*(?:\n|$)/g)].filter((m) => {
 		if (!m[0].length) return false;
@@ -24,12 +24,25 @@ function frames(text: string) {
 		}
 		return true;
 	});
+	// An insertion into a word can hide a dated heading and split the original
+	// search term. Only report source offsets. Never repair or re-date text here.
+	const joined: number[] = [];
+	if (inspectJoined) {
+		const candidate = new RegExp("(?<=\\p{L})" + DATED.source.slice(1), "giu");
+		for (const line of lines) {
+			for (const hit of line[0].matchAll(candidate)) {
+				if (decisionDate(line[0].slice(hit.index))) joined.push(line.index! + hit.index!);
+				if (joined.length > 32) break;
+			}
+			if (joined.length > 32) break;
+		}
+	}
 	const dated = lines.filter((m) => DATED.test(m[0].trim()));
 	const markdown = lines.filter((m) => /^#{1,6}\s+\S/.test(m[0]));
 	const level = markdown.reduce((min, m) => Math.min(min, m[0].match(/^#+/)![0].length), 7);
 	// Dated and Markdown framing are not mixed. The outermost Markdown heading must be retained.
 	const headings = dated.length ? dated : markdown.filter((m) => m[0].startsWith(`${"#".repeat(level)} `));
-	return { headings, mixed: dated.length > 0 && markdown.some((m) => !DATED.test(m[0].trim())), dated: dated.length > 0, openFence: !!fence };
+	return { headings, joined, mixed: dated.length > 0 && markdown.some((m) => !DATED.test(m[0].trim())), dated: dated.length > 0, openFence: !!fence };
 }
 
 export function selectPassages(text: string, queries: string[], maxChars: number) {
@@ -98,8 +111,8 @@ export function decisionDate(line: string) {
 const fold = (s: string) => s.normalize("NFC").replace(/[‘’]/g, "'").replace(/[‐‑–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
 
 export function decisionEvidence(text: string, queries: string[], start: number, budget: number) {
-	const { headings, dated, mixed, openFence } = frames(text);
-	if (!dated || mixed || openFence) return { reason: "unverified-framing" } as const;
+	const { headings, dated, mixed, openFence, joined } = frames(text, true);
+	if (!dated || mixed || openFence || joined.length > 32) return { reason: "unverified-framing" } as const;
 	const terms = Array.from(new Set(queries.map(fold)));
 	const matchers = literalMatchers(terms);
 	const prefix = text.slice(0, headings[0]!.index!);
@@ -129,6 +142,13 @@ export function decisionEvidence(text: string, queries: string[], start: number,
 			if (r.date <= e.date && !selected.has(r) && e.value.includes(r.title)) selected.add(r);
 		}
 	}
+	// The interrupted word can resume after a second ordinary heading. Include
+	// one adjacent frame for inspection, without promoting either into a match.
+	const boundaryWarnings = joined.map(offset => {
+		const following = headings.findIndex(m => m.index! > offset);
+		const i = following === -1 ? headings.length : following;
+		return { offset, start: headings[i - 1]?.index ?? 0, end: headings[i + 1]?.index ?? text.length };
+	});
 	const ordered = [...selected].sort((a, b) => b.date.localeCompare(a.date) || a.from - b.from);
 	if (start && start >= ordered.length) return { reason: "invalid-position" } as const;
 	const passages = [];
@@ -142,6 +162,10 @@ export function decisionEvidence(text: string, queries: string[], start: number,
 	const next = start + passages.length;
 	if (ordered.length && !passages.length) return { reason: "entry-over-budget", requiredChars: prefix.length + ordered[start]!.end - ordered[start]!.from } as const;
 	return {
+		...(boundaryWarnings.length ? {
+			boundaryWarnings,
+			boundaryNotice: "A date appears inside a word. Source ranges may contain interleaved decisions or split terms. Scanned counts line-start frames. Inspect relevant ranges with read using offset=start, max_chars=end-start, expect_version and expect_content. Do not infer absence or effective authority from those frames.",
+		} : {}),
 		coverage: ordered.length === 0 ? "no-literal-match" : "decision-evidence",
 		verifiedSource: true, dependenciesComplete: false, scanned: entries.length,
 		totalMatches: ordered.length, start, nextMatch: next < ordered.length ? next : null,
