@@ -1225,6 +1225,21 @@ def skill_source(skill):
     return Path(__file__).resolve().parents[1] / "skills" / skill / "SKILL.md"
 
 
+def sibling_skill_load(skill, body):
+    """A host may serve the same release from another install, such as a skills checkout.
+    Its reported SKILL.md counts only while it is this install's exact text."""
+    found = re.search(r'<skill name="([\w-]+)" filePath="([^"]+)">', body)
+    if not found or found[1] != skill:
+        return False
+    other = Path(found[2])
+    if not other.is_absolute() or other.name != "SKILL.md" or other.parent.name != skill:
+        return False
+    try:
+        return not other.is_symlink() and other.read_text() == skill_source(skill).read_text()
+    except OSError:
+        return False
+
+
 def loaded_skill(name, value, body):
     """Recognize successful native Skill results, not prose claiming a load."""
     if name != "Skill":
@@ -1240,6 +1255,8 @@ def loaded_skill(name, value, body):
         return None
     path = str(skill_source(skill))
     if "is now active" in body and path in body:
+        return skill
+    if "is now active" in body and sibling_skill_load(skill, body):
         return skill
     # Cloud hosts return a launch receipt instead of a Mac-local source path.
     # The successful paired Skill call must identify the canonical plugin.

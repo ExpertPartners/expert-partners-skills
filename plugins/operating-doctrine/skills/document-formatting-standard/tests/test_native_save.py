@@ -239,6 +239,21 @@ class HookTests(unittest.TestCase):
         )
         self.assertNotIn("document-formatting-standard", hook.evidence(rows)[0])
 
+    def test_identical_sibling_install_loads_skill_but_altered_copy_does_not(self):
+        name = "document-formatting-standard"
+        source = (ROOT / "skills" / name / "SKILL.md").read_text()
+        with tempfile.TemporaryDirectory() as folder:
+            sibling = Path(folder) / "skills" / name / "SKILL.md"
+            sibling.parent.mkdir(parents=True)
+            sibling.write_text(source)
+            body = f'Skill "{name}" is now active.\n\n<skill name="{name}" filePath="{sibling}">\n'
+            rows = call("Skill", {"skill": name}, body)
+            self.assertIn(name, hook.evidence(rows)[0])
+            sibling.write_text(source + "altered\n")
+            self.assertNotIn(name, hook.evidence(rows)[0])
+            other = f'Skill "{name}" is now active.\n\n<skill name="deliverable-link" filePath="{sibling}">\n'
+            self.assertNotIn(name, hook.evidence(call("Skill", {"skill": name}, other))[0])
+
     def test_loaded_skills_without_announcement_blocked(self):
         result = self.check(skills(), "PreToolUse", tool_name="Execute", tool_input=WRITE)
         self.assertIn("Announce", json.dumps(result))
@@ -696,7 +711,10 @@ class FormattingTests(unittest.TestCase):
 
     def test_pinned_table_header_repeats_on_continued_pages(self):
         title = ("Synthetic Save", "Poppins-Regular", 22)
-        body = lambda text: (text, "Poppins-Regular", 11)
+
+        def body(text):
+            return (text, "Poppins-Regular", 11)
+
         pages = [
             [title, body("Layer"), body("Owner"), body("Hook"), body("Builder")],
             [body("Layer"), body("Owner"), body("Memory"), body("Allison"), body("After")],
