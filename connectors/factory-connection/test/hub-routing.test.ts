@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { URL } from "node:url";
 
 test("Hub incident guidance follows the serving revision across the connector and operating skills", () => {
 	for (const path of [
