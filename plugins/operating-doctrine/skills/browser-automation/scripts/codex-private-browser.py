@@ -90,9 +90,21 @@ def command(home, cwd):
         "in_app_browser",
     ):
         cmd.extend(["--disable", flag])
+    # Keep the host discovery guard in addition to the separate user home.
+    cmd.extend(["--enable", "skip_host_skill_discovery"])
     for key, value in options.items():
         cmd.extend(["-c", key + "=" + json.dumps(value)])
     return cmd + ["-"]
+
+
+def environment(home, cwd):
+    # Keep native subscription storage in place. The temporary HOME contains
+    # no company .agents, workspace instructions or shell startup files.
+    env = {k: os.environ[k] for k in ("USER", "LOGNAME", "TMPDIR", "LANG") if k in os.environ}
+    env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    env["HOME"] = str(cwd)
+    env["CODEX_HOME"] = str(home / ".codex")
+    return env
 
 
 def main():
@@ -100,13 +112,10 @@ def main():
         raise SystemExit("Use standard input only.")
     home = Path.home()
     os.umask(0o077)
-    env = {
-        k: os.environ[k] for k in ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG") if k in os.environ
-    }
-    env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     with tempfile.TemporaryDirectory(prefix="private-browser-") as cwd:
         # Keep the CLI's progress stream (which echoes input) out of shared logs.
         cmd = command(home, cwd)
+        env = environment(home, cwd)
         if sys.stdin.isatty():
             print("Private browser task, then press Control-D", file=sys.stderr)
         request = sys.stdin.buffer.read()

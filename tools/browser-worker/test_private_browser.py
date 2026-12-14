@@ -35,7 +35,7 @@ args = ["-T", "ember", "/Users/ember/maintenance/chrome-signed-in-mcp.sh"]
             args = launch["command"](home, temp)
             self.assertEqual(args[-1], "-")
             self.assertIn("--ephemeral", args)
-            self.assertNotIn("--enable", args)
+            self.assertEqual(args[args.index("skip_host_skill_discovery") - 1], "--enable")
             self.assertIn("skills.include_instructions=false", args)
             self.assertIn("log_dir=" + json.dumps(temp), args)
             self.assertIn("--ignore-user-config", args)
@@ -55,6 +55,18 @@ args = ["-T", "ember", "/Users/ember/maintenance/chrome-signed-in-mcp.sh"]
                 )
             for flag in ("apps", "shell_tool", "hooks", "plugins", "memories"):
                 self.assertEqual(args[args.index(flag) - 1], "--disable")
+
+    def test_company_skill_home_is_outside_the_run(self):
+        with tempfile.TemporaryDirectory() as user, tempfile.TemporaryDirectory() as cwd:
+            home = Path(user)
+            company = home / ".agents/skills/intake"
+            company.mkdir(parents=True)
+            (company / "SKILL.md").touch()
+            env = launch["environment"](home, cwd)
+            self.assertEqual(env["HOME"], cwd)
+            self.assertFalse((Path(env["HOME"]) / ".agents").exists())
+            self.assertEqual(env["CODEX_HOME"], str(home / ".codex"))
+            self.assertFalse((Path(cwd) / ".codex").exists())
 
     def test_do_not_override_an_existing_restriction(self):
         for option in ("enabled=false", 'disabled_tools=["browser_click"]'):
