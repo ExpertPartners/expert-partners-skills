@@ -89,7 +89,7 @@ jobs:
       - name: Validate native plugin manifests
         run: |
           npm ci --prefix tools/skill-map --no-audit --no-fund --ignore-scripts
-          node "tools/skill-map/node_modules/@anthropic-ai/claude-code/install.cjs"
+          npm rebuild --prefix tools/skill-map @anthropic-ai/claude-code --ignore-scripts=false
           npm run --prefix tools/skill-map validate-native
 
       - name: Python formatting (changed files)
