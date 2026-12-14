@@ -53,6 +53,6 @@ Logs are in `~/Library/Logs/plugin-sync/`. Tests: `python3 -m unittest discover 
 
 ## Shared discovery checks
 
-Run `python3 tools/plugin-sync/chatgpt-import-check.py` and `bash tools/plugin-sync/validate-native.sh` from the repository root. CI runs both. The first checks every skill, including YAML, folder names and collisions between plugins on clients with a single namespace. The second uses the native Claude CLI on each manifest. A clean manifest alone can miss invalid skill metadata.
+Run `python3 tools/plugin-sync/chatgpt-import-check.py` and `npm run --prefix tools/skill-map validate-native` from the repository root. CI runs both. The first checks every skill, including YAML, folder names and collisions between plugins on clients with a single namespace. The second uses the native Claude CLI on each manifest. A clean manifest alone can miss invalid skill metadata.
 
 After the existing checkout refresh, Claude Code sync also repairs Gemini links that point to the old nested company checkout. The repair checks the published commit and the skill files before replacing those links. It leaves other targets and missing or disabled skills alone. A failed repair appears in the existing sync log and Claude delivery continues. Check `gemini skills list --all` for the enabled names and resolved locations. Listing alone does not demonstrate automatic invocation.

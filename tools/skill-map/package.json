@@ -5,6 +5,7 @@
   "description": "Skill Map extraction + layout pipeline. Stage 1 walks this repo, validates SKILL.md skill-map frontmatter, emits skills-graph.json. Stage 2 bakes build-time ELK.js layout (layered, zones as compound containers, INCLUDE_CHILDREN over brand rooms) into the same JSON; ELK never ships to a browser. Spec: history in GitHub Archive.",
   "type": "module",
   "scripts": {
+    "validate-native": "claude plugin validate ../.. && bash ../plugin-sync/validate-native.sh",
     "extract": "node extract-skills-graph.mjs",
     "test": "node --test test/*.test.mjs",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include='*.mjs' --test-coverage-lines=94 --test-coverage-branches=79 --test-coverage-functions=93 test/*.test.mjs"
@@ -15,6 +16,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-code": "2.1.346",
     "@types/node": "22.20.5",
     "knip": "6.44.1",
     "typescript": "7.0.2"

@@ -88,10 +88,9 @@ jobs:
 
       - name: Validate native plugin manifests
         run: |
-          npm install --prefix "$RUNNER_TEMP/native-validator" --no-audit --no-fund --ignore-scripts @anthropic-ai/claude-code@2.1.346
-          node "$RUNNER_TEMP/native-validator/node_modules/@anthropic-ai/claude-code/install.cjs"
-          export PATH="$RUNNER_TEMP/native-validator/node_modules/.bin:$PATH"
-          bash tools/plugin-sync/validate-native.sh
+          npm ci --prefix tools/skill-map --no-audit --no-fund --ignore-scripts
+          node "tools/skill-map/node_modules/@anthropic-ai/claude-code/install.cjs"
+          npm run --prefix tools/skill-map validate-native
 
       - name: Python formatting (changed files)
         if: steps.changed.outputs.python_count != '0'
