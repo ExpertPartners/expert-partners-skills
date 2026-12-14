@@ -8,7 +8,7 @@ One service, three users. The Factory connection is a Cloudflare Worker that wra
 
 ## Routing every request
 
-Decision Log December 1, 2 and 11, 2026. The responsible AI owner chooses among existing authorized execution routes. Use Factory Auto Model for coordinated Workstreams and apply the launch allocation procedure below to independent slices. Allison retains additional spending and founder-reserved matters. Replit hosts the Hub and published apps, and its agent is an available implementation route the responsible AI owner may choose. Decide what the message calls for before starting work.
+Decision Log December 1, 2 and 11, 2026. The responsible AI owner chooses among existing authorized execution routes. Use Factory Auto Model for coordinated Workstreams and apply the launch allocation procedure below to independent slices. Allison retains additional spending and founder-reserved matters. The Expert Partners Hub runs on Google Cloud Run. For Hub incidents, verify the revision serving traffic and the time window covered by its logs. Use Replit only for a confirmed dependency, historical comparison or authorized rollback. Its agent remains available for other authorized work. Decide what the message calls for before starting work.
 
 | The message is | Do this |
 | --- | --- |
