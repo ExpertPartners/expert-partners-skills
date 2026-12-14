@@ -1,3 +1,6 @@
+## 3.24.15 - 2026-12-14
+
+Use one formatter path for matching Codex Desktop marketplace installs so both save guards recognize the same command and final receipt. Keep each guard's local validation code and reject mismatched releases or changed files.
 ## 3.24.14 - 2026-12-14
 
 Look up current decisions in the live Business Brain by topic, verify whole entries and account for later changes without loading the entire log into each assignment.
