@@ -1,3 +1,6 @@
+## 3.24.16 - 2026-12-14
+
+Direct Hub investigations to the serving Google Cloud Run revision and check log coverage before interpreting missing events. Keep Replit available for verified dependencies and preserve the existing owner.
 ## 3.24.15 - 2026-12-14
 
 Use one formatter path for matching Codex Desktop marketplace installs so both save guards recognize the same command and final receipt. Keep each guard's local validation code and reject mismatched releases or changed files.
