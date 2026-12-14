@@ -14,10 +14,8 @@ import sys
 from contextlib import closing
 
 SKILLS = {"document-formatting-standard", "deliverable-link"}
-FORMATTER = str(
-    Path(__file__).resolve().parents[1]
-    / "skills/document-formatting-standard/scripts/format_native_doc.py"
-)
+LOCAL_ROOT = Path(__file__).resolve().parents[1]
+FORMATTER_PATH = Path("skills/document-formatting-standard/scripts/format_native_doc.py")
 MARKER = "NATIVE_DOC_VERIFIED "
 NATIVE_MARKER = "NATIVE_DOC_CANDIDATE "
 FACTORY_HOST = object()
@@ -394,7 +392,7 @@ def read_only_source_command(parts):
     return False
 
 
-FORMATTER_NAME = Path(FORMATTER).name
+FORMATTER_NAME = FORMATTER_PATH.name
 # Programs that only read or print their arguments: naming the formatter there runs nothing.
 INERT_PROGRAMS = {
     "ls",
@@ -1194,9 +1192,13 @@ def formatter_wrapper(command, cwd=None):
 
 
 def formatter_module():
-    spec = importlib.util.spec_from_file_location("canonical_doc_formatter", FORMATTER)
+    # Journal paths agree across duplicates, but only import code from this hook's own bundle.
+    spec = importlib.util.spec_from_file_location(
+        "canonical_doc_formatter", LOCAL_ROOT / FORMATTER_PATH
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.JOURNAL_FORMATTER = Path(FORMATTER)
     return module
 
 
@@ -1270,6 +1272,33 @@ def stable_skill_bytes(path):
             return data
     finally:
         os.close(parent)
+
+
+def canonical_formatter(root):
+    # Desktop can load both marketplaces. Both guards must bind the same command and
+    # terminal receipt, without accepting arbitrary aliases or picking a cached "latest".
+    cache = Path.home() / ".codex/plugins/cache"
+    if root.parent == cache / "workspace-directory/operating-doctrine" and re.fullmatch(
+        r"\d+\.\d+\.\d+", root.name
+    ):
+        primary = cache / "expert-partners/operating-doctrine" / root.name
+        required = (
+            FORMATTER_PATH,
+            "hooks/native_save.py",
+            "hooks/hooks.json",
+            *(f"skills/{skill}/SKILL.md" for skill in SKILLS),
+        )
+        try:
+            if all(
+                stable_skill_bytes(root / f) == stable_skill_bytes(primary / f) for f in required
+            ):
+                return primary / FORMATTER_PATH
+        except (OSError, ValueError):
+            pass
+    return root / FORMATTER_PATH
+
+
+FORMATTER = str(canonical_formatter(LOCAL_ROOT))
 
 
 def factory_checkout_skill_load(skill, body):
@@ -1813,10 +1842,8 @@ def check(event, recheck=None):
         ):
             stale = not wrapped and superseded_formatter(command)
             reason = (
-                # A session keeps the hook it started with, so the other path may be older
-                # or newer; this hook's sibling formatter is the one it verifies.
-                f"The formatter path {stale} is superseded for this session: it belongs to "
-                "another installed release than the one this session's save guard verifies. "
+                f"The formatter path {stale} is superseded for this session: it differs from "
+                "the canonical path this session's save guard verifies. "
                 f"Run this session's canonical formatter {FORMATTER} as one standalone "
                 "python3 command with its six required arguments."
                 if stale

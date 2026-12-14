@@ -939,6 +939,9 @@ def native_hook():
     return module
 
 
+JOURNAL_FORMATTER = None
+
+
 def native_formatter(path):
     """This formatter, or the same file from another installed release of this plugin.
 
@@ -946,7 +949,7 @@ def native_formatter(path):
     so a plan run before an upgrade names the earlier folder. Any other location is not
     canonical planning evidence.
     """
-    own = Path(__file__).resolve()
+    own = JOURNAL_FORMATTER or Path(__file__).resolve()
     candidate = Path(path).resolve()
     if candidate == own:
         return True
@@ -995,7 +998,7 @@ def native_command(command, transcript, phase=None, released=False):
             or not (
                 native_formatter(parts[1])
                 if released
-                else Path(parts[1]).resolve() == Path(__file__).resolve()
+                else Path(parts[1]).resolve() == (JOURNAL_FORMATTER or Path(__file__).resolve())
             )
             or set(parts[2::2])
             != {
@@ -1659,7 +1662,7 @@ def native_baseline(events, transcript, source, authority, document_id, rulebook
         )
         if event["at"] > boundary
     ]
-    own = Path(__file__).resolve()
+    own = JOURNAL_FORMATTER or Path(__file__).resolve()
     while (
         prior_plans
         and Path(shlex.split(prior_plans[-1][0]["args"]["command"])[1]).resolve() != own
