@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shlex
 import sqlite3
+import stat
 import sys
 from contextlib import closing
 
@@ -19,6 +20,8 @@ FORMATTER = str(
 )
 MARKER = "NATIVE_DOC_VERIFIED "
 NATIVE_MARKER = "NATIVE_DOC_CANDIDATE "
+FACTORY_HOST = object()
+SKILL_FILE_LIMIT = 256 * 1024
 
 
 def text_content(content):
@@ -215,13 +218,18 @@ def codex_event_messages(payload):
 def records(path):
     result = []
     codex = False
+    factory = False
     codex_calls = set()
     codex_completed = set()
     with Path(path).open() as source:
-        for line in source:
+        for index, line in enumerate(source):
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError("Invalid transcript record")
+            if index == 0 and row.get("type") == "session_start":
+                factory = row.get("version") == 2 and all(
+                    isinstance(row.get(key), str) and row[key] for key in ("id", "hostId", "cwd")
+                )
             if row.get("type") == "session_meta":
                 meta = row.get("payload")
                 if (
@@ -315,6 +323,8 @@ def records(path):
                     raise ValueError("Unsupported transcript block")
             if meaningful:
                 message = {**message, "content": content}
+                if factory and not codex and row.get("type") == "message":
+                    message[FACTORY_HOST] = True
                 if (
                     row.get("isMeta") is True
                     and message["role"] == "user"
@@ -419,10 +429,6 @@ INERT_PROGRAMS = {
 }
 INTERPRETERS = re.compile(r"python(?:3(?:\.\d+)?)?|node|deno|bun|ruby|perl")
 EXECUTORS = {"xargs", "eval", "exec", "source", ".", "parallel", "watch", "find", "fd"}
-# A path to the formatter inside code, as opposed to the bare name in prose.
-FORMATTER_LITERAL = re.compile(
-    r"""(?:['"/]|^)""" + re.escape(FORMATTER_NAME) + r"""(?=['"\s)]|$)""", re.M
-)
 LOADER = re.compile(
     r"spec_from_file_location|SourceFileLoader|SourcelessFileLoader|runpy|import_module"
     r"|__import__|\bexec(?:file)?\s*\(|\beval\s*\(|\bcompile\s*\(|subprocess|os\.system"
@@ -470,7 +476,7 @@ def unquoted_parentheses(text):
 def loads_formatter(code, shell, depth):
     if shell:
         return formatter_invocation(code, depth + 1)
-    return bool(FORMATTER_LITERAL.search(code) and LOADER.search(code))
+    return bool(LOADER.search(code)) and runs_formatter("code", code)
 
 
 def formatter_invocation(command, depth=0):
@@ -1225,7 +1231,73 @@ def skill_source(skill):
     return Path(__file__).resolve().parents[1] / "skills" / skill / "SKILL.md"
 
 
-def loaded_skill(name, value, body):
+def stable_skill_bytes(path):
+    # Descriptor-relative traversal keeps ancestry checks tied to the directories opened.
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("Noncanonical skill path")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(path.anchor, directory_flags)
+    try:
+        for part in path.parts[1:-1]:
+            child = os.open(part, directory_flags, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        with os.fdopen(fd, "rb") as source:
+            before = os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= SKILL_FILE_LIMIT:
+                raise ValueError("Invalid skill file")
+            data = source.read(SKILL_FILE_LIMIT + 1)
+            after = os.fstat(fd)
+            current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+
+            def identity(info):
+                return (
+                    info.st_dev,
+                    info.st_ino,
+                    info.st_mode,
+                    info.st_size,
+                    info.st_mtime_ns,
+                    info.st_ctime_ns,
+                )
+
+            if (
+                len(data) != before.st_size
+                or identity(before) != identity(after)
+                or identity(before) != identity(current)
+            ):
+                raise ValueError("Skill file changed while reading")
+            return data
+    finally:
+        os.close(parent)
+
+
+def factory_checkout_skill_load(skill, body):
+    source = (
+        Path.home()
+        / ".agents/skills/expert-partners-skills/plugins/operating-doctrine/skills"
+        / skill
+        / "SKILL.md"
+    )
+    opening = f'Skill "{skill}" is now active.\n\n<skill name="{skill}" filePath="{source}">'
+    body = body.strip()
+    if not body.startswith(opening) or not body.endswith("</skill>"):
+        return False
+    try:
+        canonical = stable_skill_bytes(skill_source(skill))
+        if stable_skill_bytes(source) != canonical:
+            return False
+        text = canonical.decode()
+        procedure = re.sub(r"\A---\r?\n.*?\r?\n---\r?\n", "", text, count=1, flags=re.S)
+        return bool(procedure.strip()) and body[len(opening) : -len("</skill>")].strip() in (
+            procedure.strip(),
+            text.strip(),
+        )
+    except (OSError, ValueError):
+        return False
+
+
+def loaded_skill(name, value, body, *, factory=False):
     """Recognize successful native Skill results, not prose claiming a load."""
     if name != "Skill":
         return None
@@ -1240,6 +1312,8 @@ def loaded_skill(name, value, body):
         return None
     path = str(skill_source(skill))
     if "is now active" in body and path in body:
+        return skill
+    if factory and factory_checkout_skill_load(skill, body):
         return skill
     # Cloud hosts return a launch receipt instead of a Mac-local source path.
     # The successful paired Skill call must identify the canonical plugin.
@@ -1345,7 +1419,12 @@ def evidence(messages, transcript=None):
                 prose.append((index, spoken))
         for item in content if isinstance(content, list) else []:
             if item.get("type") == "tool_use":
-                calls[item["id"]] = (index, item.get("name", ""), item.get("input", {}))
+                calls[item["id"]] = (
+                    index,
+                    item.get("name", ""),
+                    item.get("input", {}),
+                    message.get(FACTORY_HOST) is True and message.get("role") == "assistant",
+                )
             if item.get("type") != "tool_result":
                 continue
             call_id = item.get("tool_use_id")
@@ -1357,7 +1436,7 @@ def evidence(messages, transcript=None):
             completed.add(call_id)
             if item.get("is_error"):
                 continue
-            at, name, value = call
+            at, name, value, factory_call = call
             if (
                 name in USER_MESSAGE_TOOLS
                 and isinstance(value, dict)
@@ -1366,7 +1445,14 @@ def evidence(messages, transcript=None):
             ):
                 prose.append((at, value["message"]))
             body = text_content(item.get("content"))
-            skill = loaded_skill(name, value, body)
+            skill = loaded_skill(
+                name,
+                value,
+                body,
+                factory=factory_call
+                and message.get(FACTORY_HOST) is True
+                and message.get("role") == "user",
+            )
             if skill:
                 skills.add(skill)
             skills.update(shell_read_skills(name, value, body))

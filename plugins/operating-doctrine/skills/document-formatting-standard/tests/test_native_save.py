@@ -239,6 +239,115 @@ class HookTests(unittest.TestCase):
         )
         self.assertNotIn("document-formatting-standard", hook.evidence(rows)[0])
 
+    def test_factory_checkout_requires_complete_native_receipt(self):
+        name = "document-formatting-standard"
+        canonical = ROOT / "skills" / name / "SKILL.md"
+        source = canonical.read_text()
+        procedure = source.split("\n---\n", 1)[1].strip()
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            sibling = (
+                home
+                / ".agents/skills/expert-partners-skills/plugins/operating-doctrine/skills"
+                / name
+                / "SKILL.md"
+            )
+            sibling.parent.mkdir(parents=True)
+            sibling.write_text(source)
+            opening = f'Skill "{name}" is now active.\n\n<skill name="{name}" filePath="{sibling}">'
+            body = opening + "\n" + procedure + "\n</skill>"
+            journal = home / "session.jsonl"
+            header = {
+                "type": "session_start",
+                "version": 2,
+                "id": "native-session",
+                "hostId": "native-host",
+                "cwd": str(home),
+            }
+
+            def recorded(result=body, *, native=True, error=False, missing=False, unmatched=False):
+                rows = call("Skill", {"skill": name}, result)
+                rows[-1]["content"][0]["is_error"] = error
+                if unmatched:
+                    rows[-1]["content"][0]["tool_use_id"] = "no-such-call"
+                if missing:
+                    rows.pop()
+                journal.write_text(
+                    (json.dumps(header) + "\n" if native else "")
+                    + "".join(json.dumps({"type": "message", "message": x}) + "\n" for x in rows)
+                )
+                return hook.evidence(hook.records(journal))[0]
+
+            with patch.object(Path, "home", return_value=home):
+                self.assertIn(name, recorded())
+                self.assertIn(name, recorded(opening + "\n" + source + "\n</skill>"))
+                self.assertIn(
+                    name, recorded("\n " + opening + "\n\n" + procedure + "\n\n</skill> \n")
+                )
+                for result in (
+                    opening,
+                    opening + "\n</skill>",
+                    opening + "\n" + procedure,
+                    body.replace(procedure, procedure[:-50]),
+                    body.replace(procedure, procedure + "\nDifferent procedure"),
+                    body.replace(str(sibling), str(home / name / "SKILL.md")),
+                    body.replace('name="' + name + '"', 'name="deliverable-link"'),
+                ):
+                    with self.subTest(result=result[:90]):
+                        self.assertNotIn(name, recorded(result))
+                self.assertNotIn(name, recorded(native=False))
+                self.assertNotIn(name, recorded(error=True))
+                self.assertNotIn(name, recorded(missing=True))
+                self.assertNotIn(name, recorded(unmatched=True))
+                self.assertNotIn(name, hook.evidence(call("Skill", {"skill": name}, body))[0])
+                sibling.write_text(source + "\nStale checkout")
+                self.assertNotIn(name, recorded())
+                sibling.write_text(source)
+                self.assertNotIn(
+                    name, recorded(body.replace(procedure, "Stale loaded instructions"))
+                )
+                sibling.unlink()
+                sibling.symlink_to(canonical)
+                self.assertNotIn(name, recorded())
+                sibling.unlink()
+                sibling.write_text(source)
+                skill_dir = sibling.parent
+                moved = skill_dir.with_name("moved")
+                skill_dir.rename(moved)
+                skill_dir.symlink_to(moved, target_is_directory=True)
+                self.assertNotIn(name, recorded())
+
+    def test_stable_skill_read_rejects_unbounded_and_changed_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / "SKILL.md"
+            path.write_bytes(b"canonical")
+            self.assertEqual(hook.stable_skill_bytes(path), b"canonical")
+            with patch.object(hook, "SKILL_FILE_LIMIT", 4):
+                with self.assertRaises(ValueError):
+                    hook.stable_skill_bytes(path)
+            original = hook.os.fstat
+            observed = []
+
+            def changed(fd):
+                info = original(fd)
+                observed.append(info)
+                if len(observed) == 2:
+                    path.write_bytes(b"new bytes")
+                    return original(fd)
+                return info
+
+            with patch.object(hook.os, "fstat", side_effect=changed):
+                with self.assertRaises(ValueError):
+                    hook.stable_skill_bytes(path)
+            path.unlink()
+            path.mkdir()
+            with self.assertRaises((ValueError, OSError)):
+                hook.stable_skill_bytes(path)
+            path.rmdir()
+            os.mkfifo(path)
+            with self.assertRaises(ValueError):
+                hook.stable_skill_bytes(path)
+
     def test_loaded_skills_without_announcement_blocked(self):
         result = self.check(skills(), "PreToolUse", tool_name="Execute", tool_input=WRITE)
         self.assertIn("Announce", json.dumps(result))
@@ -696,7 +805,10 @@ class FormattingTests(unittest.TestCase):
 
     def test_pinned_table_header_repeats_on_continued_pages(self):
         title = ("Synthetic Save", "Poppins-Regular", 22)
-        body = lambda text: (text, "Poppins-Regular", 11)
+
+        def body(text):
+            return (text, "Poppins-Regular", 11)
+
         pages = [
             [title, body("Layer"), body("Owner"), body("Hook"), body("Builder")],
             [body("Layer"), body("Owner"), body("Memory"), body("Allison"), body("After")],
@@ -1161,6 +1273,34 @@ class ReviewRegressionTests(unittest.TestCase):
             for command in [f"(python3 {script})", f"echo x | python3 {script} 2>&1"]:
                 with self.subTest(command=command):
                     self.assertTrue(hook.formatter_wrapper(command, folder))
+
+    def test_inline_coordination_prose_is_not_formatter_execution(self):
+        command = (
+            "python3 - <<'PY'\n"
+            "import sys\n"
+            "sys.path.insert(0, '/existing/coordination')\n"
+            "import watcher\n"
+            f"payload = {{'text': 'Canonical formatter path: {hook.FORMATTER}. No save requested.'}}\n"
+            "watcher.post_message(payload)\n"
+            "PY"
+        )
+        self.assertFalse(hook.formatter_invocation(command))
+        self.assertFalse(hook.is_write("Execute", {"command": command}))
+        self.assertEqual(
+            {},
+            self.check(
+                [],
+                "PreToolUse",
+                tool_name="Execute",
+                tool_input={"command": command},
+            ),
+        )
+        for code in (
+            f"import subprocess; subprocess.run(['python3', {hook.FORMATTER!r}])",
+            f"import runpy; runpy.run_path({hook.FORMATTER!r})",
+        ):
+            with self.subTest(code=code):
+                self.assertTrue(hook.formatter_invocation("python3 - <<'PY'\n" + code + "\nPY"))
 
     def test_a_helper_that_only_quotes_the_formatter_name_is_not_a_wrapper(self):
         # Shape of two refused shared-space appends: the helper ran droid through subprocess,
