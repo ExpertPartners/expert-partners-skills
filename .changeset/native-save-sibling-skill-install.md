@@ -2,4 +2,4 @@
 operating-doctrine: patch
 ---
 
-The native save guard now accepts a successful Skill load reported from another install of the same release, such as a local skills checkout, when that SKILL.md is byte-identical to the guard's own installed copy. Factory hosts that load operating-doctrine skills from a skills checkout were refused every company document save even after loading both procedures. An altered or differently named copy still does not count.
+The native save guard recognizes paired Factory Skill results from the established expert-partners-skills checkout only when the complete returned procedure matches the installed copy, allowing Factory's omitted YAML front matter and outer whitespace. Bounded descriptor-relative reads reject symlink ancestry, nonregular files, changed files and differing checkout bytes. Incomplete receipts and other clients cannot use this fallback. Existing installed-cache, Claude cloud and Codex full-text routes remain unchanged.
