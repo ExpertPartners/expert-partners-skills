@@ -1,3 +1,6 @@
+## 3.24.11 - 2026-12-14
+
+Keep technical window ownership separate from company assignments. Isolate private browser execution and retain access decisions and cleanup.
 ## 3.24.10 - 2026-12-14
 
 Read complete hook events for large tool results. Keep Drive queries and Workspace API data out of browser ownership tracking while retaining cleanup for real browser sessions.
