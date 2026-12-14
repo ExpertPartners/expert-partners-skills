@@ -8,6 +8,7 @@ import {
 	type BrainScope,
 	BRAIN_FOLDERS,
 	createBrainReads,
+	CURRENT_DECISION_LOG,
 	DEFAULT_PAGE_CHARS,
 	withheldSet,
 	sheetCache,
@@ -80,7 +81,7 @@ export const TOOLS: ToolDef[] = [
 			sheet: z.string().min(1).max(100).optional().describe("Spreadsheets only. One exact tab title from the tab list."),
 			expect_version: z.string().regex(/^\d+$/).optional().describe("file.version from the first page. A later page refuses with changed_during_read if the document changed."),
 			expect_content: z.string().regex(/^[0-9a-f]{64}$/).optional().describe("contentSha256 from the first page. A later page refuses with changed_during_read if the text differs, even at the same version."),
-			queries: z.array(z.string().trim().min(2).max(100)).min(1).max(12).optional().describe("Optional case-insensitive literal words/phrases, matched with OR across the entire verified document. Unicode word boundaries prevent matching a name inside another word. Returns all matching whole dated entries or outermost Markdown sections plus preamble, with exact source offsets. No ranking or semantic completeness claim. Only at offset 0, without sheet/row mode. Unstructured, no-match or over-budget sources fall back to ordinary full-read pages. Mandatory full-read rules are unchanged; omit queries and follow every page when required."),
+			queries: z.array(z.string().trim().min(2).max(100)).min(1).max(12).optional().describe("Optional case-insensitive literal words/phrases, matched with OR across the entire verified document. Unicode word boundaries prevent matching a name inside another word. Returns all matching whole dated entries or outermost Markdown sections plus preamble, with exact source offsets. No ranking or semantic completeness claim. Only at offset 0, without sheet/row mode. Unstructured, no-match or over-budget sources fall back to ordinary full-read pages. For HQ decision topics prefer decisions with queries. For complete documents omit queries and follow every page."),
 			start_row: z.number().int().min(1).max(10_000_000).optional().describe("Row mode only, with sheet. First sheet row of a new row read. Not with offset or cursor."),
 			max_rows: z.number().int().min(1).max(MAX_PAGE_ROWS).optional().describe(`Row mode only. Rows fetched per page, default ${DEFAULT_PAGE_ROWS}. A page may cover fewer rows to fit max_chars.`),
 			cursor: z.string().min(1).max(CURSOR_MAX_LENGTH).optional().describe("Row mode only. The cursor from the previous row page, with the same sheet. Not with offset or start_row."),
@@ -90,10 +91,18 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: "decisions",
 		description:
-			"Read the complete current HQ Decision Log, verify it, and return every heading sharing the newest decision date. The archive is never consulted. To read the full log, use read on the Decision Log id in hq-core.",
-		schema: z.object({}),
-		run: async (_a, r, scopes) => {
+			"Resolve a decision topic by passing queries with names and aliases. Scans the complete live HQ Decision Log, returns whole entries newest first with source offsets, version and digest. Follow nextMatch to null using start_match and expect_selection. Review same-day ties, scope, exceptions and supersession against the Rulebook. No match proves no literal hit only. Omit arguments for newest headings only. No archives or writes.",
+		schema: z.object({
+			queries: z.array(z.string().trim().min(2).max(100)).min(1).max(12).optional().describe("Literal topic phrases or aliases, matched with OR."),
+			max_chars: z.number().int().min(128).max(MAX_PAGE_CHARS).optional().describe("Source characters per page, default 12000. Entries stay whole."),
+			start_match: z.number().int().min(0).optional().describe("Pass nextMatch from the previous page, keeping queries unchanged."),
+			expect_selection: z.string().regex(/^[a-f0-9]{64}$/).optional().describe("Use the first selectionSha256 on all later pages. Discard prior results if refused."),
+		}),
+		run: async (a, r, scopes) => {
 			inScope(scopes, "hq-core");
+			if (a.queries) return r.decisionLookup(a);
+			if (a.start_match !== undefined || a.expect_selection !== undefined || a.max_chars !== undefined)
+				throw new BrainError("invalid_retrieval", "Decision paging requires queries.");
 			return r.decisions();
 		},
 	},
@@ -140,6 +149,7 @@ export async function runTool(name: string, args: unknown, env: ToolEnv, drive?:
 		if (name === "list_scopes" && principal.kind === "person" && principal.department)
 			return { ok: true, result: { ...(result as object), routing: { department: principal.department, ...(principal.businessLine ? { businessLine: principal.businessLine } : {}) } }, status: 200 };
 		if (name === "read") afterRead(parsed.data as ReadArgs, env, principal);
+		if (name === "decisions") afterRead({ scope: "hq-core", id: CURRENT_DECISION_LOG }, env, principal);
 		return { ok: true, result, status: 200 };
 	} catch (e) {
 		if (name === "read") sheetCache.forget((parsed.data as { id: string }).id);

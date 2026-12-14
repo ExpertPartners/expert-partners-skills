@@ -3,7 +3,7 @@
 // around every export, complete reads only. Verified tab text may live briefly in isolate memory only.
 
 // Routing metadata only. The live Departments, Workspaces and Brain Folders map owns scope.
-import { selectPassages } from "./retrieval.ts";
+import { selectPassages, decisionDate, decisionEvidence } from "./retrieval.ts";
 
 export const BRAIN_FOLDERS = {
 	"hq-core": "1Za4sU2YQ3UP2E-ujxVNtvH-2sQ-zndjw",
@@ -152,28 +152,13 @@ export type BrainFile = {
 	version?: string;
 };
 
-const MONTHS = [
-	"January", "February", "March", "April", "May", "June",
-	"July", "August", "September", "October", "November", "December",
-];
-
 // Scan all dated headings, not a fixed offset, tail, modified date or assumed document order.
 // Entries sharing the newest date are all returned. Their order does not establish authority.
 export function newestDecisionHeadings(text: string) {
 	const entries: { date: string; heading: string }[] = [];
 	for (const line of text.split(/\r?\n/)) {
-		const heading = line.replace(/^#{1,6}\s+/, "").trim();
-		const match = heading.match(
-			/^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}), (20\d{2})(?:\.|:|\s[-–])\s*\S/i,
-		);
-		const iso = heading.match(/^(20\d{2})-(\d{2})-(\d{2})(?:\.|:|,|\s[-–])\s*\S/);
-		if (!match && !iso) continue;
-		const month = match ? MONTHS.findIndex((n) => n.toLowerCase() === match[1]!.toLowerCase()) : Number(iso![2]) - 1;
-		const day = Number(match ? match[2] : iso![3]);
-		const year = Number(match ? match[3] : iso![1]);
-		const date = new Date(Date.UTC(year, month, day));
-		if (date.getUTCMonth() !== month || date.getUTCDate() !== day) continue;
-		entries.push({ date: date.toISOString().slice(0, 10), heading });
+		const date = decisionDate(line);
+		if (date) entries.push({ date, heading: line.replace(/^#{1,6}\s+/, "").trim() });
 	}
 	if (!entries.length) throw new BrainError("no_headings", "No dated decision headings were found. Authority is unverified.");
 	const newest = entries.reduce((a, b) => (a.date > b.date ? a : b)).date;
@@ -781,7 +766,7 @@ export function createBrainReads(
 				...(selection.mode === "selected-sections" ? { passages: selection.passages.map(({ start, end, heading }) => ({ start, end, heading })) } : {}),
 				sourceVerifiedComplete: true,
 				dependenciesComplete: false,
-				notice: "Literal selection is not a complete task or authority check. Read relevant dependent sources and resolve precedence from current authority. Mandatory full-read requirements remain in force. Omit queries and read every page when completeness is required or relevant evidence is missing.",
+				notice: "Literal selection is not a complete task or authority check. Read relevant dependent sources and resolve precedence from current authority. For HQ decision topics use decisions with queries. Omit queries and read every page when completeness is required or relevant evidence is missing.",
 			};
 			if (selection.mode === "selected-sections") return {
 				totalChars: text.length,
@@ -813,17 +798,37 @@ export function createBrainReads(
 		};
 	}
 
-	async function decisions() {
+	async function currentLog() {
 		const { file, text, readAt } = await readWhole(DECISION_LOG_SCOPE, CURRENT_DECISION_LOG);
-		return {
-			file,
-			readAt,
-			totalChars: text.length,
-			authority: "current-log-only",
-			newest: newestDecisionHeadings(text),
-			sourceUrl: `https://docs.google.com/document/d/${CURRENT_DECISION_LOG}/edit`,
-		};
+		return { text, base: {
+			file, readAt, totalChars: text.length, authority: "current-log-only",
+			sourceUrl: "https://docs.google.com/document/d/" + CURRENT_DECISION_LOG + "/edit",
+		} };
 	}
 
-	return { discover, probe, read, readRows, readPinned, decisions };
+	async function decisions() {
+		const { text, base } = await currentLog();
+		return { ...base, newest: newestDecisionHeadings(text) };
+	}
+
+	async function decisionLookup(options: {
+		queries: string[]; max_chars?: number; start_match?: number; expect_selection?: string;
+	}) {
+		const { text, base } = await currentLog();
+		const file = base.file;
+		const start = options.start_match ?? 0;
+		if (!file.version || (start && !options.expect_selection))
+			throw new BrainError("invalid_retrieval", "Start at zero and pin the returned selectionSha256 on every continuation.");
+		const contentSha256 = await contentDigest(text);
+		const selectionSha256 = await contentDigest(JSON.stringify([CURRENT_DECISION_LOG, file.version, contentSha256, options.queries]));
+		if (options.expect_selection !== undefined && options.expect_selection !== selectionSha256)
+			throw new BrainError("changed_during_read", "Decision source or terms changed. Discard prior pages and start again.");
+		const result = decisionEvidence(text, options.queries, start, options.max_chars ?? 12000);
+		if ("reason" in result)
+			throw new BrainError("invalid_retrieval", "Decision evidence incomplete (" + result.reason +
+				(result.requiredChars ? ", required source characters " + result.requiredChars : "") + "). Use a larger bounded page or verified read.");
+		return { ...base, contentSha256, selectionSha256, ...result };
+	}
+
+	return { discover, probe, read, readRows, readPinned, decisions, decisionLookup };
 }

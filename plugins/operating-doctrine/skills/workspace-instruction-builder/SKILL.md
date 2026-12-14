@@ -33,7 +33,7 @@ Each instruction set names its own layer and points up to the layers above by do
 
 ## 1. Read before drafting
 
-Read the current Decision Log and HQ Rulebook in full, the live Departments, Workspaces and Brain Folders map, the owning department's instructions and the existing instructions for this workspace, each to nextOffset null with version and digest retained. Read applicable Cal evidence before choosing method. Cal teaches that project instructions hold department-wide expectations, skills hold task mechanics and corrections live in one governing place. Do not attribute platform limits or precedence rules to Cal.
+Use the operating-doctrine Decision Log topic lookup for each affected rule, including former names and superseding decisions. Read the complete HQ Rulebook, the live Departments, Workspaces and Brain Folders map, the owning department's instructions and the existing instructions for this workspace, each to nextOffset null with version and digest retained. Read applicable Cal evidence before choosing method. Cal teaches that project instructions hold department-wide expectations, skills hold task mechanics and corrections live in one governing place. Do not attribute platform limits or precedence rules to Cal.
 
 ## 2. Audit contradictions first
 

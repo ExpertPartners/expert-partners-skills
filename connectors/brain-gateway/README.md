@@ -19,7 +19,13 @@ Four read tools, no write tools.
 - `read` returns one document in pages after verifying the whole document. It fetches the full export, checks the file version before and after, and checks the file is still a direct child of the scope, or of the given `folder`.
 
 Nested folders. `folder` takes a subfolder id from `discover`. The gateway walks its parents up to the scope's registered root, at most four levels, before listing and again after every read. Each step must be one real folder, untrashed, not withheld, with exactly one parent, in the root's shared drive, and no step may be another scope's registered root, so a nested home is reachable only through its own scope key. Anything else, including a shortcut or a folder moved out mid-read, is refused with `not_in_scope` or `left_scope`. `folder` never widens scope: the scope check runs first. Responses carry `folder: { id, depth }` only when `folder` was given, so callers that omit it see the same contract as before.
-- `decisions` reads the complete current Decision Log and returns every heading that shares the newest date.
+- `decisions` verifies the entire current HQ Decision Log in Drive. With no arguments it retains the newest-heading check used by the daily monitor.
+
+### Looking up a decision
+
+Pass `queries` with the topic, distinctive phrases and prior names. The Gateway reads the live authorized source once per call. It returns whole matching entries by date, preserves ties and includes named replacement links when the title appears in the related entry. Use the version, content digest and UTF-16 offsets for the source witness. The response defaults to 12,000 source characters. If `nextMatch` is present and non-null, keep the terms, pass it as `start_match` and send the first `selectionSha256` as `expect_selection`. A changed version, export or query requires a fresh lookup. Oversized entries require a larger bounded page or the full verified reader. No decision text, queries or index are saved by this lookup.
+
+The newest applicable decision governs. Check conditions, referenced sources and current Rulebook text. Look for renamed topics and same-day conflicts. Matching titles cannot resolve every reference. A missing term gives no evidence of absence. For a historical, exhaustive or unresolved question, follow the authoritative source pointers and use verified `read` pages as needed. The live-log lookup excludes archives.
 
 ### Optional literal retrieval on `read`
 
@@ -29,7 +35,7 @@ For a dated log it returns every matching whole entry across the entire source, 
 
 Unstructured or mixed framing, no literal match, or matches exceeding `max_chars` produce `retrieval.mode: "full-read-fallback"` and an ordinary full-read page instead. To finish that fallback, omit `queries` and follow every `nextOffset`, pinning `expect_version` and `expect_content` as usual. Invalid combinations are refused before reading. Source/access verification errors remain errors, never successful fallbacks.
 
-Literal matching cannot establish semantic recall or dependent-source completeness. Every selection reports `dependenciesComplete: false`. Follow relevant references through normal authorized discovery/reads, compare current authoritative sources and retain full reads whenever required, when evidence conflicts or when relevant context may be missing. Existing mandatory reading instructions are unchanged. This optional capability alone is not evidence of an instruction rollout or reliable retrieval across AI surfaces.
+Literal matching cannot establish semantic recall or dependent-source completeness. Every selection reports `dependenciesComplete: false`. Follow relevant references through normal authorized discovery/reads, compare current authoritative sources and retain full reads whenever required, when evidence conflicts or when relevant context may be missing. For Decision Log questions prefer the bounded `decisions` topic lookup.
 
 Reads fail closed. A partial export, a changed document, an incomplete listing or a document above two million characters (sixteen million for one spreadsheet tab) returns an error and never a best guess. Nothing is cached.
 
