@@ -1373,6 +1373,10 @@ class Route:
         return client
 
     def start(self, label, owner_session_id=None):
+        # Only the originating transport selects this scope. Never persist a prompt
+        # fragment, even if a client tries to use one as the connection name.
+        if os.environ.get("EP_PRIVATE_BROWSER") == "1":
+            label = "Private browser"
         if (
             not isinstance(label, str)
             or not 1 <= len(label.strip()) <= 80
@@ -1489,7 +1493,7 @@ class Route:
         for name, description, props in (
             (
                 "browser_job_start",
-                "Create a separate connection and window in the verified existing signed-in profile for this task. Native hooks supply owner_session_id so Stop/SessionEnd close the entire owned window. Never reuse another task's job_id.",
+                "Allocate a technical handle only. Create a separate connection and window in the verified existing signed-in profile for this task. Native hooks supply owner_session_id so Stop/SessionEnd close the entire owned window. Never reuse another task's job_id.",
                 {
                     "name": {"type": "string", "minLength": 1, "maxLength": 80},
                     "owner_session_id": {
@@ -2378,7 +2382,7 @@ def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
                     "protocolVersion": "2025-06-18",
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "expert-partners-browser-jobs", "version": "1.0"},
-                    "instructions": "Start a new browser job for each task. Pass its exact job_id to every browser tool. Finish your job before reporting. Never reuse a peer handle.",
+                    "instructions": "Start a separate technical browser window for each task with browser_job_start. No organization job, log or delegation is required for this handle. Use a generic name. Pass its exact job_id to every browser tool. Finish your job before reporting. Never reuse a peer handle.",
                 }
             elif method == "ping":
                 value = {}

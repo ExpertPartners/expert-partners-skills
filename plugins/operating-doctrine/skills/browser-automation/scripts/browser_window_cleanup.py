@@ -12,6 +12,14 @@ import time
 
 
 def browser_operation(name, args):
+    # Drive queries and document bodies are data, including any browser job
+    # names in them. Shell and mixed execution tools still need inspection.
+    if name.startswith(("mcp__codex_apps__google_drive_", "mcp__google_drive__")) or name in {
+        "mcp__google_workspace__google_api",
+        "mcp__google_ember__google_api",
+        "mcp__google-ember__google_api",
+    }:
+        return False
     text = json.dumps(args)
     return bool(
         re.search(r"browser_|playwright|remote_desktop|computer_use", name, re.I)
@@ -115,8 +123,10 @@ def handle(payload, dispatch):
     event = payload.get("hook_event_name")
     name = payload.get("tool_name", "")
     args = payload.get("tool_input") or {}
-    marker = marker_dir() / session_id
     is_browser = browser_operation(name, args)
+    if event in ("PreToolUse", "PostToolUse") and not is_browser:
+        return {}
+    marker = marker_dir() / session_id
     native_enabled = os.environ.get("EP_NATIVE_TAB_TRACKING") == "1"
     if native_enabled and event == "PreToolUse" and is_browser:
         reason = opening_guard(name, args, session_id)
@@ -319,7 +329,9 @@ def main():
         return 0
     payload = {}
     try:
-        payload = json.loads(sys.stdin.read(1048576))
+        # The host sends one JSON event. Truncating a large API or browser
+        # response before decoding misreports a parse error as failed cleanup.
+        payload = json.load(sys.stdin)
         result = handle(payload, dispatch)
         if result.get("decision") == "block" and payload.get("hook_event_name") == "PreToolUse":
             print(result["reason"], file=sys.stderr)

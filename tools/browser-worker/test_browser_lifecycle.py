@@ -242,6 +242,70 @@ class LifecycleTests(unittest.TestCase):
             input=json.dumps(payload),
         )
 
+    def test_large_drive_fetch_does_not_require_browser_cleanup(self):
+        for tool in ("mcp__codex_apps__google_drive_fetch", "functions.exec"):
+            with self.subTest(tool=tool):
+                run = self._run_hook_with_unreachable_host(
+                    {
+                        "session_id": "drive-reader",
+                        "hook_event_name": "PostToolUse",
+                        "tool_name": tool,
+                        "tool_input": {"url": "https://drive.google.com/example"},
+                        "tool_response": {"content": "x" * 1100000},
+                    }
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout), {})
+                self.assertFalse((hook.marker_dir() / "drive-reader").exists())
+
+    def test_api_data_cannot_claim_a_browser_or_peer_job(self):
+        calls = []
+        with patch.dict(os.environ, {"EP_NATIVE_TAB_TRACKING": "1"}):
+            for event in ("PreToolUse", "PostToolUse"):
+                for name in (
+                    "mcp__codex_apps__google_drive_fetch",
+                    "mcp__google_workspace__google_api",
+                ):
+                    hook.handle(
+                        {
+                            "hook_event_name": event,
+                            "tool_name": name,
+                            "tool_input": {"query": "browser_job_start playwright"},
+                            "tool_response": {"job_id": "a" * 32},
+                            "session_id": "drive-reader",
+                        },
+                        calls.append,
+                    )
+            self.assertFalse((hook.marker_dir() / "drive-reader").exists())
+        self.assertEqual(calls, [])
+
+    def test_unrelated_tool_needs_no_marker_storage(self):
+        with patch.object(hook, "marker_dir", side_effect=OSError("unavailable")):
+            self.assertEqual(
+                hook.handle(
+                    {
+                        "hook_event_name": "PostToolUse",
+                        "tool_name": "mcp__codex_apps__google_drive_fetch",
+                        "session_id": "drive-reader",
+                    },
+                    self.fail,
+                ),
+                {},
+            )
+
+    def test_large_browser_result_still_requires_cleanup(self):
+        run = self._run_hook_with_unreachable_host(
+            {
+                "hook_event_name": "PostToolUse",
+                "tool_name": "mcp__playwright__browser_navigate",
+                "session_id": "browser-owner",
+                "tool_response": {"text": "x" * 1100000},
+            }
+        )
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("cleanup incomplete", run.stderr)
+        self.assertLess(len(run.stderr), 300)
+
     def test_words_in_a_command_or_file_never_block_when_the_browser_host_is_down(self):
         for tool, args in (
             ("Bash", {"command": "grep -n browser_window_cleanup hooks.json"}),

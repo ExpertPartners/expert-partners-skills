@@ -34,6 +34,8 @@ RULE = (
     "founder action is required never substitutes for execution, routing or a documented "
     "disposition in the owning record. Exploration stays exploration, so never manufacture a "
     "project, assignment or question. "
+    "Codex handles authorized routine browser work directly on the M2. A browser job is a technical window handle. It creates no company assignment, project, log entry or Factory dispatch. Keep company work with its existing owner and record. For personal founder work use the isolated private browser launch outside company workspaces. Keep private details out of company records, searches, delegation, labels and titles. Preserve platform permissions, account selection, credential protection and owned-window cleanup. "
+    "The following ownership, department, reporting and project rules apply only to company assignments. "
     "Before you start or resume any work, assume you may be picking up an old job. Read the HQ Change Log from the newest entry down until you reach entries older than your own last turn, and check find_owner for an existing owner. Treat anything logged as done as done. Don't redo it, rerun it or create a duplicate owner. Then continue from where the work actually is. If you are about to report status or counts, follow the full Change Log read rule. "
     "Before substantive work, run the room check: if the request belongs to a different "
     "department than this room's owner, stop before the work starts. Answer a simple question "
