@@ -441,10 +441,40 @@ test("evidence pages bind query, version and exact export, without dropping matc
 	const next = await lookup(b);
 	assert.ok(next.ok);
 	assert.equal(e.passages.length + (next.result as any).passages.length, 3);
-	for (const failure of [await lookup({...b, queries:["decoy"]}), await lookup(b, topic+"x"), await lookup(b, topic, "2"), await lookup({...b, expect_selection:undefined})]) {
-		assert.equal(failure.ok, false);
-		assert.ok(!JSON.stringify(failure).includes("inland"));
+	assert.equal((await lookup({ ...b, expect_selection: undefined })).status, 400);
+});
+
+test("only decision selection conflicts return 409, with no mixed data", async () => {
+	const args = { queries: ["osprey"], max_chars: 128 };
+	const first = await lookup(args);
+	assert.ok(first.ok);
+	const { nextMatch, selectionSha256 } = first.result as { nextMatch: number; selectionSha256: string };
+	assert.ok(nextMatch > 0);
+	const page = { ...args, start_match: nextMatch, expect_selection: selectionSha256 };
+	for (const failure of [
+		await lookup({ ...page, queries: ["decoy"] }),
+		await lookup(page, topic + "x"),
+		await lookup(page, topic, "2"),
+	]) {
+		assert.deepEqual(failure, {
+			ok: false, status: 409, detail: "changed_during_read",
+			error: "Decision source or terms changed. Discard prior pages and start again.",
+		});
 	}
+
+	// A pin on the request must not turn a mid-read change or failed export into a caller error.
+	const id = CURRENT_DECISION_LOG;
+	const source = { pages: [[file(id)]], bodies: { [id]: topic } };
+	const upstream = (drive: ReturnType<typeof fakeDrive>["drive"]) =>
+		runTool("decisions", page, { ALLOWED_SCOPES: SCOPES }, drive);
+	const drift = await upstream(fakeDrive({ ...source, versions: { [id]: ["1", "2"] } }).drive);
+	assert.ok(!drift.ok);
+	assert.equal(drift.detail, "changed_during_read");
+	assert.equal(drift.status, 502);
+	const outage = await upstream(fakeDrive({ ...source, exportInit: () => ({ status: 503 }) }).drive);
+	assert.ok(!outage.ok);
+	assert.equal(outage.detail, "incomplete_export");
+	assert.equal(outage.status, 502);
 });
 
 test("a missing topic returns no unrelated text, malformed or oversize evidence fails closed", async () => {

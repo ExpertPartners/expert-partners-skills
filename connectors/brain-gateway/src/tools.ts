@@ -4,6 +4,7 @@ import { z } from "zod";
 import { effectiveScopes, mayReadException, pinnedReadFor, sha256Hex, type Principal } from "./access.ts";
 import {
 	BrainError,
+	DecisionSelectionConflict,
 	canonicalScope,
 	type BrainScope,
 	BRAIN_FOLDERS,
@@ -154,14 +155,16 @@ export async function runTool(name: string, args: unknown, env: ToolEnv, drive?:
 	} catch (e) {
 		if (name === "read") sheetCache.forget((parsed.data as { id: string }).id);
 		// Never echo provider payloads, URLs, credentials or document text in errors.
-		if (e instanceof BrainError) return { ok: false, error: e.message, status: errorStatus(e.code), detail: e.code };
+		if (e instanceof BrainError) return { ok: false, error: e.message, status: errorStatus(e), detail: e.code };
 		return { ok: false, error: "The complete current Drive source could not be verified. No fallback was used.", status: 502 };
 	}
 }
 
 type ReadArgs = { scope: string; id: string; offset?: number; max_chars?: number; folder?: string; sheet?: string; expect_version?: string; expect_content?: string; start_row?: number; max_rows?: number; cursor?: string; queries?: string[] };
 
-function errorStatus(code: string) {
+function errorStatus(error: BrainError) {
+	if (error instanceof DecisionSelectionConflict) return 409;
+	const { code } = error;
 	if (code === "scope_not_allowed" || code === "not_in_scope") return 403;
 	if (code === "invalid_cursor" || code === "invalid_row_range" || code === "row_too_large" || code === "invalid_retrieval") return 400;
 	if (code === "cursor_unavailable") return 503;

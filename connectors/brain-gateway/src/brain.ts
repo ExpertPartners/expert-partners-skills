@@ -139,6 +139,13 @@ export class BrainError extends Error {
 	}
 }
 
+// Only a mismatch against a completed read is a caller conflict. In-flight drift stays upstream.
+export class DecisionSelectionConflict extends BrainError {
+	constructor() {
+		super("changed_during_read", "Decision source or terms changed. Discard prior pages and start again.");
+	}
+}
+
 export type DriveFetch = (path: string) => Promise<Response>;
 
 export type PinnedFile = { id: string; parent: string; drive: string };
@@ -822,7 +829,7 @@ export function createBrainReads(
 		const contentSha256 = await contentDigest(text);
 		const selectionSha256 = await contentDigest(JSON.stringify([CURRENT_DECISION_LOG, file.version, contentSha256, options.queries]));
 		if (options.expect_selection !== undefined && options.expect_selection !== selectionSha256)
-			throw new BrainError("changed_during_read", "Decision source or terms changed. Discard prior pages and start again.");
+			throw new DecisionSelectionConflict();
 		const result = decisionEvidence(text, options.queries, start, options.max_chars ?? 12000);
 		if ("reason" in result)
 			throw new BrainError("invalid_retrieval", "Decision evidence incomplete (" + result.reason +
