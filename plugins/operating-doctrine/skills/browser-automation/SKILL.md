@@ -38,16 +38,19 @@ the work has no background API.
 Headless access comes first and no browser is used where headless access exists. The
 newest Decision Log entry wins if this section ever differs.
 
+Codex handles authorized routine browser work directly on the M2. A browser job is a technical window handle. It creates no company assignment, project, log entry or Factory dispatch. Keep company work with its existing owner and record. For personal founder work use the isolated private browser launch outside company workspaces. Keep private details out of company records, searches, delegation, labels and titles. Preserve platform permissions, account selection, credential protection and owned-window cleanup.
+
+For a private request, use the installed `codex-private-browser` command from a personal terminal with the task on standard input. It uses the configured Ember account only. Never put the request in arguments or copy a private result into company chat. For company work use the ordinary configured browser tools. In both cases, finish the exact handle before reporting.
+
 Before any browser work, check the system in this order and stop at the first step that
 applies.
 
 1. **A connected MCP server or connector.** If one covers the system, use it.
 2. **An API or CLI with its 1Password item.** Use it. Read the secret from 1Password at the
    moment it is needed and never print it.
-3. **Set it up.** If the system could be reached headlessly but is not set up yet, set it
-   up now and use it. No ask, no job to file.
-4. **The browser, only for a vendor with no API.** Write down why there is no headless
-   route.
+3. If setup is pending or the authorized operation is available only in the UI, use the
+   approved M2 browser when route policy permits it. A missing integration does not require
+   commissioning a build. Keep live route restrictions and genuine denials in force.
 
 The access map, a Google Sheet owned by Keys and Sign-Ins, lists each system, its hosts, its
 headless route, its 1Password item and its status. The plugin's headless route check hook
@@ -107,8 +110,8 @@ Allison leaves a trail. The Ember Chrome on the M2 is already signed in to the b
 tools, its bookmarks bar goes straight to them, and 1Password holds every login. Asking her
 about access before following that trail is the most common way AI stalls her work.
 
-1. Follow Rule 0. Use the MCP server, connector, API or CLI when the system has one, and
-   file the setup job when it could have one.
+1. Follow Rule 0. Use the MCP server, connector, API or CLI when it covers the operation.
+   Otherwise use the permitted existing M2 route directly.
 2. Otherwise open the page with the route the Which profile section picks for the account
    the task needs, `playwright-ember` by default. You are almost always already signed
    in. Look before you assume you are not.
@@ -480,7 +483,7 @@ Headless route checked, <system>, <result>
 Tabs left open, none
 ```
 
-The result is one of `live, used <route>`, `setting up, setup job filed first`,
+The result is one of `live, used <route>`, `setting up, browser used`,
 `no API, <reason>`, `not on the access map, <what you did>`, `not checked, <why>`, or
 `Ember browser, <operation and observed gap or recovery reason>`. For example, when the
 location returns the named error and an authorized operator uses the workflow builder,

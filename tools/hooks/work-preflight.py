@@ -372,6 +372,13 @@ def main():
         path = Path.home() / ".config/expert-partners/work-preflight-policy.json"
         client_path = path.with_name("work-preflight-client.json")
         name = data.get("tool_name", "")
+        # These MCP calls manage one window. They cannot search, commission
+        # work or dispatch a message. Never classify arbitrary input text here.
+        if re.fullmatch(
+            r"(?:mcp__)?playwright[-_](?:ember|allison|don)__browser_job_(?:start|status|finish)",
+            name,
+        ):
+            return 0
         serialized = json.dumps(data.get("tool_input", {}))
         critical = re.search(
             r"search|firecrawl|web__run|browser|list_files|post_message|create_session|start_and_watch|SendMessage|CreateTask|TaskCreate|create_task|\bfind\b|\blocate\b|\brecover\b|\bhunt\b",

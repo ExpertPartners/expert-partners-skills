@@ -136,6 +136,15 @@ class Decisions(HookCase):
         self.write_cache()
         self.fresh_stamp()
 
+    def test_private_policy_keeps_denials_and_omits_discovery_logs(self):
+        self.env["EP_PRIVATE_BROWSER"] = "1"
+        self.assertDenied(self.run_hook("https://app.gohighlevel.com/v2/location/abc/contacts"))
+        note = self.run_hook("https://synthetic-private.invalid/")["hookSpecificOutput"]
+        self.assertNotIn("permissionDecision", note)
+        self.assertIn("Keep the result in this session", note["additionalContext"])
+        for name in (hrc.UNKNOWN_HOSTS_FILE, hrc.HOOK_LOG_FILE):
+            self.assertFalse((self.state / name).exists())
+
     def test_live_system_is_denied_with_route_and_item(self):
         reason = self.assertDenied(
             self.run_hook("https://app.gohighlevel.com/v2/location/abc/contacts")
