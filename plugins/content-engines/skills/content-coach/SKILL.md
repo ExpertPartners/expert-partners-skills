@@ -57,8 +57,8 @@ For each piece, set: format, platform, content pillar, Five C category, CTA, and
 
 1. Voice. Pull the named lane's voice skill so the draft sounds like the right brand.
 2. Write. Hand the angle to the writer (rare-content-engine for short and medium form, master-marketer for strategy and offers). Get hook, body, CTA.
-3. Grade. Send the draft, named lane and loaded voice rules to the post grader. For Don Hobbs, pass don-hobbs-brand explicitly as the grading standard, never the Expert Partners "we" voice. The grader scores and iterates until it clears 8.0 and passes the hard gate.
-4. Schedule. For a draft or review, return the private result and stop. When release is in scope, send the cleared post to the post scheduler. Publish or schedule it, then report what went out with links.
+3. Grade. Send the draft, named lane, loaded voice rules and exact release scope to the post grader. For Don Hobbs, pass don-hobbs-brand explicitly as the grading standard, never the Expert Partners "we" voice. The grader scores and iterates until it clears 8.0 and passes the hard gate. For drafts, reviews or any request without release scope, explicitly override the grader's automatic scheduler handoff: return the graded work privately and stop without invoking the scheduler.
+4. Schedule. Only for an authorized release, use the grader's single handoff to the post scheduler. Do not submit the post twice. Report what was published or scheduled with verified links.
 
 ## Step 5: Repurpose, do not always create new
 
