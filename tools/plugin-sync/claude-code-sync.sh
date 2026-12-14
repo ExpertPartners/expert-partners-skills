@@ -182,6 +182,12 @@ else
   [[ "$SOURCE_SHA" == "$PLUGIN_SYNC_REEXEC" ]] || { log "FAILED: checkout moved during the run"; exit 1; }
 fi
 
+# Reuse the existing source refresh. An unrelated Gemini repair must never stop Claude.
+if [[ -d "$HOME/.gemini/skills" ]]; then
+  "$PY" "$HERE/gemini-links.py" "$REPO" "$SOURCE_SHA" >>"$LOG" 2>&1 ||
+    log "FAILED: Gemini link repair, Claude delivery continues"
+fi
+
 CLAUDE="$(find_claude || true)"
 # An nvm install is a node script, so its own bin directory has to be on PATH.
 if [[ -n "$CLAUDE" ]]; then

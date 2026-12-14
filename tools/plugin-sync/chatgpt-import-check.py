@@ -9,6 +9,7 @@ description front matter) outside a marketplace plugin's skills folder is an
 error, because only marketplace bundles reach any surface. Retired pointers,
 deployed copies and git history are not live and stay allowed.
 """
+
 import io
 import json
 import os
@@ -81,7 +82,9 @@ def check_agent_yaml(skill: Path, errs: list[str]) -> None:
             errs.append(f"{label}: policy may contain only products and allow_implicit_invocation")
         else:
             prods = pol.get("products")
-            if prods is not None and (not isinstance(prods, list) or not prods or set(prods) - {"CHAT", "CODEX"}):
+            if prods is not None and (
+                not isinstance(prods, list) or not prods or set(prods) - {"CHAT", "CODEX"}
+            ):
                 errs.append(f"{label}: policy.products must be CHAT, CODEX or both")
             aii = pol.get("allow_implicit_invocation")
             if aii is not None and not isinstance(aii, bool):
@@ -121,7 +124,11 @@ def check_plugin(plug: Path) -> list[str]:
         if end < 0:
             errs.append(f"{pn}/{sd.name}: front matter unclosed")
             continue
-        fm = yaml.safe_load(text[3:end])
+        try:
+            fm = yaml.safe_load(text[3:end])
+        except yaml.YAMLError:
+            errs.append(f"{pn}/{sd.name}/SKILL.md: invalid YAML front matter")
+            continue
         if not isinstance(fm, dict):
             errs.append(f"{pn}/{sd.name}: front matter must be a mapping")
             continue
@@ -130,12 +137,14 @@ def check_plugin(plug: Path) -> list[str]:
             errs.append(f"{pn}/{sd.name}: name must be a non-empty string")
         elif len(pn) + 1 + len(n) > 64:
             errs.append(f"{pn}/{sd.name}: plugin:skill identity over 64")
+        if not isinstance(n, str):
+            continue
         if n in names:
             errs.append(f"{pn}/{sd.name}: duplicate skill name")
         names.add(n)
         if not isinstance(desc, str) or not desc.strip() or len(desc) > 1024:
             errs.append(f"{pn}/{sd.name}: description missing or over 1024")
-        if not text[end + 4:].strip():
+        if not text[end + 4 :].strip():
             errs.append(f"{pn}/{sd.name}: empty body")
         if any(p.name.lower() == "skill.md" for p in sd.rglob("*") if p != md):
             errs.append(f"{pn}/{sd.name}: nested SKILL.md")
@@ -157,7 +166,11 @@ def is_live_skill(text: str) -> bool:
         fm = yaml.safe_load(text[3:end])
     except yaml.YAMLError:
         return False
-    return isinstance(fm, dict) and isinstance(fm.get("name"), str) and isinstance(fm.get("description"), str)
+    return (
+        isinstance(fm, dict)
+        and isinstance(fm.get("name"), str)
+        and isinstance(fm.get("description"), str)
+    )
 
 
 def check_coverage(root: Path) -> list[str]:
@@ -168,16 +181,33 @@ def check_coverage(root: Path) -> list[str]:
     plugins = root / "plugins"
     for plug in sorted(plugins.iterdir()) if plugins.is_dir() else []:
         if (plug / ".claude-plugin" / "plugin.json").exists() and plug.resolve() not in delivered:
-            errs.append(f"plugins/{plug.name}: plugin is not listed in .claude-plugin/marketplace.json")
+            errs.append(
+                f"plugins/{plug.name}: plugin is not listed in .claude-plugin/marketplace.json"
+            )
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d != "node_modules")
         found += [Path(dirpath) / n for n in filenames if n.lower() == "skill.md"]
+    owners: dict[str, Path] = {}
     for md in sorted(found):
         rel = md.relative_to(root)
-        packaged = (len(rel.parts) == 5 and rel.parts[0] == "plugins" and rel.parts[2] == "skills"
-                    and (plugins / rel.parts[1]).resolve() in delivered)
-        if packaged or not md.is_file():
+        packaged = (
+            len(rel.parts) == 5
+            and rel.parts[0] == "plugins"
+            and rel.parts[2] == "skills"
+            and (plugins / rel.parts[1]).resolve() in delivered
+        )
+        if packaged and md.is_file() and not md.is_symlink():
+            text = md.read_text(encoding="utf-8")
+            if is_live_skill(text):
+                name = yaml.safe_load(text[3 : text.find("\n---", 3)])["name"]
+                if name != md.parent.name:
+                    errs.append(f"{rel}: skill name must match its directory")
+                previous = owners.setdefault(name.casefold(), rel)
+                if previous != rel:
+                    errs.append(f"{rel}: duplicate skill in shared discovery with {previous}")
+            continue
+        if not md.is_file():
             continue
         if is_live_skill(md.read_text(encoding="utf-8", errors="replace")):
             errs.append(f"{rel.as_posix()}: live skill has no marketplace plugin bundle")
