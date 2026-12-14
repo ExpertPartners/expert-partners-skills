@@ -8,7 +8,8 @@ A second, smaller program, the observer, runs on the other registered Mac and ra
 
 1. Reads the session, its children (with native prompt state) and its recent messages.
 2. Decides from evidence, not from the status label alone.
-   - `running`: the session is working. Nothing is sent.
+   - Native prompts take precedence over running and pending labels and open tools. Each prompt carries the link to the affected parent or child. The controller keeps its checkpoint across restarts, sends no answer, and never replays a pending operation. When the prompt clears, a later visible assistant reply in the affected session demonstrates progress only. After the grace period, missing progress or a missing child produces a separate notice. A controller can only observe its configured sessions and the prompt state reported by Factory. An operating system dialog outside that API requires separate evidence.
+   - `running`: the session reports work without a known prompt. Nothing is sent.
    - `waiting_on_children`: idle while children run. Healthy however long it lasts. Nothing is sent.
    - `idle_recent`: idle for less than `stale_minutes`. Nothing is sent.
    - `tool_pending`: the newest assistant turn has an unanswered tool call. Nothing is sent.

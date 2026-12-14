@@ -124,6 +124,101 @@ class Base(unittest.TestCase):
         return controller.Controller(self.config, api, alerts or FakeAlerts(), clock=self.clock)
 
 
+class PromptContinuity(Base):
+    def test_running_and_pending_native_prompts_override_status_without_disclosing_content(self):
+        api = FakeApi(
+            parent=session(
+                status="running",
+                attention={"kind": "permission", "since": NOW, "text": "PRIVATE"},
+                title="PRIVATE",
+            ),
+            kids=[child("pending", attention={"kind": "ask-user", "since": NOW})],
+        )
+        alerts = FakeAlerts()
+        first = self.make(api, alerts).tick()
+        self.assertEqual(first["sessions"][SID]["state"], "blocked_attention")
+        self.assertEqual(len(alerts.sent), 2)
+        self.assertIn("permission", alerts.sent[0])
+        self.assertIn(SID, alerts.sent[0])
+        self.assertIn(CHILD, alerts.sent[1])
+        self.assertNotIn("PRIVATE", "".join(alerts.sent))
+        self.assertNotIn("PRIVATE", json.dumps(first["sessions"][SID]))
+        self.make(api, alerts).tick()
+        self.assertEqual(len(alerts.sent), 2)
+        self.now += MINUTE
+        api.kids[0]["attention"] = {"kind": "permission", "since": self.now}
+        self.make(api, alerts).tick()
+        self.assertEqual(len(alerts.sent), 3)
+        self.assertEqual(api.posts, [])
+
+    def test_child_permission_beats_open_parent_tool_and_only_child_reply_counts(self):
+        prompt = {"kind": "permission", "since": NOW}
+        api = FakeApi(
+            parent=session("running"),
+            kids=[child("running", attention=prompt)],
+            messages=[{"role": "assistant", "content": [{"type": "tool_use", "name": "Read"}]}],
+        )
+        alerts = FakeAlerts()
+        first = self.make(api, alerts).tick()
+        self.assertEqual(first["sessions"][SID]["state"], "child_blocked")
+        self.assertIn(CHILD, alerts.sent[0])
+        api.kids[0]["attention"] = None
+        self.now += MINUTE
+        api.msgs = [dict(says("Parent replied")[0], createdAt=self.now)]
+        replies = []
+        api.messages = lambda target, limit: api.msgs if target == SID else replies
+        second = self.make(api, alerts).tick()
+        self.assertEqual(second["sessions"][SID]["pending_prompt_followup"], [CHILD])
+        replies.append(dict(says("Child resumed")[0], createdAt=self.now))
+        third = self.make(api, alerts).tick()
+        self.assertEqual(third["prompt_progress"], {CHILD: "reply_observed"})
+        self.assertNotIn("pending_prompt_followup", third["sessions"][SID])
+        self.assertEqual(api.posts, [])
+
+    def test_clear_without_progress_preserves_original_and_escalates_once_across_restarts(self):
+        api = FakeApi(parent=session("pending", attention={"kind": "permission", "since": NOW}))
+        alerts = FakeAlerts()
+        self.make(api, alerts).tick()
+        api.parent = session(updated=NOW - 300 * MINUTE)
+        self.now += MINUTE
+        self.make(api, alerts).tick()
+        self.now += (self.config["progress_grace_minutes"] + 1) * MINUTE
+        self.make(api, alerts).tick()
+        self.make(api, alerts).tick()
+        self.assertEqual(len(alerts.sent), 2)
+        self.assertIn("no later reply", alerts.sent[-1])
+        self.assertEqual(api.posts, [])
+        api.msgs = [dict(says("Completed work")[0], createdAt=self.now)]
+        api.parent = session(updated=self.now)
+        last = self.make(api, alerts).tick()
+        self.assertEqual(last["prompt_progress"], {SID: "reply_observed"})
+        self.assertEqual(api.posts, [])
+
+    def test_missing_child_is_unverified_and_never_replayed(self):
+        api = FakeApi(kids=[child(attention={"kind": "permission", "since": NOW})])
+        alerts = FakeAlerts()
+        self.make(api, alerts).tick()
+        api.kids = []
+        self.now += (self.config["progress_grace_minutes"] + 2) * MINUTE
+        report = self.make(api, alerts).tick()
+        self.assertIn("no longer visible", alerts.sent[-1])
+        self.assertIn(CHILD, alerts.sent[-1])
+        self.assertIn(CHILD, report["sessions"][SID]["pending_prompt_followup"])
+        self.assertEqual(api.posts, [])
+
+    def test_unsent_dry_check_and_later_distinct_prompts(self):
+        api = FakeApi(parent=session("running", attention={"kind": "permission", "since": NOW}))
+        alerts = FakeAlerts()
+        self.make(api, alerts).tick(dry_run=True)
+        self.assertEqual(alerts.sent, [])
+        self.make(api, alerts).tick()
+        self.now += MINUTE
+        api.parent["attention"]["since"] = self.now
+        self.make(api, alerts).tick()
+        self.assertEqual(len(alerts.sent), 2)
+        self.assertEqual(api.posts, [])
+
+
 class Decisions(Base):
     def test_running_session_is_never_touched(self):
         api = FakeApi(parent=session(status="running"))

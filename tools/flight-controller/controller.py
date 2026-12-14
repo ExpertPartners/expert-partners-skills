@@ -23,7 +23,7 @@ import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 MARKER = "flight-controller"
 USER_AGENT = "ep-flight-controller/" + VERSION
 SEND_URL = "https://api.sendblue.co/api/send-message"
@@ -245,26 +245,41 @@ def classify(session, children, messages, now_ms, config):
         "reset_at": None,
         "evidence": "",
     }
+    # Native attention is independent of the scheduler label. A parent may
+    # remain running or have an open tool while its child awaits permission.
+    recent = messages[: config["evidence_messages"]]
+    pending_call = open_tool_call(recent)
+    requests = {}
+    if isinstance(attention, dict) and attention.get("kind") in ("ask-user", "permission"):
+        requests[session["sessionId"]] = attention
+    elif pending_call and re.sub(r"[^a-z]", "", pending_call.lower()) == "askuser":
+        requests[session["sessionId"]] = {"kind": "ask-user"}
+    for child in blocked_children:
+        requests[child["sessionId"]] = child["attention"]
+    if requests:
+        parent = requests.get(session["sessionId"])
+        reason = "child_attention"
+        if parent:
+            reason = "attention_" + parent["kind"] if parent is attention else "open_ask_user"
+        # Never copy question text, tool arguments, or arbitrary metadata into a receipt.
+        prompts = {}
+        for target, request in requests.items():
+            since = str(request.get("since") or "")
+            prompts[target] = {
+                "kind": request["kind"],
+                "since": since if re.fullmatch(r"[0-9TZ:.+ -]{1,35}", since) else "",
+            }
+        return dict(
+            verdict,
+            state="blocked_attention" if parent else "child_blocked",
+            reason=reason,
+            prompts=prompts,
+        )
     if status in LIVE:
         return dict(verdict, state="running", reason="session_running")
     if status not in ("idle",):
         return dict(verdict, state="unknown", reason="unknown_status")
-    if isinstance(attention, dict) and attention.get("kind") in ("ask-user", "permission"):
-        # A native prompt is answered in the session itself. Posting a message does not
-        # clear it, so the controller never treats a send as an answer.
-        return dict(
-            verdict,
-            state="blocked_attention",
-            reason="attention_" + str(attention.get("kind")),
-            evidence="attention since " + str(attention.get("since")),
-        )
-    recent = messages[: config["evidence_messages"]]
-    pending_call = open_tool_call(recent)
     if pending_call:
-        if re.sub(r"[^a-z]", "", pending_call.lower()) == "askuser":
-            return dict(
-                verdict, state="blocked_attention", reason="open_ask_user", evidence=pending_call
-            )
         return dict(verdict, state="tool_pending", reason="open_tool_call", evidence=pending_call)
     spoken = [(message, spoken_text(message)) for message in recent]
     spoken = [(message, words) for message, words in spoken if words]
@@ -314,8 +329,6 @@ def classify(session, children, messages, now_ms, config):
                 evidence_at=said_at,
                 reset_at=reset_at,
             )
-    if blocked_children:
-        return dict(verdict, state="child_blocked", reason="child_attention")
     if live_children:
         # An orchestrator waiting for children that are working is healthy, however long.
         return dict(verdict, state="waiting_on_children", reason="children_live")
@@ -672,6 +685,78 @@ class Controller:
         self.record({"event": "alert_sent", "kind": kind, "handle": receipt.get("handle")})
         return {"alert": kind, "result": "sent", "handle": receipt.get("handle")}
 
+    def follow_prompts(self, session_id, verdict, children, messages, report):
+        """Track a prompt through clearance to an actual later reply, even across restarts."""
+        now = self.clock()
+        saved = self.state.setdefault("prompt_checkpoints", {}).setdefault(session_id, {})
+        prompts = verdict.get("prompts", {})
+        visible = {session_id, *(c["sessionId"] for c in children)}
+        for target, prompt in prompts.items():
+            item = saved.get(target)
+            if not item or item["prompt"] != prompt or "cleared" in item:
+                item = saved[target] = {"prompt": prompt, "first": now}
+            item["seen"] = now
+            if item.get("alerted"):
+                continue
+            kind = prompt["kind"]
+            action = (
+                "Review the pending permission in this Factory session."
+                if kind == "permission"
+                else "Answer the open question in this Factory session."
+            )
+            alert = self.alert(
+                f"native_prompt:{target}:{kind}:{item['first']}",
+                f"{action} Nothing was answered on your behalf. "
+                f"https://app.factory.ai/sessions/{target}",
+            )
+            report["alerts"].append(alert)
+            if alert["result"] in ("sent", "suppressed_duplicate"):
+                item["alerted"] = True
+        for target, item in list(saved.items()):
+            if target in prompts:
+                continue
+            if target not in visible:
+                grace = self.config["progress_grace_minutes"] * 60000
+                if now - item["seen"] >= grace and not item.get("missing_alert"):
+                    result = self.alert(
+                        f"prompt_missing:{target}:{item['first']}",
+                        "The child with an open prompt is no longer visible. Its outcome "
+                        f"is unverified. https://app.factory.ai/sessions/{target}",
+                    )
+                    report["alerts"].append(result)
+                    item["missing_alert"] = result["result"] in ("sent", "suppressed_duplicate")
+                continue
+            item.setdefault("cleared", now)
+            try:
+                recent = (
+                    messages
+                    if target == session_id
+                    else self.api.messages(target, self.config["evidence_messages"])
+                )
+            except ApiError:
+                recent = []
+            if any(
+                m.get("role") == "assistant"
+                and str(m.get("createdAt") or "").isdigit()
+                and int(m["createdAt"]) > item["seen"]
+                and spoken_text(m).strip()
+                for m in recent
+            ):
+                report.setdefault("prompt_progress", {})[target] = "reply_observed"
+                self.record({"event": "reply_after_prompt", "session": target})
+                del saved[target]
+            elif now - item["cleared"] >= self.config["progress_grace_minutes"] * 60000:
+                if not item.get("escalated"):
+                    alert = self.alert(
+                        f"prompt_progress:{target}:{item['first']}",
+                        "The prompt cleared, but no later reply was verified. Review the "
+                        f"original assignment. https://app.factory.ai/sessions/{target}",
+                    )
+                    report["alerts"].append(alert)
+                    item["escalated"] = alert["result"] in ("sent", "suppressed_duplicate")
+        if saved:
+            verdict["pending_prompt_followup"] = sorted(saved)
+
     # -- one scheduled check ---------------------------------------------------
     def tick(self, dry_run=False):
         now = self.clock()
@@ -708,12 +793,22 @@ class Controller:
                 report["sessions"][session_id] = {"state": "api_unavailable", "error": error.kind}
                 continue
             verdict = classify(session, children, messages, now, self.config)
-            verdict["title"] = session.get("title")
+            verdict["title"] = None if verdict.get("prompts") else session.get("title")
             report["sessions"][session_id] = verdict
             report["actions"].extend(self.verify_progress(session_id, messages))
             title = verdict.get("title") or session_id
             link = "https://app.factory.ai/sessions/" + session_id
             outcome = None
+            if not dry_run:
+                self.follow_prompts(session_id, verdict, children, messages, report)
+            if verdict.get("prompts"):
+                continue
+            if verdict.get("pending_prompt_followup") and verdict["state"] in (
+                "stalled",
+                "usage_exhausted",
+            ):
+                # A cleared prompt does not authorize replaying the interrupted operation.
+                continue
             if verdict["state"] == "stalled":
                 if self.unverified_nudge(session_id):
                     # A nudge that produced no reply is not repeated; a person looks instead.
@@ -780,7 +875,7 @@ class Controller:
                         + link,
                     )
                 )
-            if verdict["state"] in ("blocked_attention", "founder_decision", "child_blocked"):
+            if verdict["state"] == "founder_decision":
                 report["alerts"].append(
                     self.alert(
                         "founder_blocker:" + session_id,
