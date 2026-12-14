@@ -590,6 +590,168 @@ class CodexTranscriptTests(unittest.TestCase):
         self.assertEqual("block", result["decision"])
         self.assertIn("no successful formatting/readback", result["reason"])
 
+    def duplicate_install(self):
+        cache = self.path.parent.resolve() / ".codex/plugins/cache"
+        roots = []
+        for market in ("expert-partners", "workspace-directory"):
+            root = cache / market / "operating-doctrine/3.24.14"
+            roots.append(root)
+            for relative in (
+                "hooks/native_save.py",
+                "hooks/hooks.json",
+                "skills/document-formatting-standard/scripts/format_native_doc.py",
+                *(f"skills/{skill}/SKILL.md" for skill in hook.SKILLS),
+            ):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / relative).read_bytes())
+        return roots
+
+    def load_guard(self, root):
+        spec = importlib.util.spec_from_file_location("guard", root / "hooks/native_save.py")
+        guard = importlib.util.module_from_spec(spec)
+        with patch.object(Path, "home", return_value=self.path.parent.resolve()):
+            spec.loader.exec_module(guard)
+        return guard
+
+    def test_duplicate_codex_guards_share_prompt_write_and_receipt_binding(self):
+        expert, workspace = self.duplicate_install()
+        guards = [self.load_guard(root) for root in (expert, workspace)]
+        formatter = guards[0].FORMATTER
+        name = "[Test][V1.0] Synthetic Save"
+        command = shlex.join(
+            [
+                "python3",
+                formatter,
+                "--adapter",
+                "/synthetic/adapter.py",
+                "--subject",
+                "synthetic@example.test",
+                "--document-id",
+                "synthetic",
+                "--rulebook-id",
+                "authority",
+                "--name",
+                name,
+                "--parent-id",
+                "home",
+            ]
+        )
+        event = {
+            "transcript_path": str(self.path),
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {"command": command},
+        }
+        rows = [META, prose("user", "Save the synthetic document.")]
+        self.read(rows)
+        for guard in guards:
+            prompt = guard.check(dict(event, hook_event_name="UserPromptSubmit", prompt="save"))
+            self.assertIn(formatter, prompt["hookSpecificOutput"]["additionalContext"])
+            result = guard.check(event)["hookSpecificOutput"]
+            self.assertIn("invoke the existing Skill", result["permissionDecisionReason"])
+        rows.extend(
+            [
+                command_execution(
+                    "read",
+                    "cat "
+                    + str(expert)
+                    + "/skills/{deliverable-link,document-formatting-standard}/SKILL.md",
+                    "".join(skill_source(s).read_text() for s in sorted(hook.SKILLS)),
+                ),
+                prose("assistant", f"I'll save the document to {name}."),
+            ]
+        )
+        self.read(rows)
+        for guard in guards:
+            self.assertEqual({}, guard.check(event))
+        receipt = {
+            "verified": True,
+            "document_id": "synthetic",
+            "name": name,
+            "url": "https://docs.google.com/document/d/synthetic/edit",
+            "parents": ["home"],
+            "revision": "r2",
+            "native_sha256": "native",
+            "content_sha256": "content",
+        }
+        rows.extend(
+            [
+                command_execution("format", command, hook.MARKER + json.dumps(receipt)),
+                prose("assistant", f"[{name}]({receipt['url']})"),
+            ]
+        )
+        messages = self.read(rows)
+        for guard in guards:
+            _, writes, receipts, spoken = guard.evidence(messages, str(self.path))
+            self.assertEqual(1, len(receipts))
+            checked = []
+            self.assertEqual(
+                {},
+                guard.check_local_writes(writes, receipts, spoken, lambda r, _: checked.append(r)),
+            )
+            self.assertEqual([receipt], checked)
+
+    def test_duplicate_native_journal_commands_keep_exact_transcript_and_local_verifier(self):
+        expert, workspace = self.duplicate_install()
+        formatter = self.load_guard(expert).FORMATTER
+        for root in (workspace, expert):
+            guard = self.load_guard(root)
+            module = guard.formatter_module()
+            self.assertTrue(Path(module.__file__).is_relative_to(root))
+            for phase in ("plan", "verify"):
+                command = shlex.join(
+                    [
+                        "python3",
+                        formatter,
+                        "--native-transcript",
+                        str(self.path),
+                        "--phase",
+                        phase,
+                        "--document-id",
+                        "synthetic",
+                        "--rulebook-id",
+                        "authority",
+                        "--name",
+                        "Test",
+                        "--parent-id",
+                        "home",
+                    ]
+                )
+                self.assertEqual(phase, module.native_command(command, self.path)["--phase"])
+                self.assertTrue(module.native_formatter(formatter))
+                self.assertIsNone(
+                    module.native_command(command, self.path.with_name("other.jsonl"))
+                )
+                alternate = command.replace(str(expert), str(workspace))
+                self.assertIsNone(module.native_command(alternate, self.path))
+                self.assertFalse(module.native_formatter(str(workspace / guard.FORMATTER_PATH)))
+
+    def test_duplicate_codex_guard_never_redirects_to_an_unverified_install(self):
+        expert, workspace = self.duplicate_install()
+        for relative in (
+            "hooks/native_save.py",
+            "hooks/hooks.json",
+            "skills/deliverable-link/SKILL.md",
+            "skills/document-formatting-standard/scripts/format_native_doc.py",
+        ):
+            path = expert / relative
+            original = path.read_bytes()
+            with self.subTest(relative=relative):
+                path.write_bytes(original + b"\n")
+                self.assertTrue(
+                    Path(self.load_guard(workspace).FORMATTER).is_relative_to(workspace)
+                )
+                path.unlink()
+                path.symlink_to(workspace / relative)
+                self.assertTrue(
+                    Path(self.load_guard(workspace).FORMATTER).is_relative_to(workspace)
+                )
+                path.unlink()
+                path.write_bytes(original)
+        expert.rename(expert.with_name("3.24.13"))
+        self.assertTrue(Path(self.load_guard(workspace).FORMATTER).is_relative_to(workspace))
+
     def test_original_factory_message_records_still_parse_without_codex_metadata(self):
         messages = self.read(
             [
