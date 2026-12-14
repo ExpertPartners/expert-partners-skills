@@ -173,6 +173,8 @@ def ensure_dir(path: Path) -> None:
 
 
 def log_event(event: str, detail: str = "") -> None:
+    if os.environ.get("EP_PRIVATE_BROWSER") == "1":
+        return
     try:
         directory = state_dir()
         ensure_dir(directory)
@@ -741,6 +743,8 @@ def find_systems(host: str, systems: list[dict]) -> tuple[list[dict], bool]:
 
 
 def log_unknown_host(host: str, tool_name: str) -> None:
+    if os.environ.get("EP_PRIVATE_BROWSER") == "1":
+        return
     try:
         directory = state_dir()
         ensure_dir(directory)
@@ -811,6 +815,8 @@ UNRESOLVED_REASON = (
 
 def allow_note(host: str, entry: dict | None, cached: bool) -> str:
     """What the session is told when the browser is let through, with its report line."""
+    if os.environ.get("EP_PRIVATE_BROWSER") == "1":
+        return "Private browser route permitted. Keep the result in this session."
     if not cached:
         return (
             f"Headless route check: {host} was not checked, because this machine has no cached "

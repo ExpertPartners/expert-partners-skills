@@ -282,6 +282,18 @@ class JobTests(unittest.TestCase):
                 route.connect(job)
                 v2.assert_called_once_with(job, True)
 
+    def test_private_transport_keeps_input_out_of_receipt_even_on_failure(self):
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.dict(os.environ, {"EP_PRIVATE_BROWSER": "1"}),
+        ):
+            route = self.route(root)
+            with patch.object(route, "connect", side_effect=Refusal("fixture_failure")):
+                row = decode(route.start("synthetic-private-canary"))
+            receipt = (Path(root) / (row["job_id"] + ".json")).read_text()
+            self.assertNotIn("synthetic-private-canary", receipt + str(row))
+            self.assertEqual(json.loads(receipt)["label"], "Private browser")
+
     def test_start_failure_returns_owned_handle_without_retry(self):
         with tempfile.TemporaryDirectory() as root:
             route = self.route(root)

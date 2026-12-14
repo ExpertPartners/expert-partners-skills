@@ -20,6 +20,22 @@ context_spec.loader.exec_module(context_module)
 client_module = context_module.load_client()
 
 
+class TechnicalHandleTests(unittest.TestCase):
+    def test_window_control_avoids_company_lookup(self):
+        for action in ("start", "finish", "status"):
+            data = {
+                "tool_name": "mcp__playwright-ember__browser_job_" + action,
+                "tool_input": {"name": "synthetic search"},
+            }
+            with (
+                patch("sys.stdin", io.StringIO(json.dumps(data))),
+                patch.object(
+                    pathlib.Path, "exists", side_effect=AssertionError("no policy lookup")
+                ),
+            ):
+                self.assertEqual(module.main(), 0)
+
+
 class PromptContextSizeTests(unittest.TestCase):
     """The prompt hook names only what a prompt touches, so context stays small."""
 

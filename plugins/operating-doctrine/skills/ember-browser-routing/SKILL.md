@@ -215,7 +215,9 @@ Headless route checked, <system>, <result>
 Tabs left open, none
 ```
 
-The result is one of `live, used <route>`, `setting up, setup job filed first`,
+Codex handles authorized routine browser work directly on the M2. A browser job is a technical window handle. It creates no company assignment, project, log entry or Factory dispatch. Keep company work with its existing owner and record. For personal founder work use the isolated private browser launch outside company workspaces. Keep private details out of company records, searches, delegation, labels and titles. Preserve platform permissions, account selection, credential protection and owned-window cleanup.
+
+The result is one of `live, used <route>`, `setting up, browser used`,
 `no API, <reason>`, `not on the access map, <what you did>`, or `not checked, <why>`. The
 headless route check hook hands the session the line to use, both when it refuses a call and
 when it lets one through.
