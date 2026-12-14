@@ -60,3 +60,7 @@ args = ["-T", "ember", "/Users/ember/maintenance/chrome-signed-in-mcp.sh"]
                 self.config(home, option)
                 with self.assertRaises(ValueError):
                     launch["command"](home, temp)
+
+
+if __name__ == "__main__":
+    unittest.main()
