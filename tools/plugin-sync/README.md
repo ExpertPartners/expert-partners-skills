@@ -56,3 +56,25 @@ Logs are in `~/Library/Logs/plugin-sync/`. Tests: `python3 -m unittest discover 
 Run `python3 tools/plugin-sync/chatgpt-import-check.py` and `npm run --prefix tools/skill-map validate-native` from the repository root. CI runs both. The first checks every skill, including YAML, folder names and collisions between plugins on clients with a single namespace. The second uses the native Claude CLI on each manifest. A clean manifest alone can miss invalid skill metadata.
 
 After the existing checkout refresh, Claude Code sync also repairs Gemini links that point to the old nested company checkout. The repair checks the published commit and the skill files before replacing those links. It leaves other targets and missing or disabled skills alone. A failed repair appears in the existing sync log and Claude delivery continues. Check `gemini skills list --all` for the enabled names and resolved locations. Listing alone does not demonstrate automatic invocation.
+
+## Offline Codex packaging review
+
+`codex_runtime.py` reads one full Git commit ID. With no option it prints the package fingerprints, including whether the candidate runtime matches. Run from the repository root with an existing temporary directory in `$review`.
+
+```sh
+commit=$(git rev-parse HEAD)
+python3 tools/plugin-sync/codex_runtime.py "$commit" --out "$review/pair"
+python3 tools/plugin-sync/codex_runtime.py "$commit" --verify "$review/pair"
+```
+
+The two archives and receipt are for review only. Verify the entire set against the intended commit before use. A partial, mixed or extra artifact fails verification. The independent 1.0.0 version is an offline candidate. No installer reads this output.
+
+- The [native Codex package](https://developers.openai.com/codex/plugins/build) retains the operating-doctrine name, original hooks directory and complete browser-automation, document-formatting-standard and deliverable-link trees. It keeps the paired skill reads, formatter and their tests together. The existing lifecycle service configuration remains an external prerequisite. There is no new executable indirection.
+- Every other skill travels in operating-doctrine-guidance at the source release version. The two packages use separate compatibility manifests. The Claude manifest and source changelog stay in the original distribution. Changes to those documents or ordinary guidance leave the runtime bytes stable.
+- Review the dependency set whenever a hook, declaration, script, mode or bound file changes. Update the independent version and reviewed digest together only after checking the full closure. A mismatch blocks output. The checksum is a build check. [Native hook review](https://developers.openai.com/codex/hooks) stays with Codex.
+
+### Delivery remains separate
+
+Do not install either archive over a live monolith. The native .agents/plugins catalog takes precedence, codex-sync.sh still consumes the Claude marketplace, and workspace-directory is delivered separately. A partial upgrade could reinstall the monolith or run duplicate handlers. Keep existing delivery unchanged until all three paths agree on the same pair and can restore the prior installation together.
+
+Before rollout, check one effective provider per skill and hook, the changed guidance namespace and existing qualified references, both catalog versions and formatter paths, and a fresh native save with both complete skill reads. Verify other clients still receive the original plugin. Unknown or mixed versions, missing guidance, duplicate handlers or failed discovery block rollout. Never copy hook trust across versions.
