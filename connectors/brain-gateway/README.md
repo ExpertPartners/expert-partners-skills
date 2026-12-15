@@ -19,6 +19,8 @@ Four read tools, no write tools.
 - `read` returns one document in pages after verifying the whole document. It fetches the full export, checks the file version before and after, and checks the file is still a direct child of the scope, or of the given `folder`.
 
 Nested folders. `folder` takes a subfolder id from `discover`. The gateway walks its parents up to the scope's registered root, at most four levels, before listing and again after every read. Each step must be one real folder, untrashed, not withheld, with exactly one parent, in the root's shared drive, and no step may be another scope's registered root, so a nested home is reachable only through its own scope key. Anything else, including a shortcut or a folder moved out mid-read, is refused with `not_in_scope` or `left_scope`. `folder` never widens scope: the scope check runs first. Responses carry `folder: { id, depth }` only when `folder` was given, so callers that omit it see the same contract as before.
+
+When a root document explicitly identifies itself as a historical pointer, a normal scoped `read` can include `sourcePointer.discover`. Pass those arguments to `discover` and open the matching file with its returned folder. Confirm the replacement and any approval conditions in the live source. The original content and checksum remain unchanged. Only a unique folder in both visible listings qualifies. Ambiguous, missing or changed folders yield no route. The Gateway never follows a link from the text, makes an extra Drive call or adds discovery to a file-only exception.
 - `decisions` verifies the entire current HQ Decision Log in Drive. With no arguments it retains the newest-heading check used by the daily monitor.
 
 ### Looking up a decision

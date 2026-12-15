@@ -102,6 +102,36 @@ test("only allowed scopes resolve, private scopes are refused", () => {
 	assert.throws(() => assertScope(SCOPES, "__proto__"), BrainError);
 });
 
+test("an explicit history pointer offers one same-scope discovery route without following it", async () => {
+	const folder = file("section", { name: "[XY][V1.0] Handbook, Current", mimeType: "application/vnd.google-apps.folder" });
+	const query = "[XY][V1.0] 01 Mission, Current";
+	const source = "Mission\r\nSuperseded as the current master on December 6, 2026 by " + query +
+		", in Handbook, Current. This file is kept as history and a pointer only.\r\nHistorical text.";
+	const doc = file("prior");
+	const run = async (before: F[], after = before, text = source, withheld?: string) => {
+		const { drive, calls } = fakeDrive({ pages: [[doc, ...before]], listingsAfterRead: [[doc, ...after]], bodies: { prior: text } });
+		const env = { ALLOWED_SCOPES: SCOPES, ...(withheld ? { WITHHELD_SOURCES: JSON.stringify([withheld]) } : {}) };
+		const result = await runTool("read", { scope: "ep-core", id: doc.id }, env, drive);
+		assert.equal(result.ok, true);
+		if (!result.ok) throw Error("read failed");
+		const page = result.result as { text: string; sourcePointer?: { discover?: unknown } };
+		assert.equal(page.text, text);
+		assert.equal(calls.filter((path) => path.includes("/export?")).length, 1);
+		assert.equal(calls.filter((path) => path.includes("/files?")).length, 2);
+		return page.sourcePointer;
+	};
+	assert.deepEqual((await run([folder]))?.discover, { scope: "ep-core", folder: folder.id, query });
+	assert.equal((await run([folder], []))?.discover, undefined);
+	assert.equal((await run([folder], [{ ...folder, id: "another" }]))?.discover, undefined);
+	assert.equal((await run([folder, { ...folder, id: "second" }]))?.discover, undefined);
+	assert.equal((await run([{ ...folder, id: BRAIN_FOLDERS["ag-core"] }]))?.discover, undefined);
+	assert.equal((await run([folder], [folder], source, folder.id))?.discover, undefined);
+	assert.equal(await run([folder], [folder], "Examples\nThis is a quote:\n" + source), undefined);
+	const { drive } = fakeDrive({ pages: [[doc, folder]], bodies: { prior: source } });
+	const plain = await createBrainReads(drive).read("ep-core", doc.id);
+	assert.equal("sourcePointer" in plain, false);
+});
+
 test("discover walks every page and returns complete", async () => {
 	const { drive } = fakeDrive({ pages: [[file("a")], [file("b")], [file("c")]] });
 	const r = await createBrainReads(drive).discover("hq-core");

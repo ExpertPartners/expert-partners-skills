@@ -351,6 +351,26 @@ export const sheetCache = (() => {
 	};
 })();
 
+// A history pointer is source evidence, never permission to follow a document link.
+// Reuse the two authorized listings. The folder ID never comes from document text.
+function historyPointer(scope: BrainScope, text: string, before: BrainFile[], after: BrainFile[]) {
+	const line = text.slice(0, 1024).split(/\r?\n/, 2)[1];
+	const pointer = line?.match(/^Superseded as the current master on [A-Za-z]+ \d{1,2}, \d{4} by (\[[^\]\r\n]{1,50}\]\[V\d+\.\d+\] [^\r\n]{1,140}), in ([^\r\n]{1,180})\. This file is kept as history and a pointer only\.$/);
+	if (!pointer?.[1] || !pointer[2]) return;
+	const [, query, label] = pointer;
+	const notice = "This source identifies itself as historical. Verify the named replacement and its approval status before relying on it.";
+	const unique = (files: BrainFile[]) => {
+		const matches = files.filter((f) => f.mimeType === FOLDER_MIME &&
+			(f.name === label || f.name.replace(/^\[[^\]]+\]\[V\d+\.\d+\] /, "") === label));
+		return matches.length === 1 ? matches[0] : undefined;
+	};
+	const first = unique(before);
+	const last = unique(after);
+	if (!first || !last || first.id !== last.id || first.name !== last.name || REGISTERED_ROOTS.has(first.id) ||
+		ROOT_ONLY_SCOPES.has(scope) || query.length > 200 || !/^[\w-]+$/.test(first.id)) return { notice };
+	return { notice, discover: { scope, folder: first.id, query } };
+}
+
 export function createBrainReads(
 	drive: DriveFetch,
 	now = () => new Date(),
@@ -564,7 +584,9 @@ export function createBrainReads(
 		});
 		if (!membership.files.some((f) => f.id === id)) throw new BrainError("left_scope", "Document left the selected scope during the read.");
 		if (tab && cached === undefined) sheetCache.set(id, before.version!, sheet, text);
-		return { file: before, text, readAt: now().toISOString(), folder: inventory.folder, ...(sheet !== undefined ? { sheet } : {}), ...(rowPage ? { rowPage } : {}) };
+		const sourcePointer = !rows && found.mimeType === "application/vnd.google-apps.document" && folder === undefined
+			? historyPointer(scope, text, inventory.files, membership.files) : undefined;
+		return { file: before, text, sourcePointer, readAt: now().toISOString(), folder: inventory.folder, ...(sheet !== undefined ? { sheet } : {}), ...(rowPage ? { rowPage } : {}) };
 	}
 
 	/**
@@ -681,9 +703,9 @@ export function createBrainReads(
 	}
 
 	/** Whole document verified, returned in pages so large documents fit an MCP reply. */
-	async function read(scope: BrainScope, id: string, offset = 0, maxChars = DEFAULT_PAGE_CHARS, folder?: string, sheet?: string, expectVersion?: string, expectContent?: string, queries?: string[]) {
-		const { file, text, readAt, folder: nested } = await readWhole(scope, id, folder, sheet);
-		return { file, scope, ...(nested ? { folder: nested } : {}), ...(sheet !== undefined ? { sheet } : {}), readAt, ...(await page(text, file, offset, maxChars, sheet, expectVersion, expectContent, queries)) };
+	async function read(scope: BrainScope, id: string, offset = 0, maxChars = DEFAULT_PAGE_CHARS, folder?: string, sheet?: string, expectVersion?: string, expectContent?: string, queries?: string[], allowDiscovery = false) {
+		const { file, text, readAt, folder: nested, sourcePointer } = await readWhole(scope, id, folder, sheet);
+		return { file, scope, ...(allowDiscovery && sourcePointer && offset === 0 ? { sourcePointer } : {}), ...(nested ? { folder: nested } : {}), ...(sheet !== undefined ? { sheet } : {}), readAt, ...(await page(text, file, offset, maxChars, sheet, expectVersion, expectContent, queries)) };
 	}
 	/** Proves the pinned file is still an untrashed readable child of its pinned parent in its pinned drive. Returns its MIME type. */
 	async function pinnedMember(pin: PinnedFile, code: "not_in_scope" | "left_scope"): Promise<string> {
