@@ -26,7 +26,7 @@ Files = dict[str, tuple[int, bytes]]
 def snapshot(commit: str) -> Files:
     """Read regular blobs by ID, without checkout filters, export-ignore or live cache files."""
 
-    def git(*args, data=None):
+    def git(*args: str, data: bytes | None = None) -> bytes:
         return subprocess.check_output(["git", "--no-replace-objects", *args], input=data, cwd=ROOT)
 
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or git("cat-file", "-t", commit) != b"commit\n":
@@ -36,10 +36,10 @@ def snapshot(commit: str) -> Files:
         if not row:
             continue
         meta, path = row.decode().split("\t", 1)
-        mode, kind, oid = meta.split()
-        if mode not in {"100644", "100755"} or kind != "blob" or not path.startswith(PREFIX):
+        raw_mode, kind, oid = meta.split()
+        if raw_mode not in {"100644", "100755"} or kind != "blob" or not path.startswith(PREFIX):
             raise ValueError("Expected only regular files in the source tree")
-        rows.append((path[len(PREFIX) :], int(mode, 8) & 0o777, oid))
+        rows.append((path[len(PREFIX) :], int(raw_mode, 8) & 0o777, oid))
     data = io.BytesIO(
         git("cat-file", "--batch", data=b"".join((row[2] + "\n").encode() for row in rows))
     )
@@ -53,7 +53,7 @@ def snapshot(commit: str) -> Files:
     return files
 
 
-def encode(value):
+def encode(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
 
 
@@ -67,7 +67,8 @@ def split(files: Files) -> tuple[Files, Files]:
         or not re.fullmatch(r"\d+\.\d+\.\d+", meta["version"])
     ):
         raise ValueError("Review changes to source manifest or loading rules")
-    runtime, guide = {}, {}
+    runtime: Files = {}
+    guide: Files = {}
     seen, skills = set(), set()
     for path, entry in files.items():
         if path in {CLAUDE, "CHANGELOG.md"}:
@@ -149,19 +150,24 @@ def archive(files: Files) -> bytes:
     return out.getvalue()
 
 
-def build(commit: str, output: Path | None = None, *, verify=False):
+def build(commit: str, output: Path | None = None, *, verify: bool = False) -> dict[str, object]:
     runtime, guide = split(snapshot(commit))
     fingerprint = digest(runtime)
     if (output or verify) and fingerprint != EXPECTED:
         raise ValueError("Runtime drift. Review the full dependency set, version and native hooks")
-    result = {"commit": commit, "runtime_matches": fingerprint == EXPECTED, "packages": {}}
+    packages: dict[str, dict[str, object]] = {}
+    result: dict[str, object] = {
+        "commit": commit,
+        "runtime_matches": fingerprint == EXPECTED,
+        "packages": packages,
+    }
     blobs = {}
     for files in (runtime, guide):
         info = json.loads(files[MANIFEST][1])
         name = info["name"]
         data = archive(files)
         blobs[name + ".tar"] = data
-        result["packages"][name] = {
+        packages[name] = {
             "version": info["version"],
             "count": len(files),
             "files_sha256": digest(files),
@@ -190,7 +196,7 @@ def build(commit: str, output: Path | None = None, *, verify=False):
     return result
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commit", help="Full locally available Git commit ID")
     mode = parser.add_mutually_exclusive_group()
