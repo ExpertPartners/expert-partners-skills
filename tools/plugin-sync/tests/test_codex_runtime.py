@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -43,7 +44,7 @@ class Runtime(unittest.TestCase):
         self.assertNotEqual(pkg.archive(guidance), pkg.archive(self.guide))
         self.assertEqual(json.loads(guidance[pkg.MANIFEST][1])["version"], meta["version"])
 
-    def test_complete_disjoint_skills_and_unchanged_hooks(self):
+    def test_complete_disjoint_skills_and_exact_import_changes(self):
         self.assertEqual(set(self.runtime) & set(self.guide), {pkg.MANIFEST})
         self.assertEqual(
             (set(self.runtime) | set(self.guide)) - {pkg.MANIFEST},
@@ -52,7 +53,11 @@ class Runtime(unittest.TestCase):
         self.assertTrue(all(p.startswith("skills/") or p == pkg.MANIFEST for p in self.guide))
         for path, value in self.files.items():
             if path.startswith("hooks/") or any(path.startswith(f"skills/{s}/") for s in pkg.BOUND):
-                self.assertEqual(self.runtime[path], value)
+                mode, body = self.runtime[path]
+                if path in pkg.IMPORTERS:
+                    self.assertEqual(body.count(pkg.LOAD_IN_MEMORY), 1)
+                    body = body.replace(pkg.LOAD_IN_MEMORY, pkg.LOAD)
+                self.assertEqual((mode, body), value)
         for files in (self.runtime, self.guide):
             with tarfile.open(fileobj=io.BytesIO(pkg.archive(files))) as bundle:
                 self.assertEqual(sorted(files), bundle.getnames())
@@ -87,7 +92,10 @@ class Runtime(unittest.TestCase):
                 "skills/browser-automation/scripts/new.py",
                 "skills/deliverable-link/SKILL.md",
             ]:
-                changed = {**self.files, name: (0o644, b"changed")}
+                changed = {
+                    **self.files,
+                    name: (0o644, self.files.get(name, (0, b""))[1] + b"\n# changed\n"),
+                }
                 with self.subTest(name=name), patch.object(pkg, "snapshot", return_value=changed):
                     self.assertFalse(pkg.build(self.commit)["runtime_matches"])
                     with self.assertRaisesRegex(ValueError, "Runtime drift"):
@@ -95,6 +103,9 @@ class Runtime(unittest.TestCase):
                     self.assertFalse(out.exists())
 
     def test_loading_or_path_changes_fail_closed(self):
+        for path in pkg.IMPORTERS:
+            with self.assertRaisesRegex(ValueError, "Runtime drift"):
+                pkg.split({**self.files, path: (0o644, b"new importer")})
         with self.assertRaises(ValueError):
             pkg.snapshot("HEAD")
         meta = json.loads(self.files[pkg.CLAUDE][1])
@@ -302,6 +313,18 @@ class Delivery(unittest.TestCase):
             status(current)
 
     def test_native_precedence_and_guidance_only_update(self):
+        # The child ignores PYTHONDONTWRITEBYTECODE and does not use -B.
+        root = self.cache / pkg.NAME / pkg.VERSION
+        runner = """import runpy, sys
+assert not sys.dont_write_bytecode
+hook = runpy.run_path("hooks/native_save.py")
+formatter = hook["formatter_module"]()
+assert not sys.dont_write_bytecode
+assert formatter.native_hook().SKILLS == hook["SKILLS"]
+assert not sys.dont_write_bytecode
+"""
+        subprocess.run([sys.executable, "-I", "-c", runner], cwd=root, check=True)
+        self.assertEqual(list(root.rglob("__pycache__")), [])
         code, adds, log = self.sync()
         self.assertEqual(code, 0, log)
         self.assertEqual(adds, [pkg.COMPANION + "@" + pkg.PRIMARY])
@@ -310,6 +333,8 @@ class Delivery(unittest.TestCase):
         self.assertEqual(rec["plugins"][pkg.COMPANION]["installed"], self.versions[pkg.COMPANION])
         # Same commit, stale success receipt. An enabled second source must still stop it.
         self.assertEqual(self.sync([{**self.row, "enabled": True}])[:2], (1, []))
+        materialize(root, {"hooks/__pycache__/extra.pyc": (0o644, b"unexpected")})
+        self.assertEqual(self.sync()[:2], (1, []))
 
     def test_missing_unknown_and_duplicate_workspace_stop_before_add(self):
         for rows in (

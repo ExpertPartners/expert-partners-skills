@@ -20,9 +20,24 @@ MANIFEST = ".codex-plugin/plugin.json"
 BOUND = {"browser-automation", "document-formatting-standard", "deliverable-link"}
 # Candidate only. A different runtime requires a new version and a reviewed digest.
 # This independent build checksum has no relationship to local trust settings.
-VERSION = "1.0.0"
-EXPECTED = "f5b22d71c214a43084a402b297cf8c6b0359f538404fc35a8ec9fd3c9737ec95"
+VERSION = "1.0.1"
+EXPECTED = "140425b7e0e31cf3351f7bfd181fec53881d301e7a612ee255c77748f6703ddb"
 Files = dict[str, tuple[int, bytes]]
+
+# Each CLI script imports the other. Keep bytecode out of the checked tree
+# during that one import, including when the formatter is the entrypoint.
+IMPORTERS = (
+    "hooks/native_save.py",
+    "skills/document-formatting-standard/scripts/format_native_doc.py",
+)
+LOAD = b"    spec.loader.exec_module(module)\n"
+LOAD_IN_MEMORY = b"""    original_bytecode_setting = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = original_bytecode_setting
+"""
 
 
 def snapshot(commit: str) -> Files:
@@ -105,6 +120,13 @@ def split(files: Files) -> tuple[Files, Files]:
     ):
         if path not in runtime:
             raise ValueError(f"Missing dependency {path}")
+    for path in IMPORTERS:
+        mode, source = runtime[path]
+        if source.count(LOAD) != 1 or b"\nimport sys\n" not in source or LOAD_IN_MEMORY in source:
+            raise ValueError("Runtime drift. Review the packaged Python import sites")
+        body = source.replace(LOAD, LOAD_IN_MEMORY)
+        compile(body, path, "exec")
+        runtime[path] = (mode, body)
     runtime[MANIFEST] = (
         0o644,
         encode(

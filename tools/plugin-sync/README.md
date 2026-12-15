@@ -67,7 +67,9 @@ python3 tools/plugin-sync/codex_runtime.py "$commit" --out "$review/pair"
 python3 tools/plugin-sync/codex_runtime.py "$commit" --verify "$review/pair"
 ```
 
-The two plugin archives, native catalog overlay and receipt are for review. Verify the entire set against the intended commit. A partial, mixed or extra artifact fails verification. The independent 1.0.0 version is an offline candidate. Generating these files publishes nothing.
+The two plugin archives, native catalog overlay and receipt are for review. Verify the entire set against the intended commit. A partial, mixed or extra artifact fails verification. The independent 1.0.1 version is an offline candidate. Generating these files publishes nothing.
+
+The candidate changes exactly two Python import sites in the generated runtime. The save hook loads the formatter and the formatter loads the hook. Each suppresses bytecode writes only while loading the other, then restores the prior process setting even on failure. This change requires fresh native review. The hook declarations and source plugin remain intact. The verifier rejects additional files, including bytecode.
 
 - The [native Codex package](https://developers.openai.com/codex/plugins/build) retains the operating-doctrine name, original hooks directory and complete browser-automation, document-formatting-standard and deliverable-link trees. It keeps the paired skill reads, formatter and their tests together. The existing lifecycle service configuration remains an external prerequisite. There is no new executable indirection.
 - Every other skill travels in operating-doctrine-guidance at the source release version. The two packages use separate compatibility manifests. The Claude manifest and source changelog stay in the original distribution. Changes to those documents or ordinary guidance leave the runtime bytes stable.
