@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import sys
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
@@ -186,6 +187,15 @@ def weekly(api, archive_id, expected, today, log_id, rulebook_id, review_id):
     return report
 
 
+def workspace_api():
+    # This is the existing private job's local file, not an installable
+    # dependency. Never resolve a same-named module from the checkout or PyPI.
+    adapter = Path.home() / "work" / "rules-rollout-20261130" / "g.py"
+    if not adapter.is_file() or adapter.resolve() != adapter:
+        raise ValueError("missing or redirected weekly adapter")
+    return runpy.run_path(str(adapter))["g"].google_api
+
+
 def main():
     parser = argparse.ArgumentParser(description="Read-only weekly Decision Log check")
     parser.add_argument("--archive-id", required=True)
@@ -194,12 +204,9 @@ def main():
         parser.add_argument("--" + kind + "-id", required=True)
     args = parser.parse_args()
     # Reuse the same local Workspace adapter as the Sunday log writer.
-    sys.path.insert(0, str(Path.home() / "work" / "rules-rollout-20261130"))
     try:
-        from g import g as workspace
-
         report = weekly(
-            workspace.google_api,
+            workspace_api(),
             args.archive_id,
             args.archive_sha256,
             datetime.now(CENTRAL).date(),

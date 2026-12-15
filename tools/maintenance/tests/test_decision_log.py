@@ -2,6 +2,8 @@
 
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from datetime import date
 from pathlib import Path
 import json
@@ -139,6 +141,25 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("review_missing_archive_digest", r["review"])
         with self.assertRaises(ValueError):
             dl.inspect_log(TITLE + "2026-02-30 invalid", BASE, "r", TODAY)
+
+    def test_only_exact_local_adapter(self):
+        with (
+            TemporaryDirectory() as root,
+            patch.object(Path, "home", return_value=Path(root).resolve()),
+        ):
+            directory = Path.home() / "work" / "rules-rollout-20261130"
+            directory.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "missing"):
+                dl.workspace_api()
+            other = Path.home() / "g.py"
+            other.write_text("raise AssertionError('must not run')\n")
+            adapter = directory / "g.py"
+            adapter.symlink_to(other)
+            with self.assertRaisesRegex(ValueError, "redirected"):
+                dl.workspace_api()
+            adapter.unlink()
+            adapter.write_text("class g:\n    def google_api(req):\n        return req\n")
+            self.assertEqual(dl.workspace_api()("local"), "local")
 
     def test_unsafe_ids_fail_before_any_read(self):
         for key in (LOG, RULES, REVIEW, "bad?alt=media"):
