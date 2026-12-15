@@ -1,4 +1,4 @@
-"""Build review artifacts for Codex from one Git commit. Never install or enable them."""
+"""Produce and verify paired Codex marketplace sources. No install or trust operations."""
 
 from __future__ import annotations
 
@@ -6,10 +6,12 @@ import argparse
 import hashlib
 import io
 import json
+import posixpath
 from pathlib import Path
 import re
 import subprocess
 import tarfile
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "operating-doctrine"
@@ -17,11 +19,16 @@ COMPANION = NAME + "-guidance"
 PREFIX = "plugins/" + NAME + "/"
 CLAUDE = ".claude-plugin/plugin.json"
 MANIFEST = ".codex-plugin/plugin.json"
-BOUND = {"browser-automation", "document-formatting-standard", "deliverable-link"}
+BOUND = {
+    "browser-automation",
+    "ember-browser-routing",
+    "document-formatting-standard",
+    "deliverable-link",
+}
 # Candidate only. A different runtime requires a new version and a reviewed digest.
 # This independent build checksum has no relationship to local trust settings.
-VERSION = "1.0.1"
-EXPECTED = "140425b7e0e31cf3351f7bfd181fec53881d301e7a612ee255c77748f6703ddb"
+VERSION = "1.0.2"
+EXPECTED = "b360010282f08684e4e513a1e3bb924e6f4863299b205a5fca5b1e98392a7af3"
 Files = dict[str, tuple[int, bytes]]
 
 # Each CLI script imports the other. Keep bytecode out of the checked tree
@@ -43,20 +50,25 @@ LOAD_IN_MEMORY = b"""    original_bytecode_setting = sys.dont_write_bytecode
 def snapshot(commit: str) -> Files:
     """Read regular blobs by ID, without checkout filters, export-ignore or live cache files."""
 
-    def git(*args: str, data: bytes | None = None) -> bytes:
-        return subprocess.check_output(["git", "--no-replace-objects", *args], input=data, cwd=ROOT)
-
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or git("cat-file", "-t", commit) != b"commit\n":
         raise ValueError("Provide a complete Git commit ID")
+    return subtree(commit, PREFIX)
+
+
+def git(*args: str, data: bytes | None = None) -> bytes:
+    return subprocess.check_output(["git", "--no-replace-objects", *args], input=data, cwd=ROOT)
+
+
+def subtree(commit: str, prefix: str) -> Files:
     rows = []
-    for row in git("ls-tree", "-rz", commit, "--", PREFIX).split(b"\0"):
+    for row in git("ls-tree", "-rz", commit, "--", prefix).split(b"\0"):
         if not row:
             continue
         meta, path = row.decode().split("\t", 1)
         raw_mode, kind, oid = meta.split()
-        if raw_mode not in {"100644", "100755"} or kind != "blob" or not path.startswith(PREFIX):
+        if raw_mode not in {"100644", "100755"} or kind != "blob" or not path.startswith(prefix):
             raise ValueError("Expected only regular files in the source tree")
-        rows.append((path[len(PREFIX) :], int(raw_mode, 8) & 0o777, oid))
+        rows.append((path[len(prefix) :], int(raw_mode, 8) & 0o777, oid))
     data = io.BytesIO(
         git("cat-file", "--batch", data=b"".join((row[2] + "\n").encode() for row in rows))
     )
@@ -115,6 +127,8 @@ def split(files: Files) -> tuple[Files, Files]:
         "hooks/hooks.json",
         "hooks/native_save.py",
         "hooks/browser_window_cleanup.py",
+        "hooks/standing_yes.py",
+        "hooks/headless_route_check.py",
         "skills/document-formatting-standard/scripts/format_native_doc.py",
         "skills/browser-automation/scripts/browser_window_cleanup.py",
     ):
@@ -149,6 +163,27 @@ def split(files: Files) -> tuple[Files, Files]:
             }
         ),
     )
+    # A normal Skill link is also a dependency. In particular the browser
+    # instructions and the Ember profile instructions link to each other.
+    owners = qualified_names(runtime, guide)
+    for tree in (runtime, guide):
+        for path, (mode, body) in tree.items():
+            if not path.endswith(".md"):
+                continue
+            text = body.decode()
+            for ref in re.findall(r"\]\((\.\.?/[^)#]+)", text):
+                target_path = posixpath.normpath(posixpath.join(posixpath.dirname(path), ref))
+                if target_path not in tree:
+                    raise ValueError(f"Broken package-local dependency at {path}: {ref}")
+            for ref in re.findall(r"\boperating-doctrine:[a-z0-9_-]+", text):
+                if ref not in owners or (tree is runtime and owners[ref] != ref):
+                    raise ValueError(f"Unresolved runtime skill reference: {ref}")
+            if tree is guide:
+                updated = re.sub(
+                    r"\boperating-doctrine:[a-z0-9_-]+", lambda match: owners[match[0]], text
+                )
+                tree[path] = mode, updated.encode()
+    hook_slots(runtime)
     return runtime, guide
 
 
@@ -216,7 +251,45 @@ def overlay(commit: str, runtime: Files, guidance: Files) -> tuple[Files, dict[s
         parent = PAIR if name in (NAME, COMPANION) else "plugins"
         rows.append({"name": name, "source": {"source": "local", "path": f"./{parent}/{name}"}})
     files[CATALOG] = (0o644, encode({"name": PRIMARY, "plugins": rows}))
+    files[f"{PAIR}/release.json"] = (
+        0o644,
+        encode(
+            {
+                "runtime": digest(runtime),
+                "guidance": digest(guidance),
+                "qualified_skills": qualified_names(runtime, guidance),
+            }
+        ),
+    )
     return files, versions
+
+
+def native_versions(rev: str, files: Files) -> dict[str, str]:
+    """Resolve versions from the actual native catalog at this exact revision."""
+    catalog = json.loads(files[CATALOG][1])
+    versions: dict[str, str] = {}
+    for row in catalog["plugins"]:
+        name = row["name"]
+        paired = name in (NAME, COMPANION)
+        directory = f"{PAIR if paired else 'plugins'}/{name}"
+        if (
+            not re.fullmatch("[a-z0-9-]+", name)
+            or name in versions
+            or row["source"] != {"source": "local", "path": "./" + directory}
+        ):
+            raise ValueError("Ambiguous native catalog source")
+        raw = (
+            files[f"{directory}/{MANIFEST}"][1]
+            if paired
+            else git("show", f"{rev}:{directory}/{CLAUDE}")
+        )
+        meta = json.loads(raw)
+        if meta["name"] != name or not re.fullmatch(r"\d+\.\d+\.\d+", meta["version"]):
+            raise ValueError("Invalid native catalog member")
+        versions[name] = meta["version"]
+    if catalog["name"] != PRIMARY or not {NAME, COMPANION} <= versions.keys():
+        raise ValueError("Incomplete native marketplace")
+    return versions
 
 
 def qualified_names(runtime: Files, guidance: Files) -> dict[str, str]:
@@ -229,12 +302,128 @@ def qualified_names(runtime: Files, guidance: Files) -> dict[str, str]:
     }
 
 
+def hook_slots(runtime: Files) -> list[tuple[str, str, int, str]]:
+    """Preserve each declared handler, even when matchers repeat."""
+    slots = []
+    seen: set[tuple[str, str, str]] = set()
+    declared = json.loads(runtime["hooks/hooks.json"][1])["hooks"]
+    for event, groups in declared.items():
+        for group in groups:
+            for spec in group["hooks"]:
+                command = spec["command"]
+                handler = re.fullmatch(
+                    r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/(hooks/[a-z_]+\.py)"', command
+                )
+                matcher = group.get("matcher", "")
+                key = (event, matcher, command)
+                if (
+                    not handler
+                    or handler[1] not in runtime
+                    or spec["type"] != "command"
+                    or key in seen
+                ):
+                    raise ValueError("Missing, external or duplicate hook dependency")
+                seen.add(key)
+                slots.append((event[0].lower() + event[1:], matcher, spec["timeout"], command))
+    if not slots:
+        raise ValueError("Missing hook declarations")
+    return slots
+
+
+def verified_prior(commit: str, runtime: Files, current: str) -> Files:
+    """Only allow advancing from a published, byte-identical pair on this lineage."""
+    path = f"{PAIR}/{COMPANION}/{MANIFEST}"
+    for rev in (
+        git("log", "--first-parent", "--format=%H", commit, "--", path).decode().splitlines()
+    ):
+        previous = subtree(rev, f"{PAIR}/{COMPANION}/")
+        if MANIFEST not in previous:
+            break
+        if json.loads(previous[MANIFEST][1])["version"] == current:
+            old_runtime, original = split(snapshot(rev))
+            old, _ = overlay(rev, old_runtime, original)
+            if old_runtime != runtime or previous != original or indexed(rev) != old:
+                raise ValueError("Earlier catalog is not compatible with this runtime")
+            return previous
+    raise ValueError("Cannot prove previous guidance against the published pair")
+
+
+def indexed(rev: str) -> Files:
+    result = {PAIR + "/" + path: value for path, value in subtree(rev, PAIR + "/").items()}
+    catalog = subtree(rev, CATALOG)
+    if catalog:
+        result[CATALOG] = catalog[""]
+    return result
+
+
+def stage_release(*, prepare: bool = False) -> bool:
+    """Stage the native source in the *same* isolated changeset commit.
+
+    Nothing is installed. This is a source operation only. It never commits or publishes.
+    Prepare the first pair separately in an isolated candidate with no native catalog.
+    """
+    base = git("rev-parse", "HEAD").decode().strip()
+    tree = git("write-tree").decode().strip()
+    previous = indexed(base)
+    if indexed(tree) != previous:
+        raise ValueError("Native source already staged outside the producer")
+    if not previous and not prepare:
+        return False
+    if prepare and previous:
+        raise ValueError("Native catalog already exists")
+    runtime, guide = split(subtree(tree, PREFIX))
+    projected, versions = overlay(tree, runtime, guide)
+    if native_versions(tree, projected) != versions:
+        raise ValueError("Peer source and marketplace versions disagree")
+    if previous:
+        original = subtree(base, f"{PAIR}/{NAME}/")
+        original_guide = subtree(base, f"{PAIR}/{COMPANION}/")
+        # The parent may already have changed canonical guidance, awaiting the
+        # changeset bump. Compare the previously published *native* pair.
+        if original != runtime or previous != overlay(base, original, original_guide)[0]:
+            raise ValueError("Prior source invalid or runtime changed. Coordinate native review")
+        if qualified_names(runtime, guide) != qualified_names(runtime, original_guide):
+            raise ValueError("Namespace migration requires coordinated review")
+        old = json.loads(original_guide[MANIFEST][1])["version"]
+        if original_guide != guide and tuple(map(int, versions[COMPANION].split("."))) <= tuple(
+            map(int, old.split("."))
+        ):
+            raise ValueError("Changed guidance requires a newer source version")
+    if projected == previous:
+        return False
+    # Only these owned paths enter the release index. The source worktree, all
+    # clients and their settings are untouched. Git publishes both or neither.
+    records = bytearray()
+    for path in sorted(set(previous) | set(projected)):
+        if previous.get(path) == projected.get(path):
+            continue
+        if path in projected:
+            mode, body = projected[path]
+            oid = git("hash-object", "-w", "--stdin", data=body).decode().strip()
+            records.extend(f"100{mode:o} {oid}\t{path}\0".encode())
+        else:
+            records.extend(("0 " + "0" * 40 + "\t" + path + "\0").encode())
+    if (
+        git("write-tree").decode().strip() != tree
+        or git("rev-parse", "HEAD").decode().strip() != base
+    ):
+        raise ValueError("Release inputs moved")
+    git("update-index", "-z", "--index-info", data=bytes(records))
+    if indexed(git("write-tree").decode().strip()) != projected:
+        raise ValueError("Incomplete release projection")
+    return True
+
+
 def regular_tree(root: Path) -> Files:
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Missing or indirect package")
     files = {}
     for path in root.rglob("*"):
-        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+        if (
+            path.is_symlink()
+            or not (path.is_dir() or path.is_file())
+            or (path.is_file() and (path.stat().st_nlink != 1 or path.stat().st_mode & 0o7000))
+        ):
             raise ValueError("Indirect or special package member")
         if path.is_file():
             files[path.relative_to(root).as_posix()] = (
@@ -247,17 +436,28 @@ def regular_tree(root: Path) -> Files:
 def verify_catalog(root: Path, files: Files) -> None:
     if any((root / part).is_symlink() for part in (".agents", ".agents/plugins", CATALOG)):
         raise ValueError("Indirect native catalog")
-    if (root / CATALOG).read_bytes() != files[CATALOG][1] or regular_tree(root / PAIR) != {
+    if root.is_symlink() or (root / CATALOG).stat().st_nlink != 1:
+        raise ValueError("Indirect native catalog")
+    if ((root / CATALOG).stat().st_mode & 0o7777, (root / CATALOG).read_bytes()) != files[
+        CATALOG
+    ] or regular_tree(root / PAIR) != {
         p.removeprefix(PAIR + "/"): value for p, value in files.items() if p != CATALOG
     }:
         raise ValueError("Native catalog or package drift")
 
 
 def check_pair(
-    unfiltered: str, workspace: str, cache: Path, runtime: Files, guidance: Files, *, final: bool
+    unfiltered: str,
+    workspace: str,
+    cache: Path,
+    runtime: Files,
+    guidance: Files,
+    *,
+    final: bool,
+    revision: str | None = None,
 ) -> dict[str, str]:
     """Only an existing, single, enabled pair can take a guidance refresh.
-    The workspace may be omitted from unfiltered CLI output. Empty is unknown.
+    The unfiltered CLI can omit workspace copies. Require both explicit disabled rows.
     """
     active: dict[str, str] = {}
     for raw, scoped in ((unfiltered, False), (workspace, True)):
@@ -287,12 +487,16 @@ def check_pair(
             if row["enabled"] is not True or not re.fullmatch(r"\d+\.\d+\.\d+", version):
                 raise ValueError("Disabled or unknown pair member")
             active[name] = version
-        if scoped and (NAME, WORKSPACE) not in seen:
+        if scoped and not {(NAME, WORKSPACE), (COMPANION, WORKSPACE)} <= seen:
             raise ValueError(
                 "Workspace delivery unobservable. Require authoritative workspace state"
             )
     if set(active) != {NAME, COMPANION} or active[NAME] != VERSION:
         raise ValueError("Legacy, partial or changed runtime requires coordinated native migration")
+    for member, version in active.items():
+        path = cache / PRIMARY / member / version
+        if any(p.is_symlink() for p in (cache.parent, cache, cache / PRIMARY, path.parent, path)):
+            raise ValueError("Indirect installed provider")
     if regular_tree(cache / PRIMARY / NAME / VERSION) != runtime:
         raise ValueError("Installed runtime differs from the reviewed package")
     expected = json.loads(guidance[MANIFEST][1])["version"]
@@ -304,6 +508,8 @@ def check_pair(
     else:
         if final or tuple(map(int, current.split("."))) >= tuple(map(int, expected.split("."))):
             raise ValueError("Incomplete refresh or guidance downgrade")
+        if not revision or installed != verified_prior(revision, runtime, current):
+            raise ValueError("Prior guidance ownership or content cannot be proven")
         prior = json.loads(installed[MANIFEST][1])
         intended = json.loads(guidance[MANIFEST][1])
         if (
@@ -313,6 +519,102 @@ def check_pair(
         ):
             raise ValueError("Guidance ownership or loading behavior changed")
     return active
+
+
+def check_effective(
+    skills: dict[str, Any],
+    hooks: dict[str, Any],
+    cwd: Path,
+    cache: Path,
+    installed: dict[str, str],
+    runtime: Files,
+    guidance: Files,
+) -> dict[str, str]:
+    """Validate the client's effective providers, independently from its install list."""
+
+    def entries(response: dict[str, Any], field: str) -> list[dict[str, Any]]:
+        data = response.get("data")
+        if (
+            not isinstance(data, list)
+            or len(data) != 1
+            or data[0].get("errors") != []
+            or data[0].get("warnings")
+            or Path(data[0]["cwd"]).resolve() != cwd.resolve()
+            or not isinstance(data[0].get(field), list)
+        ):
+            raise ValueError(f"Incomplete native {field}/list")
+        return list(data[0][field])
+
+    expected = {ref.split(":")[1]: ref for ref in qualified_names(runtime, guidance).values()}
+    actual: set[str] = set()
+    providers = {n + "@" + PRIMARY for n in installed}
+    for row in entries(skills, "skills"):
+        if row.get("enabled") is False:
+            continue
+        name = row["name"]
+        tag = name.rsplit(":", 1)[-1]
+        path = Path(row["path"])
+        if (
+            tag not in expected
+            and path.parent.name not in expected
+            and row.get("pluginId") not in providers
+        ):
+            continue
+        provider = name.partition(":")[0]
+        if (
+            row.get("enabled") is not True
+            or expected.get(tag) != name
+            or tag in actual
+            or row.get("pluginId") != provider + "@" + PRIMARY
+            or path
+            != cache / PRIMARY / provider / installed[provider] / "skills" / tag / "SKILL.md"
+        ):
+            raise ValueError("Duplicate, missing or stale qualified Skill owner")
+        actual.add(tag)
+    if actual != set(expected):
+        raise ValueError("Incomplete native Skill inventory")
+
+    slots = []
+    hashes: dict[str, str] = {}
+    source = cache / PRIMARY / NAME / VERSION / "hooks/hooks.json"
+    for hook in entries(hooks, "hooks"):
+        if hook.get("enabled") is False:
+            continue
+        plugin = hook.get("pluginId") or ""
+        location = Path(hook["sourcePath"])
+        command = hook.get("command", "")
+        if (
+            plugin.partition("@")[0] not in installed
+            and not set(installed).intersection(location.parts)
+            and not re.search(
+                r"(?:^|/)(?:native_save|standing_yes|browser_window_cleanup|headless_route_check)\.py\b",
+                command,
+            )
+        ):
+            continue
+        key, fingerprint = hook["key"], hook["currentHash"]
+        if (
+            plugin != NAME + "@" + PRIMARY
+            or hook["source"] != "plugin"
+            or hook.get("handlerType") != "command"
+            or hook.get("async", False) is not False
+            or location != source
+            or hook.get("enabled") is not True
+            or hook.get("isManaged") is not False
+            or hook["trustStatus"] != "trusted"
+            or not isinstance(key, str)
+            or not key
+            or key in hashes
+            or not isinstance(fingerprint, str)
+            or not fingerprint
+        ):
+            raise ValueError("Competing handler or native review required")
+        hashes[key] = fingerprint
+        raw = command.replace(str(source.parent.parent) + "/", "${CLAUDE_PLUGIN_ROOT}/")
+        slots.append((hook["eventName"], hook.get("matcher") or "", hook["timeoutSec"], raw))
+    if sorted(slots) != sorted(hook_slots(runtime)):
+        raise ValueError("Incomplete or duplicated native hook inventory")
+    return hashes
 
 
 def build(commit: str, output: Path | None = None, *, verify: bool = False) -> dict[str, object]:
@@ -369,7 +671,7 @@ def build(commit: str, output: Path | None = None, *, verify: bool = False) -> d
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("commit", help="Full locally available Git commit ID")
+    parser.add_argument("commit", nargs="?", help="Full locally available Git commit ID")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--out", type=Path, help="New offline review directory. Omit to inspect only."
@@ -377,7 +679,24 @@ def main() -> None:
     mode.add_argument(
         "--verify", type=Path, help="Verify an existing review set against the same commit."
     )
+    mode.add_argument(
+        "--stage-release",
+        action="store_true",
+        help="Project an already adopted pair in the release index",
+    )
+    mode.add_argument(
+        "--prepare-catalog",
+        action="store_true",
+        help="Prepare a first pair in an isolated candidate index",
+    )
     args = parser.parse_args()
+    if args.stage_release or args.prepare_catalog:
+        if args.commit:
+            parser.error("Index projection does not accept a revision argument")
+        stage_release(prepare=args.prepare_catalog)
+        return
+    if not args.commit:
+        parser.error("A full commit ID is required for review")
     print(
         encode(build(args.commit, args.out or args.verify, verify=bool(args.verify))).decode(),
         end="",
