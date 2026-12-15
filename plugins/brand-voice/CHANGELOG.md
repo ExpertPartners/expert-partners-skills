@@ -1,3 +1,6 @@
+## 0.7.13 - 2026-12-15
+
+Route requests that turn existing work into a new deliverable through Content Coach before drafting, even when a brand skill loads first. Use the live owner, primary sources, production recipe and output specialist. Standalone learning materials no longer require a full training production pack.
 ## 0.7.12 - 2026-11-30
 
 Reconcile the brand-guardian detail gate with current-authority audience resolution: the ideal client is read from the company's current Ideal Client file for every brand including Expert Partners instead of a hardcoded profile; ideal-client relevance applies to ideal-client-facing drafts while hiring, partner and internal registers are judged against their resolved intended audience; unavailable current context leaves the dependent judgment unassessed rather than falling back. The README now documents the existing GATE FAIL no-score exception.
