@@ -12,6 +12,8 @@ subtitle: "Don’s personal brand voice"
 
 # Don Hobbs Brand Voice
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 Use for work written as Don Hobbs. The skill owns the retrieval, drafting and review procedure; the current canon owns his identity, biography, voice, modes, claims and source bank.
 
 ## Required live sources

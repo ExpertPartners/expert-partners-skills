@@ -13,6 +13,8 @@ subtitle: "source-grounded weekly webinar rehearsal"
 
 # Weekly Webinar Playbook
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the event or campaign. If Coach is already routing this output, stay in that route. Use this method for the source context. Let the requested output determine the specialist.
+
 Build the playbook before the skill-driven presentation. Use current business sources for facts and outside references for structure. Do not replace the presenter's direction with an outside formula.
 
 ## Read the source packet

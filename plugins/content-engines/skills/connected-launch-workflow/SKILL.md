@@ -10,6 +10,8 @@ subtitle: "one launch workflow with clearly attributed methods"
 
 # Connected Launch Workflow
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the event or campaign. If Coach is already routing this output, stay in that route. Use this method for the source context. Let the requested output determine the specialist.
+
 Use the live document titled "[EP-Marketing][V1.0] Connected Launch Workflow - Jeff Walker Marley Jaxx Steve Larsen" in the EP Business Brain, Marketing. With an authenticated Brain gateway, list scopes, discover the exact title in `ep-marketing`, then read every page. An authorized Drive connector can retrieve the same source by title. The business method and teaching stay in Drive rather than this public package.
 
 Apply the live coordination method to the caller's launch brief. Follow its source register, retrieve the relevant material the current caller can access and distinguish each teacher's supported method from company coordination choices and campaign applications. Report unavailable sources and partial coverage explicitly. Do not invent missing named frameworks, teacher endorsements or source reads. If the method itself cannot be read, identify that gap instead of substituting a remembered method.

@@ -1,6 +1,6 @@
 ---
 name: content-coach
-description: Route any content request, even vague ones like "I don't know what to post," "make content from these photos," "let's batch this week," or "help me with my calendar." Use when asked to find footage, sound or stills, or to design, make, review, revise, repurpose or launch creative work, including downloads, presentations, websites, email, training, shows and video. Resolve the brand, current sources and intended outcome. Direct each deliverable to its existing specialist. Only social posts use the post grading and scheduling pipeline.
+description: Route any content request, even vague ones like "I don't know what to post," "make content from these photos," "let's batch this week," or "help me with my calendar." Use when asked to find footage, sound or stills, or to design, make, review, revise, repurpose or launch creative work, including downloads, presentations, websites, email, training, shows and video. Use before drafting whenever existing material becomes something new for an audience, including a handout, worksheet, checklist, recap or follow-up, even if only the speaker, event or intended use is named. Resolve the brand, current sources and intended outcome. Direct each deliverable to its existing specialist. Only social posts use the post grading and scheduling pipeline.
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
 # Imported verbatim 2026-10-13 from the claude.ai Organization library (hand upload) so it syncs from the marketplace.
 tier: plugin
@@ -32,9 +32,17 @@ Resolve the lane from the request and current record first. Make routine creativ
 
 For each output, find its owner and active record in the correct brand workspace, even without a supplied link. Read the latest applicable decisions, Shared Writing Rules and lane voice. Follow the record to the current approved source, audience, offer, rights and prior work. Check dates and supersession, not just filenames or promotional copy. Apply a specific verified detail. If access or coverage is limited, say what was checked. Title matches alone cannot establish absence. Do not call an asset underused without usage evidence, or reuse it outside its approved scope.
 
-Before making any derivative, read the original work in its owning record. For webinar follow-ups, use the current script and run of show, never an invitation in their place. If blocked, try another authorized route. Name the missing source and limit the result to supported material, without inventing the lesson.
+Before drafting a derivative, identify the incumbent production owner from the live record, separately from the speaker or brand. Read the current primary work and its controlling instructions. For material based on a webinar, read both the master script and run of show, not an invitation or recap in their place. Check the recording or transcript before attributing what actually happened. If blocked, try another authorized route. Name the missing source and limit the result to supported material, without inventing the lesson.
 
 For every output, including social posts, read the matching Creative Production Playbook recipe in the live Founder Creative Brief and the current working preference in the Technology Capability Map. Pass both to the specialist with the audience, promise, useful action, linked evidence and constraints. Start with the preferred method. If unavailable or unsuitable, use the strongest practical authorized alternative and explain the tradeoff. Preserve the existing launch, account, security, rights, spending and release boundaries and specific holds. Do not require commissioning, a preliminary trial, prior production proof or routine founder approval to use a method.
+
+### Apply the output specialist before drafting
+
+Load and use the existing skill for the requested deliverable, not just the source format or voice. Apply the live recipe and preferred method to a concrete choice in the work. Reuse any skill already active for this output without calling it back through the router. This is a method handoff, not permission to contact anyone or start another job.
+
+For example, use `gemini-notebook-training-architect` for a learner exercise or reference sheet, `funnel-build` for a new landing page and `rare-content-engine` for a social adaptation. Choose by purpose, not filename. A download is not necessarily a lead magnet. If the specialist is unavailable, identify that gap and distinguish any supported partial draft from a completed handoff.
+
+In the private delivery note, name the verified owner or unresolved ownership gap, the method actually used and the source detail that shaped the result. Keep process notes out of audience copy. Preserve specific holds without turning a private draft into a release request.
 
 ### When the work needs existing media
 
