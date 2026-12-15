@@ -1,3 +1,6 @@
+## 0.17.8 - 2026-12-15
+
+Content Coach routes footage, sound, stills and repurposing requests through the live media guide. It checks permitted assets, source timing and usage rights, and uses authorized inventory when direct access is unavailable.
 ## 0.17.7 - 2026-12-15
 
 Apply the current source, production recipe and working tool preference to every Content Coach output, including social posts. Return the actual result and one relevant lesson without confusing preference with verified execution.
