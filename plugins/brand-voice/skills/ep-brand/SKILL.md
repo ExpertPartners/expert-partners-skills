@@ -12,6 +12,8 @@ subtitle: "Expert Partners parent voice"
 
 # Expert Partners Brand System
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 Use for the Expert Partners company deliverable requested by the caller. Resolve any program or speaker distinction from the current company canon and Decision Log before writing.
 
 ## Required live sources

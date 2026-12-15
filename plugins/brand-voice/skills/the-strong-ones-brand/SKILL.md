@@ -12,6 +12,8 @@ subtitle: "The Strong Ones voice inside AG Personal Brand"
 
 # The Strong Ones Brand System
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 Use for the requested The Strong Ones deliverable. Read the whole Allison Gaddy Personal Brand Canon in AG Personal Business Brain, Company Core (`ag-personal-core`), then the section named The Strong Ones. Find its supporting source folder in AG Personal Marketing (`ag-personal-marketing`), with folder contents available through `ag-strong-ones`. Do not invent a separate source home or treat an archived voice card as governing canon.
 
 ## Required live sources

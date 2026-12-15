@@ -12,6 +12,8 @@ subtitle: "FAM and EPIC voice"
 
 # FAM / EPIC Brand System
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 This entry point supports two source routes. Select the route that belongs to the requested task before drafting. Do not treat shared skill packaging as permission to blend brand identity, voice, audience, offerings or visual systems.
 
 ## Required live sources

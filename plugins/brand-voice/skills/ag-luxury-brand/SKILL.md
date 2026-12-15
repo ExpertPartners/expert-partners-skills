@@ -12,6 +12,8 @@ subtitle: "luxury real estate voice under Allison’s name"
 
 # AG Luxury Brand System
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 Use for the consumer real estate task described by the caller. Resolve the speaking identity and audience from current canon rather than from a saved biography or old positioning statement.
 
 ## Required live sources

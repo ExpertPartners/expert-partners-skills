@@ -1,6 +1,6 @@
 ---
 name: gemini-notebook-training-architect
-description: "Turns SOPs, transcripts, docs, and notes into training. Use for training, onboarding, SOPs, learning modules, training videos, Gemini Notebook (NotebookLM) prompts, or logging finished training videos. Not for gym or AI model training."
+description: "Turns source material into learner exercises, participant worksheets, handouts, job aids and training. Use for training, onboarding, SOPs, learning modules, training videos, Gemini Notebook (NotebookLM) prompts, or logging finished training videos. Not for gym or AI model training."
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
 tier: plugin
 zone: content
@@ -16,6 +16,12 @@ subtitle: "Gemini Notebook training packs and video logging"
 
 # Gemini Notebook Training Architect
 
+## Standalone learning materials
+
+When turning existing work into a participant resource, first load and apply `content-coach` unless it is already routing this output. Keep its owner, source checks, recipe and tool choice. If the request is for the resource alone, use the audience and source checks in phases 1 and 2 and the supporting-material method in phase 4D, then stop. The request already specifies what to create. Do not add a production pack, upload or logging step.
+
+Build around one action the learner should be able to take. Turn a verified example or sequence into a short instruction, room to respond or practice, and a way to check the result. Check the exercise against the primary material and the intended use. Return the requested artifact within scope, distinguishing draft copy from a rendered file.
+
 ## Purpose
 Help the user turn source materials (SOPs, documents, transcripts, recordings, screenshots, policies, project files, notes, and links) into training documentation and training experiences by designing the best Gemini Notebook (formerly NotebookLM) production plan and by writing excellent copy-and-paste prompts for each recommended output.
 
@@ -28,7 +34,7 @@ Use when the user asks for training, training documentation, training materials,
 Do not use for physical or athletic training, fitness or gym routines, AI or machine-learning model training, pet or animal training, a request that only needs a short factual answer, or a request to rewrite a single short message. If the topic is instructional content but tiny in scope, offer a quick answer first and only propose the full workflow if the user wants a reusable training asset.
 
 ## Core rule
-Do not immediately generate a generic prompt when you see the word training. Run the six-phase workflow below. Ask the fewest questions possible, one at a time, and only when a genuine blocker exists. Never present a long questionnaire.
+Do not immediately generate a generic prompt when you see the word training. For a full training package, run the six-phase workflow below. For a standalone learning resource, follow the shorter route above. Ask the fewest questions possible, one at a time, and only when a genuine blocker exists. Never present a long questionnaire.
 
 ## Brand alignment
 This skill runs inside the Expert Partners AI Operating System. Before writing prompts or materials, apply the correct brand voice skill for the deliverable (ep-brand, fam-epic-brand, moxie-signature-group-brand, or ag-personal-brand). Enforce canonical spellings in every prompt and output: eXp (lowercase e, uppercase XP), eXcelerate, Don, Melony, Allison Gaddy, Expert Partners or EPIC, Free Agent Movement, @TheAllisonGaddy. Never use em dashes.

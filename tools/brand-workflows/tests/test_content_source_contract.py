@@ -8,6 +8,46 @@ ROOT = Path(__file__).resolve().parents[3] / "plugins/content-engines/skills"
 
 
 class ContentSourceContractTest(unittest.TestCase):
+    def test_derivative_entries_reuse_the_active_route(self):
+        voices = ROOT.parents[1] / "brand-voice/skills"
+        for name in (
+            "brand-voice",
+            "ag-personal-brand",
+            "ag-luxury-brand",
+            "don-hobbs-brand",
+            "ep-brand",
+            "fam-epic-brand",
+            "the-strong-ones-brand",
+            "connected-launch-workflow",
+            "weekly-webinar-playbook",
+        ):
+            with self.subTest(name=name):
+                base = ROOT if name.endswith(("workflow", "playbook")) else voices
+                body = (base / name / "SKILL.md").read_text().split("\n---\n", 1)[1]
+                first = body.strip().split("\n\n")[1]
+                self.assertIn("load and apply `content-coach` before drafting", first)
+                self.assertIn("already routing this output", first)
+
+    def test_specialist_and_source_checks_precede_social_split(self):
+        coach = (ROOT / "content-coach/SKILL.md").read_text()
+        route, social = coach.split("Only social posts continue to Step 2.")
+        for clause in (
+            "incumbent production owner",
+            "master script and run of show",
+            "Creative Production Playbook recipe",
+            "Technology Capability Map",
+            "Load and use the existing skill",
+            "gemini-notebook-training-architect",
+            "Keep process notes out of audience copy",
+        ):
+            self.assertIn(clause, route)
+        self.assertIn("without invoking the scheduler", social)
+        training = (ROOT / "gemini-notebook-training-architect/SKILL.md").read_text()
+        standalone = training.split("## Purpose")[0]
+        self.assertIn("`content-coach` unless it is already routing", standalone)
+        self.assertIn("phase 4D, then stop", standalone)
+        self.assertIn("Do not add a production pack", standalone)
+
     def test_standalone_claims_cannot_be_rescued_by_labels(self):
         for name in ("hook-engine", "post-value-filter"):
             with self.subTest(name=name):

@@ -12,6 +12,8 @@ subtitle: "Allison’s first person voice"
 
 # AG Personal Brand System
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 Use for the personal writing task described by the caller. Resolve its scope from current authority before importing material from a company, movement or consumer real estate source.
 
 ## Required live sources

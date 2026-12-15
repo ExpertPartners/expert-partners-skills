@@ -19,6 +19,8 @@ subtitle: "canonical brand context, registry per ADR 0045"
 
 # Brand Voice
 
+When the request turns existing work into another deliverable, load and apply `content-coach` before drafting, even if the requester names only the speaker or brand. If Coach is already routing this output, stay in that route. Apply this voice alongside the output specialist, not instead of it.
+
 Use this entry point when a task needs brand selection or crosses more than one brand skill. Resolve the requested brand and speaking role from the task and current authority before drafting. Ask only when that identity cannot be established from available context.
 
 ## Route to the current source
