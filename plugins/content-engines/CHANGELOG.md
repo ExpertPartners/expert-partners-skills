@@ -1,3 +1,6 @@
+## 0.17.7 - 2026-12-15
+
+Apply the current source, production recipe and working tool preference to every Content Coach output, including social posts. Return the actual result and one relevant lesson without confusing preference with verified execution.
 ## 0.17.6 - 2026-12-14
 
 Content Coach routes non-social deliverables to their existing specialists before the post pipeline, checks current linked evidence and distinguishes private drafts from verified delivery.
