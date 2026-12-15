@@ -193,6 +193,7 @@ fi
 
 exec "$PY" - "$CODEX" "$REPO" "$STATE_DIR" "$LOG" "$SOURCE_SHA" "$CMD_TIMEOUT" "${PLUGIN_SYNC_FORCE:-0}" "$HERE/codex-skip.txt" "$HERE/legacy-skills.py" <<'PY'
 import importlib.util, json, os, subprocess, sys, time
+from pathlib import Path
 
 codex, repo, state_dir, log_path, head, timeout, force, skip_file, legacy_helper = sys.argv[1:10]
 MK = "expert-partners"
@@ -258,7 +259,7 @@ def retire_legacy():
         spec = importlib.util.spec_from_file_location("legacy_skills", legacy_helper)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        return mod.MIGRATIONS["codex"](repo, state_dir, head, log, codex, skip)
+        return mod.MIGRATIONS["codex"](repo, state_dir, head, log, codex, skip, **migration)
     except Exception as e:  # a broken helper must fail the run visibly, never hide delivery
         log(f"FAILED: legacy skill migration: {e!r}")
         return {"status": "failed", "failures": [f"legacy skill migration crashed: {e!r}"]}
@@ -304,7 +305,16 @@ try:
         prev = json.load(f)
 except (OSError, ValueError):
     prev = {}
-if (force != "1" and prev.get("status") == "ok" and prev.get("commit") == head
+native = ".agents/plugins/marketplace.json"
+companion = "operating-doctrine-guidance"
+root = Path(repo)
+markers = (native, "codex-plugins")
+tracked = subprocess.run(["git", "-C", repo, "ls-tree", head, "--", *markers],
+                         capture_output=True, text=True, check=True).stdout
+split = bool(tracked) or any(os.path.lexists(root / marker) for marker in markers)
+migration = {}
+if (not split and companion not in (prev.get("plugins") or {}) and
+        force != "1" and prev.get("status") == "ok" and prev.get("commit") == head
         and (prev.get("legacy_skills") or {}).get("status") not in ("failed", "waiting")
         and time.time() - prev.get("checked_epoch", 0) < RECHECK_SECONDS):
     sys.exit(0)
@@ -321,12 +331,51 @@ except (OSError, ValueError, KeyError, TypeError) as e:
     finish([f"cannot read the repo marketplace.json: {e}"], None)
 if not codex:
     finish(["codex binary not found"], None)
+
+
+def verify_split(*, final=False, primary=None):
+    # Unfiltered CLI output can omit Desktop's workspace-directory. Never infer
+    # disabled handlers from an empty, unknown, inaccessible or incomplete list.
+    inventories = []
+    for options in ((), ("--marketplace", "workspace-directory")):
+        rc, output = run("plugin", "list", *options, "--json", quiet=True)
+        if rc != 0:
+            raise ValueError("needed both local and workspace inventories")
+        inventories.append(output)
+    installed = pkg.check_pair(*inventories, home / "plugins/cache", runtime, guidance, final=final)
+    if primary is not None and any(primary.get(n) != (v, True) for n, v in installed.items()):
+        raise ValueError("conflicting primary and workspace inventory")
+
+
+if split:
+    try:
+        if not tracked or any(name in skip for name in ("operating-doctrine", companion)):
+            raise ValueError("unpublished or explicitly skipped pair")
+        spec = importlib.util.spec_from_file_location("codex_runtime", Path(legacy_helper).with_name("codex_runtime.py"))
+        pkg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pkg)
+        runtime, guidance = pkg.split(pkg.snapshot(head))
+        files, want = pkg.overlay(head, runtime, guidance)
+        pkg.verify_catalog(root, files)
+        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        verify_split()
+        migration["qualified"] = pkg.qualified_names(runtime, guidance)
+    except Exception as e:
+        finish([f"Codex split preflight failed: {e}"], None)
 rc, _ = run("plugin", "marketplace", "upgrade", MK)
 if rc != 0:
     finish([f"codex plugin marketplace upgrade {MK} failed"], None)
 have = inventory()
 if have is None:
     finish(["codex plugin list --json failed"], None)
+if not split and companion in have:
+    finish(["native pair present without its catalog, refusing legacy replacement"], None)
+if split:
+    try:
+        pkg.verify_catalog(home / ".tmp/marketplaces" / MK, files)
+        verify_split(primary=have)
+    except Exception as e:
+        finish([f"Codex split marketplace check failed: {e}"], None)
 
 failures = []
 for name in sorted(want):
@@ -348,5 +397,12 @@ for name in sorted(want):
 after = inventory()
 if after is None:
     failures.append("codex plugin list --json readback failed")
+if split:
+    try:
+        if failures:
+            finish(failures, after)
+        verify_split(final=True, primary=after)
+    except Exception as e:
+        finish([f"Codex split readback failed: {e}"], None)
 finish(failures, after, retire_legacy())
 PY

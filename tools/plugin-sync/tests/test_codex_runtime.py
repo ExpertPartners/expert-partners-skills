@@ -145,3 +145,132 @@ class Runtime(unittest.TestCase):
             receipt.symlink_to(copy)
             with self.assertRaises(ValueError):
                 pkg.build(self.commit, out, verify=True)
+
+
+def materialize(root, files):
+    for path, (mode, body) in files.items():
+        dest = root / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(body)
+        dest.chmod(mode)
+
+
+class Delivery(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "local_sync", Path(__file__).with_name("test_local_sync.py")
+        )
+        ls = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ls)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        m = self.m = ls.Machine(tmp.name)
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=pkg.ROOT, text=True
+        ).strip()
+        files = pkg.snapshot(commit)
+        runtime, guide = pkg.split(files)
+        self.assertEqual(pkg.digest(runtime), pkg.EXPECTED)
+        overlay, versions = pkg.overlay(commit, runtime, guide)
+        self.versions = versions
+        self.assertEqual(
+            len(versions),
+            len(json.loads((pkg.ROOT / ".claude-plugin/marketplace.json").read_text())["plugins"])
+            + 1,
+        )
+        self.native = m.home / ".codex/.tmp/marketplaces" / pkg.PRIMARY
+        self.cache = m.home / ".codex/plugins/cache" / pkg.PRIMARY
+        materialize(m.seed / pkg.PREFIX, files)
+        materialize(m.seed, overlay)
+        materialize(self.native, overlay)
+        materialize(self.cache / pkg.NAME / pkg.VERSION, runtime)
+        previous = guide.copy()
+        previous[pkg.MANIFEST] = (
+            0o644,
+            pkg.encode({**json.loads(guide[pkg.MANIFEST][1]), "version": "0.1.0"}),
+        )
+        materialize(self.cache / pkg.COMPANION / "0.1.0", previous)
+        self.current = self.cache / pkg.COMPANION / versions[pkg.COMPANION]
+        materialize(self.current, guide)
+        (m.seed / "tools/plugin-sync/codex_runtime.py").write_bytes(Path(pkg.__file__).read_bytes())
+        legacy = {n: v for n, v in versions.items() if n != pkg.COMPANION}
+        legacy[pkg.NAME] = versions[pkg.COMPANION]
+        m.publish(legacy)
+        m.catalog.write_text(json.dumps(versions))
+        self.initial = {n: (v, True) for n, v in versions.items()}
+        self.initial[pkg.COMPANION] = ("0.1.0", True)
+        m.set_installed(self.initial)
+        # One extra inventory in the existing offline CLI stub. No desktop launch.
+        workspace = """
+    if args[2:4] == ["--marketplace", "workspace-directory"]:
+        print(os.environ["WORKSPACE_JSON"])
+        sys.exit(0)
+"""
+        ls.write_exe(
+            m.bin / "codex",
+            ls.STUB.replace('    if "list" in fail:', workspace + '    if "list" in fail:'),
+        )
+        self.row = {
+            "name": pkg.NAME,
+            "marketplaceName": pkg.WORKSPACE,
+            "pluginId": pkg.NAME + "@" + pkg.WORKSPACE,
+            "version": "3.24.16",
+            "enabled": False,
+            "installed": True,
+        }
+
+    def sync(self, rows=None):
+        r = self.m.sync(
+            "codex", WORKSPACE_JSON=json.dumps({"installed": [self.row] if rows is None else rows})
+        )
+        calls = [row["args"] for row in self.m.take_calls()]
+        adds = [args[2] for args in calls if args[:2] == ["plugin", "add"]]
+        return r.returncode, adds, self.m.log("codex")[-490:]
+
+    def test_native_precedence_and_guidance_only_update(self):
+        code, adds, log = self.sync()
+        self.assertEqual(code, 0, log)
+        self.assertEqual(adds, [pkg.COMPANION + "@" + pkg.PRIMARY])
+        rec = self.m.receipt("codex-delivery.json")
+        self.assertEqual(rec["plugins"][pkg.NAME]["installed"], pkg.VERSION)
+        self.assertEqual(rec["plugins"][pkg.COMPANION]["installed"], self.versions[pkg.COMPANION])
+        # Same commit, stale success receipt. An enabled second source must still stop it.
+        self.assertEqual(self.sync([{**self.row, "enabled": True}])[:2], (1, []))
+
+    def test_missing_unknown_and_duplicate_workspace_stop_before_add(self):
+        for rows in (
+            [],
+            [self.row, self.row],
+            [{**self.row, "enabled": None}],
+            [{**self.row, "enabled": True}],
+        ):
+            with self.subTest(rows=rows):
+                code, adds, log = self.sync(rows)
+                self.assertEqual((code, adds), (1, []), log)
+                self.assertIn("split preflight", log)
+
+    def test_no_partial_conversion_downgrade_or_disabled_install(self):
+        for changes in (
+            {pkg.NAME: ("3.25.0", True)},
+            {pkg.NAME: (pkg.VERSION, False)},
+            {pkg.COMPANION: ("0.1.0", False)},
+            {pkg.COMPANION: ("80.0.0", True)},
+            {pkg.COMPANION: None},
+        ):
+            self.m.set_installed({n: v for n, v in {**self.initial, **changes}.items() if v})
+            with self.subTest(changes=changes):
+                code, adds, log = self.sync()
+                self.assertEqual((code, adds), (1, []), log)
+
+    def test_wrong_marketplace_bytes_stop_before_add(self):
+        (self.native / pkg.CATALOG).write_text("{}")
+        code, adds, log = self.sync()
+        self.assertEqual((code, adds), (1, []), log)
+        self.assertIn("split marketplace check", log)
+
+    def test_receipt_does_not_accept_version_only(self):
+        (self.current / "extra").write_text("unexpected")
+        code, adds, log = self.sync()
+        self.assertEqual((code, adds), (1, [pkg.COMPANION + "@" + pkg.PRIMARY]), log)
+        self.assertIn("split readback", log)
+        self.assertEqual(self.m.receipt("codex-delivery.json")["status"], "failed")

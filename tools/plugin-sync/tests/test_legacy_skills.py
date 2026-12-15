@@ -37,7 +37,7 @@ def legacy_text(name, rev):
 def deployed(text, name):
     """The skill-deploy render: three header lines before the closing front matter fence."""
     lines = text.split("\n")
-    end = next(i for i, l in enumerate(lines[1:], 1) if l.strip() == "---")
+    end = next(i for i, line in enumerate(lines[1:], 1) if line.strip() == "---")
     lines[end:end] = [
         "# DEPLOYED COPY (2026-08-05, skill-deploy pipeline): the canonical home is",
         f"# expert-partners-skills skills/{name}/SKILL.md. Deployed at v1.0.",
@@ -514,7 +514,7 @@ class ContinuityOwners(ls.Base, unittest.TestCase):
             )
         )
 
-    def run_migration(self, surface):
+    def run_migration(self, surface, qualified=None):
         with (
             mock.patch.dict(os.environ, self.m.env(), clear=True),
             mock.patch.dict(self.mod.DEPLOYED_SHA256, self.synthetic),
@@ -523,10 +523,29 @@ class ContinuityOwners(ls.Base, unittest.TestCase):
             args = [str(self.m.seed), str(self.m.state_dir), head, lambda line: None]
             if surface == "claude-code":
                 return self.mod.claude_migrate(*args, str(self.m.bin / "claude"), 10)
-            return self.mod.codex_migrate(*args, str(self.m.bin / "codex"), set())
+            return self.mod.codex_migrate(*args, str(self.m.bin / "codex"), set(), qualified)
 
     def receipt(self, surface):
         return self.m.receipt(surface + "-legacy-skills.json")
+
+    def test_companion_requires_unique_qualified_replacement(self):
+        state = json.loads(self.m.state.read_text())
+        rows = state["codex_plugin_skills"]
+        old = rows[0].copy()
+        qualified = {}
+        for row in rows:
+            skill = row["name"]
+            row["name"] = skill.replace("operating-doctrine:", "operating-doctrine-guidance:")
+            row["pluginId"] = "operating-doctrine-guidance@" + MK
+            qualified[skill] = row["name"]
+        rows.append(old)
+        self.m.state.write_text(json.dumps(state))
+        self.assertEqual(self.run_migration("codex", qualified)["status"], "waiting")
+        self.assertIn("ambiguous", json.dumps(self.receipt("codex")))
+        state = json.loads(self.m.state.read_text())
+        state["codex_plugin_skills"].pop()
+        self.m.state.write_text(json.dumps(state))
+        self.assertEqual(self.run_migration("codex", qualified)["status"], "ok")
 
     def test_six_helpers_retire_only_after_all_existing_owners_are_proven(self):
         for surface, mount, state in (

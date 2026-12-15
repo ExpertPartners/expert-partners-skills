@@ -1,5 +1,7 @@
 """Build review artifacts for Codex from one Git commit. Never install or enable them."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import io
@@ -150,6 +152,147 @@ def archive(files: Files) -> bytes:
     return out.getvalue()
 
 
+CATALOG = ".agents/plugins/marketplace.json"
+PAIR = "codex-plugins"
+PRIMARY = "expert-partners"
+WORKSPACE = "workspace-directory"
+
+
+def overlay(commit: str, runtime: Files, guidance: Files) -> tuple[Files, dict[str, str]]:
+    """Generate only the Codex overlay. All peer plugins stay in their original locations."""
+    legacy = json.loads(
+        subprocess.check_output(
+            ["git", "--no-replace-objects", "show", commit + ":.claude-plugin/marketplace.json"],
+            cwd=ROOT,
+        )
+    )
+    if legacy["name"] != PRIMARY or digest(runtime) != EXPECTED:
+        raise ValueError("Unexpected marketplace or unreviewed runtime")
+    rows = []
+    versions: dict[str, str] = {}
+    files: Files = {}
+    for plugin in legacy["plugins"]:
+        name = plugin["name"]
+        if (
+            not re.fullmatch("[a-z0-9-]+", name)
+            or name in versions
+            or name == COMPANION
+            or plugin["source"] != "./plugins/" + name
+            or set(plugin) - {"name", "version", "source", "description"}
+        ):
+            raise ValueError("Review unexpected plugin, loading policy or source")
+        versions[name] = plugin["version"]
+        if name == NAME:
+            if versions[name] != json.loads(guidance[MANIFEST][1])["version"]:
+                raise ValueError("Guidance release mismatch")
+            for member, tree in ((NAME, runtime), (COMPANION, guidance)):
+                versions[member] = json.loads(tree[MANIFEST][1])["version"]
+                files.update({f"{PAIR}/{member}/{p}": v for p, v in tree.items()})
+    if NAME not in versions:
+        raise ValueError("Missing original plugin")
+    for name in versions:
+        parent = PAIR if name in (NAME, COMPANION) else "plugins"
+        rows.append({"name": name, "source": {"source": "local", "path": f"./{parent}/{name}"}})
+    files[CATALOG] = (0o644, encode({"name": PRIMARY, "plugins": rows}))
+    return files, versions
+
+
+def qualified_names(runtime: Files, guidance: Files) -> dict[str, str]:
+    """Codex skill ownership mapping. No duplicate aliases or handler copies."""
+    return {
+        NAME + ":" + path.split("/")[1]: member + ":" + path.split("/")[1]
+        for member, tree in ((NAME, runtime), (COMPANION, guidance))
+        for path in tree
+        if re.fullmatch(r"skills/[^/]+/SKILL\.md", path)
+    }
+
+
+def regular_tree(root: Path) -> Files:
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Missing or indirect package")
+    files = {}
+    for path in root.rglob("*"):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError("Indirect or special package member")
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = (
+                path.stat().st_mode & 0o777,
+                path.read_bytes(),
+            )
+    return files
+
+
+def verify_catalog(root: Path, files: Files) -> None:
+    if any((root / part).is_symlink() for part in (".agents", ".agents/plugins", CATALOG)):
+        raise ValueError("Indirect native catalog")
+    if (root / CATALOG).read_bytes() != files[CATALOG][1] or regular_tree(root / PAIR) != {
+        p.removeprefix(PAIR + "/"): value for p, value in files.items() if p != CATALOG
+    }:
+        raise ValueError("Native catalog or package drift")
+
+
+def check_pair(
+    unfiltered: str, workspace: str, cache: Path, runtime: Files, guidance: Files, *, final: bool
+) -> dict[str, str]:
+    """Only an existing, single, enabled pair can take a guidance refresh.
+    The workspace may be omitted from unfiltered CLI output. Empty is unknown.
+    """
+    active: dict[str, str] = {}
+    for raw, scoped in ((unfiltered, False), (workspace, True)):
+        rows = json.loads(raw)["installed"]
+        if not isinstance(rows, list):
+            raise ValueError("Missing native inventory")
+        seen = set()
+        for row in rows:
+            name = row["name"]
+            if name not in (NAME, COMPANION):
+                continue
+            market = row["marketplaceName"]
+            key = (name, market)
+            if (
+                key in seen
+                or row["pluginId"] != f"{name}@{market}"
+                or row["installed"] is not True
+                or (scoped and market != WORKSPACE)
+            ):
+                raise ValueError("Ambiguous installed provider")
+            seen.add(key)
+            if market != PRIMARY:
+                if row["enabled"] is not False:
+                    raise ValueError("Another provider enabled or unknown")
+                continue
+            version = row["version"]
+            if row["enabled"] is not True or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                raise ValueError("Disabled or unknown pair member")
+            active[name] = version
+        if scoped and (NAME, WORKSPACE) not in seen:
+            raise ValueError(
+                "Workspace delivery unobservable. Require authoritative workspace state"
+            )
+    if set(active) != {NAME, COMPANION} or active[NAME] != VERSION:
+        raise ValueError("Legacy, partial or changed runtime requires coordinated native migration")
+    if regular_tree(cache / PRIMARY / NAME / VERSION) != runtime:
+        raise ValueError("Installed runtime differs from the reviewed package")
+    expected = json.loads(guidance[MANIFEST][1])["version"]
+    current = active[COMPANION]
+    installed = regular_tree(cache / PRIMARY / COMPANION / current)
+    if current == expected:
+        if installed != guidance:
+            raise ValueError("Guidance bytes differ at the same version")
+    else:
+        if final or tuple(map(int, current.split("."))) >= tuple(map(int, expected.split("."))):
+            raise ValueError("Incomplete refresh or guidance downgrade")
+        prior = json.loads(installed[MANIFEST][1])
+        intended = json.loads(guidance[MANIFEST][1])
+        if (
+            prior != {**intended, "version": current}
+            or any(not p.startswith("skills/") and p != MANIFEST for p in installed)
+            or qualified_names(runtime, installed) != qualified_names(runtime, guidance)
+        ):
+            raise ValueError("Guidance ownership or loading behavior changed")
+    return active
+
+
 def build(commit: str, output: Path | None = None, *, verify: bool = False) -> dict[str, object]:
     runtime, guide = split(snapshot(commit))
     fingerprint = digest(runtime)
@@ -173,6 +316,12 @@ def build(commit: str, output: Path | None = None, *, verify: bool = False) -> d
             "files_sha256": digest(files),
             "tar_sha256": hashlib.sha256(data).hexdigest(),
         }
+    result["qualified_skills"] = qualified_names(runtime, guide)
+    if output:
+        native, versions = overlay(commit, runtime, guide)
+        blobs["catalog-overlay.tar"] = archive(native)
+        result["catalog_sha256"] = hashlib.sha256(blobs["catalog-overlay.tar"]).hexdigest()
+        result["versions"] = versions
     # Treat a missing receipt as an incomplete pair. Keep it outside both bundles.
     blobs["receipt.json"] = encode(result)
     if verify:
