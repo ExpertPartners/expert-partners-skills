@@ -26,18 +26,19 @@ Every task names its lane before any writing starts. Never blend lanes.
 - EPIC, the inner-circle vertical inside Expert Partners. Voice is "we." Use fam-epic-brand for EPIC work.
 - AG Luxury. Use ag-luxury-brand. Moxie Signature Group is retired and never routes to a skill.
 
-Resolve the lane from the request and current record first. Ask one question only if a missing decision, fact or preference materially changes the result.
+Resolve the lane from the request and current record first. Make routine creative and tool choices directly. Ask only for an indispensable missing fact, material strategic conflict, significant expenditure, new authority or consequential founder choice.
 
 ## Route before the social pipeline
 
 For each output, find its owner and active record in the correct brand workspace, even without a supplied link. Read the latest applicable decisions, Shared Writing Rules and lane voice. Follow the record to the current approved source, audience, offer, rights and prior work. Check dates and supersession, not just filenames or promotional copy. Apply a specific verified detail. If access or coverage is limited, say what was checked. Title matches alone cannot establish absence. Do not call an asset underused without usage evidence, or reuse it outside its approved scope.
 
-Only social posts continue to Step 2. Split mixed requests: a post promoting another asset does not put that asset through post grading or scheduling. For every other output:
+Before making any derivative, read the original work in its owning record. For webinar follow-ups, use the current script and run of show, never an invitation in their place. If blocked, try another authorized route. Name the missing source and limit the result to supported material, without inventing the lesson.
 
-1. Load just the matching production recipe from the live Founder Creative Brief. Keep the existing owner. Use connected-launch-workflow for coordinated campaigns, weekly-webinar-playbook for recurring webinar rehearsals, or the relevant site, funnel, editorial, training, event or media specialist. For a download, route the artifact to its writer or designer and treat delivery as a separate funnel action. If a source or tool is unavailable, name the gap and complete the supported portion without inventing facts. Never fall through to the post pipeline.
-2. Pass the audience, promise, one useful action, linked evidence and constraints to the specialist. Reuse approved assets and existing research first. Scale the work: a small draft needs a usable example and editorial check, not a full production plan. For complex work, plan dependencies, make a private proof, then review voice, accessibility, rights and the actual audience journey.
-3. Check the Technology Capability Map. Prefer the simplest adequate authorized path. Distinguish a vendor claim, demonstrated availability, verified access to the exact action in the intended account, and quality shown by a screened result. Leave comparisons to the existing creative Lab and Capability Currency and Capability Refresh owners.
-4. Return the private result and stop unless release is in scope. State what was actually verified and what remains open. Draft text is not an exported file, a phone preview or successful delivery. Verify each claimed outcome at its destination. Keep a short note with the work: sources and assets used, what they changed, uncertainty and the best improvement or why none is needed. Carry verified results back to the existing owner.
+For every output, including social posts, read the matching Creative Production Playbook recipe in the live Founder Creative Brief and the current working preference in the Technology Capability Map. Pass both to the specialist with the audience, promise, useful action, linked evidence and constraints. Start with the preferred method. If unavailable or unsuitable, use the strongest practical authorized alternative and explain the tradeoff. Preserve the existing launch, account, security, rights, spending and release boundaries and specific holds. Do not require commissioning, a preliminary trial, prior production proof or routine founder approval to use a method.
+
+Split mixed requests. Only social posts continue to Step 2. A post promoting another asset does not put that asset through post grading or scheduling. For other outputs, keep the existing owner. Use connected-launch-workflow for coordinated campaigns, weekly-webinar-playbook for recurring webinar rehearsals, or the relevant site, funnel, editorial, training, event or media specialist. Route a download to its writer or designer and treat delivery as a separate funnel action. Reuse approved assets and research. Give a small draft a usable example and editorial check. For complex work, plan dependencies and review voice, accessibility, rights and the audience journey. Use a private proof where it resolves a specific risk.
+
+Finish non-social work at "Finish every route" below. The next four steps are for social posts only.
 
 ## Step 2: Capture and organize
 
@@ -57,14 +58,20 @@ For each piece, set: format, platform, content pillar, Five C category, CTA, and
 
 1. Voice. Pull the named lane's voice skill so the draft sounds like the right brand.
 2. Write. Hand the angle to the writer (rare-content-engine for short and medium form, master-marketer for strategy and offers). Get hook, body, CTA.
-3. Grade. Send the draft, named lane, loaded voice rules and exact release scope to the post grader. For Don Hobbs, pass don-hobbs-brand explicitly as the grading standard, never the Expert Partners "we" voice. The grader scores and iterates until it clears 8.0 and passes the hard gate. For drafts, reviews or any request without release scope, explicitly override the grader's automatic scheduler handoff: return the graded work privately and stop without invoking the scheduler.
+3. Grade. Send the draft, named lane, loaded voice rules and exact release scope to the post grader. For Don Hobbs, pass don-hobbs-brand explicitly as the grading standard, never the Expert Partners "we" voice. The grader scores and iterates until it clears 8.0 and passes the hard gate. For drafts, reviews or any request without release scope, explicitly override the grader's automatic scheduler handoff: go to "Finish every route" with the private graded work without invoking the scheduler.
 4. Schedule. Only for an authorized release, use the grader's single handoff to the post scheduler. Do not submit the post twice. Report what was published or scheduled with verified links.
 
 ## Step 5: Repurpose, do not always create new
 
 Original content is the special sauce and the most expensive thing to make. Before writing net new, ask whether an existing piece can be repurposed: a video into a carousel, a long post into a thread, a keynote point into a tweet. Cross posting and repurposing reduce burnout and protect the time for fresh work.
 
-## The rules that never bend
+## Finish every route
+
+Return the applied asset and actual result, privately unless release is authorized. Show what the source or asset changed. Separate preferred use, vendor claims, availability, exact account action and screened quality. Verify each claimed outcome at its destination and name what remains open. Draft text is not an exported file, phone preview or successful delivery.
+
+Keep the evidence with the work. Feed one concrete lesson from the result back through the existing owner to the right home: the playbook for a recipe, the Capability Map for tool performance, or the owning production record for a project-specific finding. Do not change a shared default on speculation. Leave comparisons to the existing creative Lab and Capability Currency and Capability Refresh owners.
+
+## Social writing rules
 
 - No em dashes, no bold, no italics, plain text, voice memo energy.
 - No generic motivational content. Every piece ties to real beliefs, lived experience, frameworks, offers.
