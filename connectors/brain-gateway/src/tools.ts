@@ -87,7 +87,7 @@ export const TOOLS: ToolDef[] = [
 			max_rows: z.number().int().min(1).max(MAX_PAGE_ROWS).optional().describe(`Row mode only. Rows fetched per page, default ${DEFAULT_PAGE_ROWS}. A page may cover fewer rows to fit max_chars.`),
 			cursor: z.string().min(1).max(CURSOR_MAX_LENGTH).optional().describe("Row mode only. The cursor from the previous row page, with the same sheet. Not with offset or start_row."),
 		}),
-		run: async (a, r, scopes) => r.read(inScope(scopes, a.scope), a.id, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, a.folder, a.sheet, a.expect_version, a.expect_content, a.queries),
+		run: async (a, r, scopes) => r.read(inScope(scopes, a.scope), a.id, a.offset ?? 0, a.max_chars ?? DEFAULT_PAGE_CHARS, a.folder, a.sheet, a.expect_version, a.expect_content, a.queries, true),
 	},
 	{
 		name: "decisions",
