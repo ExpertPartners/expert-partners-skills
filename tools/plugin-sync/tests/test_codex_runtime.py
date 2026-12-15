@@ -227,6 +227,80 @@ class Delivery(unittest.TestCase):
         adds = [args[2] for args in calls if args[:2] == ["plugin", "add"]]
         return r.returncode, adds, self.m.log("codex")[-490:]
 
+    def test_catalog_identity_includes_modes_and_rejects_links(self):
+        head = self.m.head()
+        source = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=pkg.ROOT, text=True
+        ).strip()
+        runtime, guidance = pkg.split(pkg.snapshot(source))
+        overlay, _ = pkg.overlay(source, runtime, guidance)
+        pkg.verify_catalog(self.native, overlay)
+        hook = self.native / pkg.PAIR / pkg.NAME / "hooks/native_save.py"
+        hook.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "drift"):
+            pkg.verify_catalog(self.native, overlay)
+        moved = hook.rename(self.m.root / "other-hook")
+        moved.chmod(0o644)
+        hook.symlink_to(moved)
+        with self.assertRaisesRegex(ValueError, "Indirect"):
+            pkg.verify_catalog(self.native, overlay)
+        catalog = self.native / pkg.CATALOG
+        prior = catalog.rename(self.m.root / "other-catalog")
+        catalog.symlink_to(prior)
+        with self.assertRaisesRegex(ValueError, "Indirect"):
+            pkg.verify_catalog(self.native, overlay)
+        self.assertEqual(self.m.head(), head)
+
+    def test_pair_requires_exact_bytes_and_unchanged_ownership(self):
+        source = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=pkg.ROOT, text=True
+        ).strip()
+        runtime, guidance = pkg.split(pkg.snapshot(source))
+
+        def status(members, *, final=True, workspace=None):
+            rows = [
+                {
+                    **self.row,
+                    "marketplaceName": pkg.PRIMARY,
+                    "name": name,
+                    "pluginId": name + "@" + pkg.PRIMARY,
+                    "version": version,
+                    "enabled": True,
+                }
+                for name, version in members.items()
+            ]
+            return pkg.check_pair(
+                json.dumps({"installed": rows}),
+                json.dumps({"installed": [self.row] if workspace is None else workspace}),
+                self.cache.parent,
+                runtime,
+                guidance,
+                final=final,
+            )
+
+        current = {name: self.versions[name] for name in (pkg.NAME, pkg.COMPANION)}
+        previous = {**current, pkg.COMPANION: "0.1.0"}
+        self.assertEqual(status(current), current)
+        self.assertEqual(status(previous, final=False), previous)
+        with self.assertRaisesRegex(ValueError, "Incomplete refresh"):
+            status(previous)
+        for workspace in ([], [self.row, self.row], [{**self.row, "enabled": True}], {}):
+            with self.subTest(workspace=workspace), self.assertRaises(ValueError):
+                status(current, workspace=workspace)
+        with self.assertRaisesRegex(ValueError, "partial"):
+            status({pkg.NAME: pkg.VERSION})
+        materialize(
+            self.cache / pkg.COMPANION / "0.1.0", {"skills/extra/SKILL.md": (0o644, b"extra")}
+        )
+        with self.assertRaisesRegex(ValueError, "ownership"):
+            status(previous, final=False)
+        (self.current / pkg.MANIFEST).write_text("{}")
+        with self.assertRaisesRegex(ValueError, "Guidance bytes"):
+            status(current)
+        (self.cache / pkg.NAME / pkg.VERSION / "hooks/native_save.py").write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "runtime differs"):
+            status(current)
+
     def test_native_precedence_and_guidance_only_update(self):
         code, adds, log = self.sync()
         self.assertEqual(code, 0, log)
