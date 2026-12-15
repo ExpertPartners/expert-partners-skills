@@ -8,6 +8,27 @@ ROOT = Path(__file__).resolve().parents[3] / "plugins/content-engines/skills"
 
 
 class ContentSourceContractTest(unittest.TestCase):
+    def test_media_handoff_distinguishes_leads_from_verified_moments(self):
+        coach = (ROOT / "content-coach/SKILL.md").read_text()
+        media = coach.split("### When the work needs existing media")[1].split(
+            "### Route each output"
+        )[0]
+        for clause in (
+            "Inventory titles and paths are leads",
+            "authorized existing transcript",
+            "surrounding passage",
+            "neither confirms nor rules out speech",
+            "whole-select match",
+            "source asset and version IDs",
+            "source in and exclusive out",
+            "time base",
+            "permitted use",
+            "capture date",
+            "dated offers, statistics, property claims and platform advice",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, media)
+
     def test_derivative_entries_reuse_the_active_route(self):
         voices = ROOT.parents[1] / "brand-voice/skills"
         for name in (
