@@ -1,7 +1,7 @@
 {
   "schema": "skill-map/v1",
   "generatedFrom": {
-    "eps": "d754b20d0ca34179300bf0c779698ed770d29093"
+    "eps": "176b2d8a5d3a63a8c34e263fe5eea80605e2fd51"
   },
   "zones": [
     "surfaces",
@@ -108,17 +108,17 @@
       "calls": [],
       "defersTo": [],
       "brandScope": [],
-      "subtitle": "no advice-only endings",
+      "subtitle": "insight leads to execution",
       "renderNote": null,
       "layout": {
-        "x": 909.5,
+        "x": 905.5,
         "y": 2018,
-        "width": 192,
+        "width": 200,
         "height": 63,
         "rectHeight": 48,
         "annotationHeight": 15,
         "subtitleLines": [
-          "no advice-only endings"
+          "insight leads to execution"
         ]
       }
     },
