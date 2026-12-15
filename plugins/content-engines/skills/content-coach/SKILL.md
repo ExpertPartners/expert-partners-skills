@@ -1,6 +1,6 @@
 ---
 name: content-coach
-description: Route any content request, even vague ones like "I don't know what to post," "make content from these photos," "let's batch this week," or "help me with my calendar." Use when asked to design, make, review, revise, repurpose or launch creative work, including downloads, presentations, websites, email, training, shows and video. Resolve the brand, current sources and intended outcome. Direct each deliverable to its existing specialist. Only social posts use the post grading and scheduling pipeline.
+description: Route any content request, even vague ones like "I don't know what to post," "make content from these photos," "let's batch this week," or "help me with my calendar." Use when asked to find footage, sound or stills, or to design, make, review, revise, repurpose or launch creative work, including downloads, presentations, websites, email, training, shows and video. Resolve the brand, current sources and intended outcome. Direct each deliverable to its existing specialist. Only social posts use the post grading and scheduling pipeline.
 # --- skill-map metadata (zone, tier, status required -- ruling 14) ---
 # Imported verbatim 2026-10-13 from the claude.ai Organization library (hand upload) so it syncs from the marketplace.
 tier: plugin
@@ -36,13 +36,24 @@ Before making any derivative, read the original work in its owning record. For w
 
 For every output, including social posts, read the matching Creative Production Playbook recipe in the live Founder Creative Brief and the current working preference in the Technology Capability Map. Pass both to the specialist with the audience, promise, useful action, linked evidence and constraints. Start with the preferred method. If unavailable or unsuitable, use the strongest practical authorized alternative and explain the tradeoff. Preserve the existing launch, account, security, rights, spending and release boundaries and specific holds. Do not require commissioning, a preliminary trial, prior production proof or routine founder approval to use a method.
 
+### When the work needs existing media
+
+Before handing off any output, including a social post or a new cut, apply the Brief's “Aspect operating guide for creative requests” and the Capability Map's “Aspect evidence and operating limits” whenever the work needs footage, sound, stills or repurposed media. The requester need not name a tool.
+
+- Match the brief's brand and use to the authorized team and asset set. Check this environment's connected identity and effective permissions. List only approved folders through the last page and filter hits to those assets before opening anything. Keep dated documentation, MCP schema, plan entitlements and observed pilot results distinct. None proves another account's access or isolation.
+- If access is missing or indexing incomplete, use only the inventory and timecoded notes permitted here. Return private candidates to the production owner in the existing record. Flag unverified matches for owner review rather than switching accounts or claiming playback.
+- For timed media, watch or listen in context. Verify the exact version, source in and exclusive out against the master, following the edit map for retimed or assembled cuts. For stills verify the original and version. Send asset and version IDs, applicable source intervals, fit, rights status and the next permitted option. Owner records control usage, not tags or rankings. Exclude held or unverified material from the edit.
+- Keep the screened set private with its existing custodian. Do not expand it, substitute withheld assets, connect Drive, grant access, spend, enroll biometrics, train, share publicly or release through this route.
+
+### Route each output
+
 Split mixed requests. Only social posts continue to Step 2. A post promoting another asset does not put that asset through post grading or scheduling. For other outputs, keep the existing owner. Use connected-launch-workflow for coordinated campaigns, weekly-webinar-playbook for recurring webinar rehearsals, or the relevant site, funnel, editorial, training, event or media specialist. Route a download to its writer or designer and treat delivery as a separate funnel action. Reuse approved assets and research. Give a small draft a usable example and editorial check. For complex work, plan dependencies and review voice, accessibility, rights and the audience journey. Use a private proof where it resolves a specific risk.
 
 Finish non-social work at "Finish every route" below. The next four steps are for social posts only.
 
 ## Step 2: Capture and organize
 
-If the request starts from raw material, source it first.
+If the request starts from raw material, source it first. Use only material cleared for that use and destination, including any external processing.
 
 - Photos, screenshots, or a folder: analyze them, pull the story or proof out of each.
 - A URL, video, or long text: extract the core with the Blotato source tool or by reading it directly.
