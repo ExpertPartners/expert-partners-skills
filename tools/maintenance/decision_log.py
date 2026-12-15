@@ -242,9 +242,14 @@ def capture_plan(current, event, today, actor):
     text = entry_text(event, today, actor)
     fields = text.splitlines()
     key, scope, source = map(normalize, fields[1:4])
+    if not current.startswith("Decision Log\n") or not current.endswith("\n"):
+        raise ValueError("expected native Decision Log")
     start = current.index("\n") + 1
     if current[start:].strip():
         spans = frames(current)
+        # Keep archive links and instructions in the undated preamble. Moving
+        # them into a new decision changes its scope and prevents retirement.
+        start = spans[0][1]
         for _, a, b in spans:
             chunk = current[a:b]
             lines = {normalize(line) for line in chunk.splitlines()}
@@ -256,7 +261,10 @@ def capture_plan(current, event, today, actor):
                 return None
             if source in lines or normalize(event["decision"]) in normalize(chunk):
                 raise ValueError("existing source or clause requires reconciliation")
-    if units(current) + units(text) > ACTIVE_LIMIT:
+    # Enforce the same size as the weekly Drive plain-text export. The
+    # required final Docs newline is omitted and internal breaks are CRLF.
+    projected = units(current) + units(text) + current.count("\n") + text.count("\n") - 2
+    if projected > ACTIVE_LIMIT:
         raise ValueError("archive before capture")
     return start, start, text
 
@@ -484,8 +492,12 @@ def retire_preserved(api, doc_id, archive_id, rules_id, pins, today, *, apply=Fa
     return _commit(api, doc_id, snapshot, edits)
 
 
-def weekly(api, archive_id, expected, today, log_id, rulebook_id, review_id, *, retire=False):
+def weekly(
+    api, archive_id, expected, today, log_id, rulebook_id, review_id, *, retire=False, preview=False
+):
     """Read each complete export between two matching source-version sets."""
+    if preview and retire:
+        raise ValueError("preview is read-only")
     targets = (log_id, archive_id, rulebook_id, review_id)
     if (
         any(not re.fullmatch(r"[a-zA-Z0-9_-]+", key) for key in targets)
@@ -540,7 +552,7 @@ def weekly(api, archive_id, expected, today, log_id, rulebook_id, review_id, *, 
         report["review"].append("review_missing_current_digest")
     if expected not in pins:
         report["review"].append("review_missing_archive_digest")
-    if retire:
+    if retire or preview:
         if current != frozen or not report["review_mentions_live_digest"]:
             raise ValueError("requires matching reviewed preimage")
 
@@ -552,7 +564,7 @@ def weekly(api, archive_id, expected, today, log_id, rulebook_id, review_id, *, 
             for fid, value in ((log_id, current), (archive_id, frozen), (rulebook_id, rules))
         }
         result = retire_preserved(
-            api, log_id, archive_id, rulebook_id, pins_by_id, today, apply=True
+            api, log_id, archive_id, rulebook_id, pins_by_id, today, apply=retire
         )
         report["rotation"] = result
         report["live_mutations"] = result["live_mutations"]
@@ -579,7 +591,13 @@ def main():
     parser.add_argument("--archive-sha256", required=True)
     for kind in ("log", "review", "rulebook"):
         parser.add_argument("--" + kind + "-id", required=True)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--preview-retirement",
+        action="store_true",
+        help="Check the locked snapshot, authority and eligibility without writing",
+    )
+    mode.add_argument(
         "--retire-preserved",
         action="store_true",
         help="Only after release, move exact preserved entries already carried in the Rulebook",
@@ -596,6 +614,7 @@ def main():
             args.rulebook_id,
             args.review_id,
             retire=args.retire_preserved,
+            preview=args.preview_retirement,
         )
     except RuntimeError:
         print(json.dumps(dict(error="reconcile_before_retry", complete=False, live_mutations=None)))

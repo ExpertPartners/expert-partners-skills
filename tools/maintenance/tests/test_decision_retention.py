@@ -125,6 +125,29 @@ class Safety(unittest.TestCase):
         self.assertEqual(dl.capture(api, "active", "v2", variant, DAY, ACTOR)["live_mutations"], 0)
         self.assertEqual(len(api.writes), 1)
 
+    def test_capture_preserves_intro_and_keeps_entry_separate(self):
+        intro = TITLE + "Read related decisions. 🧭\nReference to the archive.\n"
+        api = Adapter(intro + OLD)
+        dl.capture(api, "active", "v1", EVENT, DAY, ACTOR)
+        self.assertEqual(api.body["active"], intro + NEW + OLD)
+        self.assertEqual(dl.frames(api.body["active"])[0][1:], (len(intro), len(intro + NEW)))
+        self.assertEqual(dl.capture(api, "active", "v2", EVENT, DAY, ACTOR)["live_mutations"], 0)
+        self.assertEqual(len(api.writes), 1)
+
+    def test_capture_limits_actual_export_at_exact_boundary(self):
+        def exported(text):
+            return dl.units(text[:-1].replace("\n", "\r\n"))
+
+        size = dl.ACTIVE_LIMIT - exported(TITLE + NEW + OLD + "\n")
+        at_limit = TITLE + OLD + "a" * size + "\n"
+        api = Adapter(at_limit)
+        dl.capture(api, "active", "v1", EVENT, DAY, ACTOR)
+        self.assertEqual(exported(api.body["active"]), dl.ACTIVE_LIMIT)
+        api = Adapter(at_limit[:-1] + "a\n")
+        with self.assertRaisesRegex(ValueError, "archive before capture"):
+            dl.capture(api, "active", "v1", EVENT, DAY, ACTOR)
+        self.assertFalse(api.writes)
+
     def test_non_decisions_do_not_write(self):
         for changes in [
             dict(visibility="private"),
@@ -260,6 +283,11 @@ class Safety(unittest.TestCase):
 
         args = (call, "frozen", dl.sha(source), DAY, "active", "rules", "review")
         self.assertEqual(dl.weekly(*args)["live_mutations"], 0)
+        self.assertFalse(api.writes)
+        report = dl.weekly(*args, preview=True)
+        self.assertEqual(report["rotation"], dict(eligible=1, live_mutations=0))
+        with self.assertRaisesRegex(ValueError, "read-only"):
+            dl.weekly(*args, preview=True, retire=True)
         self.assertFalse(api.writes)
         self.assertEqual(dl.weekly(*args, retire=True)["live_mutations"], 1)
         self.assertEqual(api.body["active"], TITLE + NEW)
