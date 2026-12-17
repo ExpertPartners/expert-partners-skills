@@ -21,6 +21,8 @@ platform.claude.com docs release notes, support.claude.com release notes, code.c
 
 Then check the sources specific to this project's specialty: the docs, changelogs, and release notes of the actual software and tools that specialist leverages. The calling project names its tools.
 
+For learned products in this specialty, include the Technology Capability Map's dated routes, actual assignment feedback and any existing Bench observations. Compare release notes, pricing, plan entitlements and integration changes against Capability Watch and the Capability Refresh Changelog. Pass only material differences with dated links to learn-this for the affected routes, not a fresh intake or another sweep. Supply the delta to the existing capability-currency record owner once.
+
 Output:
 - Summarize what changed in the last month.
 - Update the project's reference file with anything new and relevant.
