@@ -172,6 +172,23 @@ class TimeDoctorRouting(HookCase):
             )
         )
 
+    def test_m2_runtime_recheck_uses_bare_tool_name(self):
+        # browser_jobs.py on the M2 calls decide() with the bare MCP tool name.
+        screen = "https://2.timedoctor.com/screencasts"
+        self.assertIn(
+            "Never override a denial", self.assertAllowed(self.run_hook(screen, "browser_navigate"))
+        )
+        for url in (
+            screen + "?user=1",
+            "https://2.timedoctor.com/",
+            "https://2.timedoctor.com/settings",
+        ):
+            self.assertDenied(self.run_hook(url, "browser_navigate"))
+        for tool in ("browser_tabs", "browser_run_code_unsafe"):
+            self.assertDenied(
+                self.run_hook(screen, tool, {"url": screen, "code": f"page.goto('{screen}')"})
+            )
+
     def test_no_domain_or_tool_exception(self):
         base = "https://2.timedoctor.com/"
         for path in ("", "api/users", "settings", "dashboard?next=/settings", "dashboard/../edit"):
@@ -596,7 +613,7 @@ class FounderOverrides(HookCase):
             "https://app.leadconnectorhq.com/v2/location/abc/form-builder-v2/xyz",
             "https://app.leadconnectorhq.com/v2/location/abc/survey-builder-v2/xyz",
             f"https://{self.GHL}/v2/location/abc/media-library",
-            f"https://app.leadconnectorhq.com/v2/location/abc/sites/builder",
+            "https://app.leadconnectorhq.com/v2/location/abc/sites/builder",
         )
         for url in cases:
             with self.subTest(url=url):
