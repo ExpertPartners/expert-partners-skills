@@ -55,7 +55,7 @@ Before handing off any output, including a social post or a new cut, apply the B
 - Send the production owner the source asset and version IDs, applicable source intervals and time base, capture date if known, evidence and fit. Identify the speaker where relevant, owner, rights status, permitted use and next permitted option from owner records, not tags or rankings. Include links or transcript excerpts only within the audience's existing permissions. Exclude held or unverified material from the edit.
 - Keep the screened set private with its existing custodian. Do not expand it, substitute withheld assets, connect Drive, grant access, spend, enroll biometrics, train, share publicly or release through this route.
 
-For an ordinary request to find authentic footage for a seller video, run that scoped Aspect search directly. Match the actual subject and scene to the brief, not just a property keyword. Return relevant source IDs, verified timecodes and usage status to the existing private production brief. If nothing qualifies, state what was searched, what footage is missing and what could not be verified. Preserve masters and holds. Do not start ingestion, a pilot or migration.
+For an ordinary request to find authentic footage for a seller video, run that scoped Aspect search directly. Match the actual subject and scene to the brief, not just a property keyword. Give the production owner the full handoff above, including relevant source IDs, verified timecodes and usage status, in the existing private production brief. If nothing qualifies, state what was searched, what footage is missing and what could not be verified. Preserve masters and holds. Do not start ingestion, a pilot or migration.
 
 ### Route each output
 
