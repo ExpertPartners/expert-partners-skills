@@ -44,6 +44,8 @@ Sweep every head every run. For each head, compare live state against the baseli
 
 3. Estate-relevant AI developments. Security advisories first, per the LiteLLM CVE precedent, check advisories (GitHub Security Advisories, osv.dev) against the packages the estate actually runs before reporting exposure, and report not-exposed findings on the record too. Then the named ecosystem pieces, Graphiti and FalkorDB (the keeper), Langfuse (the estate runs Langfuse Cloud), [HighLevel’s operational MCP](https://marketplace.gohighlevel.com/docs/other/mcp/), [Marketplace Developer MCP](https://marketplace.gohighlevel.com/docs/2023-02-21/sdk/marketplace-cli/mcp/) and [workflow API](https://marketplace.gohighlevel.com/docs/ghl/workflows/workflows/), and any AI development material enough to change estate doctrine or open a capability the estate should act on.
 
+Within head 3 include learned products from the Technology Capability Map and specialty deltas from capability-refresh. Compare releases, pricing, entitlements and integrations against Capability Watch and the latest Capability Refresh Changelog entry for each product. Use dated vendor evidence, real assignment feedback and existing Bench observations. Separate announcements from enabled access and actual use. Carry forward unchanged baselines. Include material deltas in the snapshot and dated entry below; apply learn-this only to affected routes not already updated, without starting another sweep.
+
 ## Outputs per run, all five, every run
 
 1. Overwrite the Capability Watch Doc (Company Core [HQ-BB]) with the current-state snapshot, updating the Last refreshed date. The watch Doc is current state, the changelog is history.
