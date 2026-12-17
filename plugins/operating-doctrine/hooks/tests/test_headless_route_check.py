@@ -178,7 +178,11 @@ class TimeDoctorRouting(HookCase):
         self.assertIn(
             "Never override a denial", self.assertAllowed(self.run_hook(screen, "browser_navigate"))
         )
-        for url in (screen + "?user=1", "https://2.timedoctor.com/", "https://2.timedoctor.com/settings"):
+        for url in (
+            screen + "?user=1",
+            "https://2.timedoctor.com/",
+            "https://2.timedoctor.com/settings",
+        ):
             self.assertDenied(self.run_hook(url, "browser_navigate"))
         for tool in ("browser_tabs", "browser_run_code_unsafe"):
             self.assertDenied(
@@ -609,7 +613,7 @@ class FounderOverrides(HookCase):
             "https://app.leadconnectorhq.com/v2/location/abc/form-builder-v2/xyz",
             "https://app.leadconnectorhq.com/v2/location/abc/survey-builder-v2/xyz",
             f"https://{self.GHL}/v2/location/abc/media-library",
-            f"https://app.leadconnectorhq.com/v2/location/abc/sites/builder",
+            "https://app.leadconnectorhq.com/v2/location/abc/sites/builder",
         )
         for url in cases:
             with self.subTest(url=url):
