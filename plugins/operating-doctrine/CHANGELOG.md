@@ -1,3 +1,6 @@
+## 3.25.6 - 2026-12-17
+
+Scope Chrome generation discovery to the current macOS user so another signed-in user's browser cannot block owned-window cleanup. Preserve refusal when the current user has multiple unresolved Chrome processes.
 ## 3.25.5 - 2026-12-17
 
 Keep text-only reads and messages out of browser ownership tracking. Bind job IDs only from actual browser-start events, never wrapper output or status lookups. Complete sessions with no durable owned artifacts without consulting Chrome, while retaining reconciliation for owned jobs and pending opens.
