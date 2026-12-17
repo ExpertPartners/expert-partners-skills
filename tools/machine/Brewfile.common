@@ -1,0 +1,17 @@
+# Shared Mac recipe for every AI workstation (Allison M4 and Ember M2).
+# Apply with: brew bundle --file=tools/machine/Brewfile.common
+# Check with: tools/machine/check.sh
+
+# Command-line tools every AI agent expects
+brew "gh"
+brew "jq"
+brew "ripgrep"
+brew "gitleaks"
+brew "actionlint"
+brew "python@3.12"
+brew "node"
+brew "gemini-cli"
+
+# Secrets and Google Cloud
+cask "1password-cli"
+cask "gcloud-cli"
