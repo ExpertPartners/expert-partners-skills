@@ -29,6 +29,14 @@ After process exit and a matching event, `--once` claims the assignment under th
 
 Private `state.json` retains checkpoint, binding digest, stable claim, attempt counts, status, next action and trigger, observed recovery and verified digest under `sha256(assignment)|recovery|checkpoint`. Heartbeat exposes only the recovery status. Use `--stop` before rollback, remove the binding and restore prior code retaining the ledger. Never reset the assignment ID to force a retry.
 
+### Claude enrollment
+
+The runtime owner stages `claude_continuation.py`, `claude_follow_through.py` and the vetted assignment verifier privately alongside the existing `~/.config/flight-controller/config.json`. The controller installer does not deploy these files. Do not replace an adapter while an assignment is bound: registration pins its exact bytes. Keep the existing timer and private state directory.
+
+Use an absolute private assignment folder under `~/workspace` with an empty private `delivery/` directory. In `owner.json` include the checkpoint fields above plus `owner_record` (HTTPS), `session_id` (original Claude UUID), `origin_pid`, `organization`, `account_sha256` (lowercase email digest), `output_format`, `event`, `verifier` (local Python filename), `input_files` (including `sources.md` and `continuity.md`), `dependency` and `artifact` filenames. Keep all assignment data outside the repository.
+
+Run `python3.12 -I -B ~/.config/flight-controller/claude_continuation.py register /absolute/workspace` before exit. The dependency owner uses `signal` with the same workspace after the dependency returns. The adapter checks pinned source files, signed-in identity and holds. The assignment verifier receives empty stdin for readiness and actual output bytes for verification. Return JSON with `ready: true` for the probe and `verified: true` with a nonempty `observation` for verified output. Use `retire` only after verified delivery. A local `HOLD` or `DENIED` prevents further work. Never use a second timer.
+
 ## What a check does
 
 1. Reads the session, its children (with native prompt state) and its recent messages.
