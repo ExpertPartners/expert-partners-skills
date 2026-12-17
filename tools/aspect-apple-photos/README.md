@@ -19,6 +19,8 @@ Native completion requires a matched private destination, original download hash
 
 Genuine new iPhone photo/video arrival, edit propagation, real scheduled no-repeat and interruption acceptance remain separate from synthetic tests or historical-photo proof. No automatic cloud hydration is implemented.
 
+Production/backfill scale is not validated. Original readbacks currently share the CLI's 120-second timeout, and exact-name recovery pages through the destination folder. Large originals or large folders can exceed the intended scan interval. Verify size-aware download behavior and supported exact-name lookup before activating those workloads.
+
 ## Private configuration
 
 Use absolute paths. Keep configuration, source identifiers, credentials and media outside Git.
