@@ -274,6 +274,21 @@ receipt.chmod(0o600)
         )
         self.check_cli("delivery_mismatch", 1)
 
+    def test_reused_pid_does_not_block(self):
+        self.binding.update(origin_pid=os.getpid(), origin_started_at="Thu Jan  1 00:00:01 1970")
+        self.ready()
+        self.check_cli("verified")
+
+    def test_missing_executable_does_not_claim(self):
+        self.ready()
+        link = self.root / "python"
+        self.binding["runner"][0] = str(link)
+        self.check_cli("runner_unavailable", 1)
+        entry = next(iter(self.make(FakeApi()).state["ledger"].values()))
+        self.assertNotIn("claim", entry)
+        link.symlink_to(sys.executable)
+        self.check_cli("verified")
+
     def test_denial_persists(self):
         self.ready()
         self.binding["runner"] = [sys.executable, "-c", "raise SystemExit(77)"]

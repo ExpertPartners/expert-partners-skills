@@ -11,6 +11,7 @@ import os
 import platform
 import pwd
 import re
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -173,6 +174,13 @@ def main():
             job["inputs"] = {n: digest(base / n) for n in names}
             job["verifier_sha256"] = digest(ROOT / job["verifier"])
             job["adapter_sha256"] = digest(ADAPTER)
+            started = subprocess.run(
+                ["/bin/ps", "-p", str(job["origin_pid"]), "-o", "lstart="],
+                capture_output=True,
+                text=True,
+                env={"LC_ALL": "C", "TZ": "UTC"},
+            )
+            insist(started.returncode == 0 and started.stdout.strip(), "Register before exit")
             write(cp, job)
             binding = {
                 "checkpoint": str(cp),
@@ -181,6 +189,7 @@ def main():
                 "account": pwd.getpwuid(os.getuid()).pw_name,
                 "event": job["event"],
                 "origin_pid": job["origin_pid"],
+                "origin_started_at": started.stdout.strip(),
                 "runner": [sys.executable, "-I", "-B", str(ADAPTER)],
                 "artifact": str(folder / job["artifact"]),
                 "delivery": str(folder / "receipt.json"),

@@ -585,9 +585,13 @@ class Controller:
         if dry_run:
             return "dry_run"
         _, entry = self.entry(assignment, "recovery", "checkpoint")
-        if entry.get("binding", pin) != pin:
+        if entry.get("binding", pin) != pin and (
+            "claim" in entry
+            or entry.get("status") != "runner_unavailable"
+            or checkpoint != entry.get("checkpoint")
+        ):
             return "binding_changed"
-        if "binding" not in entry:
+        if entry.get("binding") != pin:
             entry.update(binding=pin, checkpoint=checkpoint, runs=0, checks=0)
             self.save_state()
 
@@ -648,8 +652,23 @@ class Controller:
                 os.kill(pid, 0)
             except ProcessLookupError:
                 pass
+            except PermissionError:
+                # A denied signal probe alone cannot establish process exit.
+                return record("origin_unknown", "check_origin_on_tick")
             else:
-                return record("origin_running", "wait_for_exit")
+                started = binding.get("origin_started_at")
+                if not started:
+                    return record("origin_running", "wait_for_exit")
+                current = subprocess.run(
+                    ["/bin/ps", "-p", str(pid), "-o", "lstart="],
+                    capture_output=True,
+                    text=True,
+                    env={"LC_ALL": "C", "TZ": "UTC"},
+                )
+                if current.returncode or not current.stdout.strip():
+                    return record("origin_unknown", "check_origin_on_tick")
+                if current.stdout.strip() == started:
+                    return record("origin_running", "wait_for_exit")
             if not os.path.lexists(proof):
                 return record("waiting", "wait_for_event")
             try:
@@ -658,6 +677,9 @@ class Controller:
                 return record("trigger_mismatch", "wait_for_bound_event")
         elif entry["checks"] >= 3:
             return record("reconcile_exhausted", "owner_reconcile")
+        runner = Path(binding["runner"][0])
+        if not runner.is_file() or not os.access(runner, os.X_OK):
+            return record("runner_unavailable", "check_installation_on_tick")
         if self.stopped():
             return "stopped"
         # The claim survives ambiguous exits. Only explicit no-effect confirmation
