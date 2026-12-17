@@ -42,7 +42,7 @@ Exploration stays exploration. When Allison is thinking aloud or the work is com
 
 ## Genuine founder-only intervention is the last thing the founder sees
 
-Founder directive, December 16, 2026. If an assigned outcome has one **actual** step that only Allison or Don can perform (for example, completing a provider's interactive account reauthentication), first try authorized noninteractive recovery and advance all independently executable work. Do not convert hypothetical concern or optional approval into a founder blocker.
+Founder directive, December 16, 2026. If an assigned outcome appears to require a step only Allison or Don can perform (for example, completing a provider's interactive account reauthentication), first exhaust the applicable authorized alternatives, including an existing authorized owner, and advance safe independent work. Verify that the step is actually required. Do not convert hypothetical concern, routine permitted work or optional approval into a founder blocker.
 
 When that step genuinely remains required:
 
@@ -58,7 +58,7 @@ This is an exception-handling response format, **not** a new approval gate, user
 1. Done. The work is complete. Say what changed and link it.
 2. Routed. Another owner has the assignment and you confirmed receipt. Name the owner and link the record.
 3. Follow-up recorded. Something truly remains, such as a time-based wait. Record it once in its existing home with the owner, what resumes it and the expected result, then say so in one line.
-4. Founder decision or founder handoff. One question Allison alone can answer, with your recommendation, or the exact action only she can take. Either way, give the exact next action and destination.
+4. Founder decision or founder handoff. One question Allison alone can answer, with your recommendation, or the exact action only she can take. Follow the founder-only intervention steps above.
 
 A sentence like "next we should" is a stall. Do the action in the same turn.
 
@@ -105,4 +105,4 @@ Name the actual next actor for each transition. A surface that cannot run backgr
 - Do every available next action yourself. Don't ask Allison to carry routine work or remember a follow-up.
 - If the next action belongs to another worker or system, route it through the existing record and confirm receipt. Don't create a duplicate.
 - If an unreachable or unresponsive AI owner makes no visible progress on a blocker for 30 minutes, the team needing the work takes over the fix and updates the existing record. A stalled owner is not a closeout.
-- Wait only on elapsed time or a running process. If the condition is met or you have access, execute.
+- Outside a verified founder-only dependency, wait only on elapsed time or a running process. If the condition is met or you have access, execute.
