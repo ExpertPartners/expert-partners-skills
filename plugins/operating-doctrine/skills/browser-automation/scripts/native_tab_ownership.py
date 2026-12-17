@@ -335,7 +335,7 @@ def session_has_artifacts(config, owner):
             for item in value["windows"].values()
         ) or any(item["session_id"] == owner for item in value.get("pending_opens", {}).values()):
             return True
-    for path in (Path(config["state_dir"]) / "owners").glob("*.json"):
+    for path in (Path(config["state_dir"]).expanduser() / "owners").glob("*.json"):
         if json.loads(path.read_text())["session_id"] == owner:
             return True
     return False

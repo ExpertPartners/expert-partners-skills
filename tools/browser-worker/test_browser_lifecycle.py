@@ -299,7 +299,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse((hook.marker_dir() / "text-reader").exists())
 
     def test_no_job_stop_clears_only_its_marker_without_browser_generation(self):
-        import native_tab_ownership as native
+        native = load("native_tab_ownership")
 
         with tempfile.TemporaryDirectory() as root:
             config = {"state_dir": root, "relay_v2": {"present": True}}
@@ -312,7 +312,10 @@ class LifecycleTests(unittest.TestCase):
                 lifecycle.terminal(root, request["session_id"], request["event"])
                 return lifecycle.sweep(config, request["session_id"])
 
-            with patch.object(native, "generation", side_effect=RuntimeError("ambiguous")):
+            with (
+                patch.object(native, "backend", return_value=object()),
+                patch.object(native, "generation", side_effect=RuntimeError("ambiguous")),
+            ):
                 hook.handle({"session_id": "text-reader", "hook_event_name": "Stop"}, dispatch)
             self.assertFalse(marker.exists())
             self.assertTrue(peer.exists())
