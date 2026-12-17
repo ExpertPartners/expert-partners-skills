@@ -25,9 +25,13 @@ SHELL_TOOLS = {"Bash", "Execute", "shell", "exec_command", "local_shell", "conta
 
 
 def probe(args, timeout=8):
+    # launchd omits Homebrew. Colima needs limactl and its SSH helpers.
+    env = None
+    if args[0] in (COLIMA, DOCKER):
+        env = {**os.environ, "PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
     try:
         return subprocess.run(
-            args, capture_output=True, text=True, timeout=timeout, check=True
+            args, capture_output=True, text=True, timeout=timeout, check=True, env=env
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -230,10 +234,28 @@ def run_heavy(command, colima, limits):
         return result
 
 
+def maintenance_due(now, state, task):
+    if now - state.get(f"last_{task}_at", 0) < 6 * 3600:
+        return False
+    return now >= state.get(f"{task}_retry_at", 0)
+
+
+def record_maintenance(now, state, task, succeeded):
+    failures = f"{task}_failures"
+    retry = f"{task}_retry_at"
+    if succeeded:
+        state[f"last_{task}_at"] = now
+        state.pop(failures, None)
+        state.pop(retry, None)
+    else:
+        state[failures] = min(state.get(failures, 0) + 1, 3)
+        state[retry] = now + 900 * 2 ** (state[failures] - 1)
+
+
 def trim_idle_guest(now, state):
     # Reclaim blocks already discarded by the guest, even when new builds
     # cannot be admitted. Never boot the VM from scheduled maintenance.
-    if now - state.get("last_guest_trim_at", 0) < 6 * 3600:
+    if not maintenance_due(now, state, "guest_trim"):
         return
     if probe([COLIMA, "status"]) is None:
         return
@@ -242,8 +264,7 @@ def trim_idle_guest(now, state):
     if legacy_build_running():
         return
     trim = [COLIMA, "ssh", "--", "sudo", "-n", "fstrim", "/var/lib/docker"]
-    if probe(trim, timeout=90) is not None:
-        state["last_guest_trim_at"] = now
+    record_maintenance(now, state, "guest_trim", probe(trim, timeout=90) is not None)
 
 
 def maintain_idle_space(now, state, reading, warning, limits):
@@ -261,7 +282,7 @@ def maintain_idle_space(now, state, reading, warning, limits):
         if legacy_build_running():
             return
         trim_idle_guest(now, state)
-        if now - state.get("last_cache_maintenance_at", 0) < 6 * 3600:
+        if not maintenance_due(now, state, "cache_maintenance"):
             return
         current = host_reading()
         if current["free_gib"] >= warning or current["memory_pressure"] != 1:
@@ -280,9 +301,10 @@ def maintain_idle_space(now, state, reading, warning, limits):
         ]
         if current["free_gib"] < limits["host_gib"]:
             command.append("--ci")
-        # uv owns its cache lock. A busy or failed pass can retry next tick.
-        if probe(command, timeout=30) is not None:
-            state["last_cache_maintenance_at"] = now
+        # uv owns its cache lock. Avoid repeated waits behind an active worker.
+        succeeded = probe(command, timeout=120) is not None
+        record_maintenance(now, state, "cache_maintenance", succeeded)
+        if succeeded:
             print(
                 f'Package cache maintenance finished. M4 free space {host_reading()["free_gib"]:.1f} GiB.'
             )
