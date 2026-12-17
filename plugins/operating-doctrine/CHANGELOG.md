@@ -1,3 +1,6 @@
+## 3.25.4 - 2026-12-17
+
+Explain how to enroll an approved Claude continuation with its existing owner, verify recovery after process exit and reconcile delivery without repeating the action.
 ## 3.25.3 - 2026-12-17
 
 Let the M2 browser-jobs runtime's own policy re-check accept the Time Doctor rendered review. It passes the bare tool name, so the 3.25.2 allowance was still refused server side.
