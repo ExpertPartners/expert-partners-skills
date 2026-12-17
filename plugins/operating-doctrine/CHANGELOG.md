@@ -1,3 +1,6 @@
+## 3.25.3 - 2026-12-17
+
+Let the M2 browser-jobs runtime's own policy re-check accept the Time Doctor rendered review. It passes the bare tool name, so the 3.25.2 allowance was still refused server side.
 ## 3.25.2 - 2026-12-17
 
 Distinguish Time Doctor data reads from authorized rendered reviews on Ember's M2. Keep supported actions headless and preserve genuine denials.
