@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import time
+from uuid import UUID
 
 import apple_photos_adapter as adapter
 from apple_photos_native import NativeSink, Transport, credential
@@ -41,6 +42,7 @@ def run(
     sink_factory=NativeSink,
     credential_reader=credential,
     now=time.time,
+    transport_factory=Transport,
 ):
     with store.locked():
         state = store.load()
@@ -55,7 +57,7 @@ def run(
         if config.get("transfer_enabled", False):
             directory = store.directory / "staging"
             private_directory(directory)
-            transport = Transport(config, credential_reader(config))
+            transport = transport_factory(config, credential_reader(config))
             sink = sink_factory(config, state, checkpoint, store.directory, transport)
             entries = sorted(
                 (v for v in state["catalog"]["pending"].values() if not unchanged_import(v)),
@@ -71,16 +73,32 @@ def run(
                 if now() - started >= config.get("run_seconds", 240):
                     break
                 adapter.process(entry, sink, checkpoint, directory, config["reserve_bytes"], now())
+        elif config.get("verify_team_read", False):
+            team_id = str(UUID(config["team_id"]))
+            workspace_id = str(UUID(config["workspace_id"]))
+            transport = transport_factory(config, credential_reader(config))
+            team = transport.api("GET", "/teams/" + team_id)
+            if (
+                not isinstance(team, dict)
+                or team.get("id") != team_id
+                or team.get("workspace_id") != workspace_id
+                or team.get("is_active") is not True
+            ):
+                raise RuntimeError("Scheduled team read identity mismatch")
+            state["last_team_read"] = {"status": "verified", "at": now()}
         counts = Counter(
             v.get("status", "discovered") for v in state["catalog"]["pending"].values()
         )
         state["last_scan_at"] = now()
         checkpoint()
-        return {
+        result = {
             "mode": "transfer" if config.get("transfer_enabled") else "scan_only",
             "counts": dict(counts),
             "inventory_is_not_completion": True,
         }
+        if not config.get("transfer_enabled") and config.get("verify_team_read"):
+            result["team_read"] = state["last_team_read"]["status"]
+        return result
 
 
 def main():

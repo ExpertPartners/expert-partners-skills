@@ -1,6 +1,5 @@
 """Exercise the real runner and installer on synthetic private state."""
 
-import importlib.util
 from contextlib import closing
 import json
 from pathlib import Path
@@ -46,6 +45,67 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("old", self.store.load()["catalog"]["pending"])
         run.run(self.store, catalog_reader=lambda *_: [])
         self.assertIn("old", self.store.load()["catalog"]["pending"])
+
+    def test_scan_readiness_reads_only_exact_team_without_sink(self):
+        state = self.store.load()
+        state["config"].update(
+            verify_team_read=True,
+            team_id="00000000-0000-4000-8000-000000000001",
+            workspace_id="00000000-0000-4000-8000-000000000002",
+        )
+        self.store.save(state)
+        calls = []
+
+        def api(method, endpoint):
+            calls.append((method, endpoint))
+            return {
+                "id": state["config"]["team_id"],
+                "workspace_id": state["config"]["workspace_id"],
+                "is_active": True,
+                "name": "private name must not escape",
+            }
+
+        with patch.object(adapter, "process", side_effect=AssertionError("media processing")):
+            result = run.run(
+                self.store,
+                catalog_reader=lambda *_: [adapter.describe(photo("old"), SOURCE)],
+                credential_reader=lambda *_: "synthetic",
+                transport_factory=lambda *_: SimpleNamespace(api=api),
+                sink_factory=lambda *_: self.fail("sink created"),
+                now=lambda: 10,
+            )
+        self.assertEqual(calls, [("GET", "/teams/" + state["config"]["team_id"])])
+        self.assertEqual(result["team_read"], "verified")
+        self.assertEqual(self.store.load()["last_team_read"], {"status": "verified", "at": 10})
+        self.assertNotIn("private name", json.dumps(result))
+        self.assertFalse((self.store.directory / "staging").exists())
+
+    def test_scan_readiness_rejects_wrong_team_and_retains_catalog_checkpoint(self):
+        state = self.store.load()
+        state["config"].update(
+            verify_team_read=True,
+            team_id="00000000-0000-4000-8000-000000000001",
+            workspace_id="00000000-0000-4000-8000-000000000002",
+        )
+        self.store.save(state)
+        for response in (
+            {},
+            {"id": state["config"]["team_id"], "workspace_id": "wrong", "is_active": True},
+            {
+                "id": state["config"]["team_id"],
+                "workspace_id": state["config"]["workspace_id"],
+                "is_active": False,
+            },
+        ):
+            with self.subTest(response=response), self.assertRaises(RuntimeError):
+                run.run(
+                    self.store,
+                    catalog_reader=lambda *_: [adapter.describe(photo("old"), SOURCE)],
+                    credential_reader=lambda *_: "synthetic",
+                    transport_factory=lambda *_: SimpleNamespace(api=lambda *_: response),
+                )
+        self.assertIn("old", self.store.load()["catalog"]["pending"])
+        self.assertNotIn("last_team_read", self.store.load())
 
     def test_runner_real_transfer_entrypoint_restart_and_no_repeat(self):
         path = self.directory / "original.jpg"
