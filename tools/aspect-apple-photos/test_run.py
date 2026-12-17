@@ -1,0 +1,143 @@
+"""Exercise the real runner and installer on synthetic private state."""
+
+import importlib.util
+from contextlib import closing
+import json
+from pathlib import Path
+import plistlib
+import sqlite3
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import apple_photos_adapter as adapter
+from apple_photos_state import RuntimeState
+import install
+import run
+from test_apple_photos_adapter import photo, SOURCE, SyntheticSink
+
+
+class RunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.directory = Path(self.temp.name)
+        self.store = RuntimeState(self.directory / "runtime")
+        self.config = {
+            "library": str(self.directory / "library"),
+            "source": SOURCE,
+            "reserve_bytes": 0,
+            "transfer_enabled": False,
+        }
+        self.store.initialize(self.config)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_scan_only_discovers_whole_library_without_credentials(self):
+        catalog = [adapter.describe(photo("old"), SOURCE)]
+        result = run.run(
+            self.store,
+            catalog_reader=lambda *_: catalog,
+            credential_reader=lambda *_: self.fail("credential read"),
+        )
+        self.assertEqual(result["mode"], "scan_only")
+        self.assertIn("old", self.store.load()["catalog"]["pending"])
+        run.run(self.store, catalog_reader=lambda *_: [])
+        self.assertIn("old", self.store.load()["catalog"]["pending"])
+
+    def test_runner_real_transfer_entrypoint_restart_and_no_repeat(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        asset = adapter.describe(photo(path=str(path)), SOURCE)
+        asset["inventory_verified"] = True
+        state = self.store.load()
+        state["config"]["transfer_enabled"] = True
+        self.store.save(state)
+        sink = SyntheticSink()
+        factory = lambda *_: sink
+        for _ in range(2):
+            result = run.run(
+                RuntimeState(self.store.directory),
+                catalog_reader=lambda *_: [asset],
+                sink_factory=factory,
+                credential_reader=lambda *_: "synthetic",
+                now=lambda: 1,
+            )
+        self.assertEqual(result["counts"], {"imported": 1})
+        self.assertEqual(len(sink.submissions), 1)
+
+    def test_actual_catalog_plain_inventory_resolves_zero_public_size(self):
+        path = self.directory / "catalog.sqlite"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE ZASSET(Z_PK integer,ZUUID text)")
+            db.execute(
+                "CREATE TABLE ZINTERNALRESOURCE(ZASSET integer,ZRESOURCETYPE integer,"
+                "ZDATASTORESUBTYPE integer,ZDATALENGTH integer)"
+            )
+            db.execute("INSERT INTO ZASSET VALUES(1,'plain')")
+            db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(1,0,1,4)")
+            db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(1,0,4,2)")
+        photosdb = SimpleNamespace(
+            db_path=str(path), photos=lambda: [photo("plain", original_filesize=0)]
+        )
+        with patch.dict(sys.modules, {"osxphotos": SimpleNamespace(PhotosDB=lambda **_: photosdb)}):
+            catalog = adapter.read_catalog(path, SOURCE)
+        self.assertTrue(catalog[0]["inventory_verified"])
+        self.assertEqual(catalog[0]["resources"][0]["expected_bytes"], 4)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(1,14,0,3)")
+        with patch.dict(sys.modules, {"osxphotos": SimpleNamespace(PhotosDB=lambda **_: photosdb)}):
+            self.assertFalse(adapter.read_catalog(path, SOURCE)[0]["inventory_verified"])
+
+    def test_completed_prefix_cannot_consume_pending_import_budget(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        old = adapter.describe(photo("a-old", path=str(path)), SOURCE)
+        old["inventory_verified"] = True
+        new = adapter.describe(photo("z-new", path=str(path)), SOURCE)
+        new["inventory_verified"] = True
+        state = self.store.load()
+        state["config"].update(transfer_enabled=True, run_seconds=1)
+        state["catalog"] = adapter.discover({}, [old, new], SOURCE)
+        staging = self.directory / "staging"
+        staging.mkdir()
+        sink = SyntheticSink()
+        adapter.process(state["catalog"]["pending"]["a-old"], sink, lambda: None, staging, 0, 0)
+        self.store.save(state)
+        elapsed = 0
+        real_process = adapter.process
+
+        def slow_process(*args):
+            nonlocal elapsed
+            real_process(*args)
+            elapsed += 2
+
+        with patch.object(adapter, "process", side_effect=slow_process):
+            run.run(
+                self.store,
+                catalog_reader=lambda *_: [old, new],
+                sink_factory=lambda *_: sink,
+                credential_reader=lambda *_: "synthetic",
+                now=lambda: elapsed,
+            )
+        self.assertEqual(len(sink.submissions), 2)
+
+    def test_installer_private_immutable_release_and_sanitized_five_minute_job(self):
+        source = Path(install.__file__).parent
+        agents = self.directory / "agents"
+        plist = install.install(source, self.store.directory, Path(sys.executable), agents)
+        data = plistlib.loads(plist.read_bytes())
+        self.assertEqual(data["StartInterval"], 300)
+        self.assertEqual(data["ProcessType"], "Background")
+        self.assertNotIn("EnvironmentVariables", data)
+        self.assertNotIn("credential", plist.read_text())
+        original = self.store.load()
+        with self.assertRaises(FileExistsError):
+            install.install(source, self.store.directory, Path(sys.executable), agents)
+        self.assertEqual(self.store.load(), original)
+
+
+if __name__ == "__main__":
+    unittest.main()

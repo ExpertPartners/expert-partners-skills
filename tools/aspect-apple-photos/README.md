@@ -1,0 +1,71 @@
+---
+date: 2026-12-17
+source: local tooling implementation
+topic: apple-photos-intake
+classification: public
+---
+
+# Apple Photos background intake
+
+Read the entire existing Apple Photos catalog and retain new, edited and unavailable resources in private durable state. Transfer already-local resources through the official Aspect CLI. Never fetch cloud resources, request PhotoKit permission, use AppleScript or open Photos.
+
+## Scope and current limits
+
+The default is scan-only. Enumeration is not an import. Enable transfers only with current destination and included-capacity evidence, an explicit bounded byte allowance and a configured editable string provenance attribute with generation disabled. Capacity evidence expires, and each launch consumes its allowance before the upload command. This is an adapter budget, not a workspace reservation or a provider hard cap.
+
+Original, Live Photo, RAW, edited and adjustment descriptors retain exact source, UUID, role and SHA-256 version identities. Unknown source inventory prevents asset completion but does not discard available resources. Only plain-photo inventory with original datastore subtype 1 and generated preview subtypes 0/4 has been verified. Videos and unknown companion kinds stay inventory-unverified.
+
+Native completion requires a matched private destination, original download hash and size, stable content manifest, and exact source/capture provenance readback. Metadata edits preserve original bytes. Ambiguous launches retain their staged bytes and recover by deterministic native name; they never blindly upload again. An absent asset after a failed native command is not sufficient proof to retry.
+
+Genuine new iPhone photo/video arrival, edit propagation, real scheduled no-repeat and interruption acceptance remain separate from synthetic tests or historical-photo proof. No automatic cloud hydration is implemented.
+
+Production/backfill scale is not validated. Original readbacks currently share the CLI's 120-second timeout, and exact-name recovery pages through the destination folder. Large originals or large folders can exceed the intended scan interval. Verify size-aware download behavior and supported exact-name lookup before activating those workloads.
+
+## Private configuration
+
+Use absolute paths. Keep configuration, source identifiers, credentials and media outside Git.
+
+```json
+{
+  "library": "/absolute/Photos.sqlite",
+  "source": "stable-private-library-namespace",
+  "transfer_enabled": false,
+  "workspace_id": "existing-workspace-uuid",
+  "team_id": "existing-team-uuid",
+  "parent_id": "existing-root-directory-uuid",
+  "aspect_binary": "/usr/local/bin/aspect",
+  "op_binary": "/opt/homebrew/bin/op",
+  "op_token_file": "/absolute/existing-service-account-token",
+  "credential_reference": "op://ExistingVault/ExistingItem/ExistingField",
+  "provenance_attribute_id": "existing-custom-string-attribute-uuid",
+  "reserve_bytes": 5000000000,
+  "run_seconds": 240
+}
+```
+
+The existing 1Password token is read only into the `op` child environment. Only the resolved Aspect key reaches the consuming CLI environment or REST header supplied over stdin. Neither secret is stored in state or the LaunchAgent.
+
+## Run and install
+
+Use Python 3.12 with osxphotos 0.78.3 installed. The supplied interpreter must already have authorized headless access to the library. Installation does not grant access.
+
+```sh
+python3 run.py --initialize /absolute/private-config.json
+python3 run.py
+python3 install.py --python /absolute/python3 --activate
+```
+
+Runtime defaults to `$HOME/Library/Application Support/ExpertPartners/AspectApplePhotos`. Directories use 0700, files 0600, and checkpoints use atomic replacement plus fsync under a nonoverlapping lock. Initialization refuses existing or missing-after-initialization state instead of resetting it. Preserve existing state and receipts during upgrades.
+
+The installer creates an immutable checksum-named release and `com.expertpartners.aspect-apple-photos`, every 300 seconds, with low-priority background I/O. It refuses an existing LaunchAgent rather than replacing another deployment. To stop a job this installer created, use `launchctl bootout gui/$(id -u) "$HOME/Library/LaunchAgents/com.expertpartners.aspect-apple-photos.plist"`. Keep the runtime and recovery receipts.
+
+## Checks
+
+From the repository root
+
+```sh
+python3 -m unittest discover -s tools/aspect-apple-photos -p 'test_*.py'
+tools/validate-job.sh
+```
+
+Synthetic tests exercise descriptors, durable private state, byte versions, metadata changes, ambiguous launch recovery, capacity refusal, the actual runner and installer. They are not native or new-capture acceptance.

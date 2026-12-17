@@ -120,6 +120,9 @@ jobs:
       - name: AGENTS.md link validator tests
         run: python3 -m unittest discover -s tools/readiness/tests -p 'test_agents_links.py' -v
 
+      - name: Apple Photos adapter tests
+        run: python3 -m unittest discover -s tools/aspect-apple-photos -p 'test_*.py' -v
+
       - name: Week Wrap prewrite contract tests
         run: python3 -m unittest discover -s tools/week-wrap/tests -v
 
