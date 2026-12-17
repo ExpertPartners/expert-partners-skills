@@ -230,15 +230,29 @@ def run_heavy(command, colima, limits):
         return result
 
 
-def maintain_package_cache(now, state, reading, warning):
+def trim_idle_guest(now, state):
+    # Reclaim blocks already discarded by the guest, even when new builds
+    # cannot be admitted. Never boot the VM from scheduled maintenance.
+    if now - state.get("last_guest_trim_at", 0) < 6 * 3600:
+        return
+    if probe([COLIMA, "status"]) is None:
+        return
+    if probe([DOCKER, "--context", "colima", "ps", "--quiet"]) != "":
+        return
+    if legacy_build_running():
+        return
+    trim = [COLIMA, "ssh", "--", "sudo", "-n", "fstrim", "/var/lib/docker"]
+    if probe(trim, timeout=90) is not None:
+        state["last_guest_trim_at"] = now
+
+
+def maintain_idle_space(now, state, reading, warning, limits):
     if (
         reading["free_gib"] >= warning
         or reading["memory_pressure"] != 1
-        or reading["load_per_cpu"] >= 0.60
-        or now - state.get("last_cache_maintenance_at", 0) < 6 * 3600
+        or reading["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
     ):
         return
-    state["last_cache_maintenance_at"] = now
     with (BASE / "heavy-job.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -246,20 +260,29 @@ def maintain_package_cache(now, state, reading, warning):
             return
         if legacy_build_running():
             return
-        result = probe(
-            [
-                "/usr/bin/nice",
-                "-n",
-                "19",
-                "/opt/homebrew/bin/uv",
-                "cache",
-                "prune",
-                "--cache-dir",
-                str(Path.home() / ".cache/uv"),
-            ],
-            timeout=120,
-        )
-        if result is not None:
+        trim_idle_guest(now, state)
+        if now - state.get("last_cache_maintenance_at", 0) < 6 * 3600:
+            return
+        current = host_reading()
+        if current["free_gib"] >= warning or current["memory_pressure"] != 1:
+            return
+        if current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"]) or legacy_build_running():
+            return
+        command = [
+            "/usr/bin/nice",
+            "-n",
+            "19",
+            "/opt/homebrew/bin/uv",
+            "cache",
+            "prune",
+            "--cache-dir",
+            str(Path.home() / ".cache/uv"),
+        ]
+        if current["free_gib"] < limits["host_gib"]:
+            command.append("--ci")
+        # uv owns its cache lock. A busy or failed pass can retry next tick.
+        if probe(command, timeout=30) is not None:
+            state["last_cache_maintenance_at"] = now
             print(
                 f'Package cache maintenance finished. M4 free space {host_reading()["free_gib"]:.1f} GiB.'
             )
@@ -345,7 +368,9 @@ def main():
     due = level != "ok" and (
         level != previous or now - float(state.get("last_notice_at", 0)) >= repeat_hours * 3600
     )
-    message = f"{free:.1f} GiB free. Heavy AI jobs defer while the M4 is low on space."
+    message = (
+        f"{free:.1f} GiB free. Heavy AI jobs require {limits['host_gib']:g} GiB and idle resources."
+    )
     result = {
         **reading,
         "free_gib": round(free, 2),
@@ -384,9 +409,9 @@ def main():
     elif level != "ok":
         state["last_level"] = level
     BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    maintain_package_cache(now, state, reading, warning)
+    maintain_idle_space(now, state, reading, warning, limits)
     tmp = STATE.with_suffix(".tmp")
-    state["last_reading"] = reading
+    state["last_reading"] = host_reading()
     tmp.write_text(json.dumps(state) + "\n")
     os.chmod(tmp, 0o600)
     tmp.replace(STATE)
