@@ -1108,11 +1108,15 @@ def web_only_admin_allowed(host: str, targets: list) -> bool:
 def time_doctor_rendered_review(tool: str, targets: list, entries: list[dict]) -> bool:
     # The mapped data reader returns metadata, not rendered charts or screencast frames.
     # An expanded or ambiguous route must not inherit that assumption.
+    # The M2 browser-jobs runtime re-checks every call with the bare tool name, so the
+    # server-side check must accept it too or the client allowance never takes effect.
+    # The M4 client hook still sees the prefixed name and limits Claude to Ember's route.
     if (
         tool
         not in (
             "mcp__playwright-ember__browser_navigate",
             "mcp__playwright_ember__browser_navigate",
+            "browser_navigate",
         )
         or len(entries) != 1
         or entries[0].get("system") != "Time Doctor"
