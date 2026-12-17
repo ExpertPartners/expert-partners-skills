@@ -1,3 +1,6 @@
+## 3.25.1 - 2026-12-17
+
+When only a founder can unblock work, end the reply with one verified action and pause only the work it blocks. Resume after actual confirmation and verification. Keep authorized independent work moving.
 ## 3.25.0 - 2026-12-15
 
 Start reversible work within existing authority on sufficient evidence and improve through feedback without weakening safeguards or required acceptance.
