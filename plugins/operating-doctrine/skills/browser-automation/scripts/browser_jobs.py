@@ -531,7 +531,7 @@ def chrome_generation():
     """Read only the main Chrome process identity, never its credential-bearing argv."""
     for attempt in range(GENERATION_ATTEMPTS):
         ids = subprocess.run(
-            ["/usr/bin/pgrep", "-x", "Google Chrome"],
+            ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "Google Chrome"],
             capture_output=True,
             text=True,
             timeout=3,
