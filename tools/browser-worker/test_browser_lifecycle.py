@@ -324,6 +324,38 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse(receipt["queued"])
             self.assertEqual(hook.cleanup_line("text-reader"), "browser windows closed: 0")
 
+    def test_no_job_terminal_requests_complete_without_queuing(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / "route.json"
+            config.write_text(json.dumps({"state_dir": root, "relay_v2": {"present": True}}))
+            for event in ("Stop", "SessionEnd", "Interrupt"):
+                with (
+                    self.subTest(event=event),
+                    patch.object(sys, "argv", ["lifecycle", "--config", str(config), "--request"]),
+                    patch.object(
+                        sys,
+                        "stdin",
+                        io.StringIO(
+                            json.dumps(
+                                {
+                                    "action": "finish_session",
+                                    "session_id": "no-jobs",
+                                    "event": event,
+                                }
+                            )
+                        ),
+                    ),
+                    patch.object(
+                        lifecycle.subprocess, "Popen", side_effect=AssertionError("queued")
+                    ),
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+                    self.assertEqual(lifecycle.main(), 0)
+                    self.assertEqual(json.loads(output.getvalue()), [])
+
     def test_wrapped_read_output_and_status_ids_are_not_ownership(self):
         calls = []
         with patch.dict(os.environ, {"EP_NATIVE_TAB_TRACKING": "1"}):
