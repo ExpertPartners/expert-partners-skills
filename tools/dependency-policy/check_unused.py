@@ -84,6 +84,10 @@ INCLUDE_RE = re.compile(r"^(?:-r|--requirement)(?:\s+|=)(\S+)$")
 # cannot see. An entry fails once its import is gone, so a waiver cannot outlive the
 # integration it records. There is no blanket ignore: a new undeclared import fails.
 EXCEPTIONS: dict[str, str] = {
+    "tools/aspect-apple-photos/apple_photos_adapter.py:import:osxphotos": "lazy Mac-only integration: read_catalog uses the separately provisioned osxphotos "
+    "0.78.3 interpreter, verified through importlib.metadata on the host; "
+    "tools/aspect-apple-photos/README.md requires that interpreter and authorized "
+    "headless library access; Linux CI exercises the catalog contract with a synthetic module",
     "plugins/research-ops/skills/video-discovery/scripts/video_discovery.py:import:playwright": "lazy optional integration: the browser probe imports Playwright only when it runs, "
     "on a workstation that has it; no lock carries it and pyproject.toml [tool.mypy] "
     "lists playwright under ignore_missing_imports",
