@@ -1044,11 +1044,13 @@ def main():
         if request["action"] == "bind":
             report = bind(config["state_dir"], request["job_id"], session_id)
         elif request["action"] == "finish_session":
-            from native_tab_ownership import mark_terminal
+            from native_tab_ownership import mark_terminal, session_has_artifacts
 
             mark_terminal(config, session_id)
             terminal(config["state_dir"], session_id, request["event"])
-            if request["event"] in ("SessionEnd", "Interrupt"):
+            if not session_has_artifacts(config, session_id):
+                report = []
+            elif request["event"] in ("SessionEnd", "Interrupt"):
                 # Codex permits only three seconds for SessionEnd. Persist
                 # terminal evidence first, then finish in a detached helper.
                 # The nightly sweep retries if that helper is interrupted.

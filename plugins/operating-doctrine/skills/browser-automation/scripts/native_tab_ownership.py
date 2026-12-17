@@ -328,11 +328,28 @@ def mark_terminal(config, owner, native_only=False):
                 item["state"] = "terminal"
 
 
+def session_has_artifacts(config, owner):
+    with ledger(config) as value:
+        if any(
+            item["session_id"] == owner and item["state"] != "closed"
+            for item in value["windows"].values()
+        ) or any(item["session_id"] == owner for item in value.get("pending_opens", {}).values()):
+            return True
+    for path in (Path(config["state_dir"]).expanduser() / "owners").glob("*.json"):
+        if json.loads(path.read_text())["session_id"] == owner:
+            return True
+    return False
+
+
 def finish(config, owner=None, api=None, current=None, scope=None, native_only=False):
     """Close terminal AI tabs, even after they move; never infer human ownership."""
     if owner is not None:
         owner = session(owner)
         mark_terminal(config, owner, native_only=native_only)
+        # A text-only session can have a legacy marker but no ownership. Its
+        # completion must not depend on Chrome's availability or close peers.
+        if not session_has_artifacts(config, owner):
+            return []
     if not config.get("relay_v2"):
         return []
     api = api or backend(config)

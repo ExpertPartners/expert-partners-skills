@@ -279,6 +279,99 @@ class LifecycleTests(unittest.TestCase):
             self.assertFalse((hook.marker_dir() / "drive-reader").exists())
         self.assertEqual(calls, [])
 
+    def test_read_only_ids_never_enroll_or_bind_a_session(self):
+        calls = []
+        with patch.dict(os.environ, {"EP_NATIVE_TAB_TRACKING": "1"}):
+            for name in ("Read", "Grep", "Glob", "LS", "SendMessage", "MessageUser"):
+                for event in ("PreToolUse", "PostToolUse"):
+                    with self.subTest(name=name, event=event):
+                        hook.handle(
+                            {
+                                "session_id": "text-reader",
+                                "hook_event_name": event,
+                                "tool_name": name,
+                                "tool_input": {"text": "browser_job_start playwright"},
+                                "tool_response": {"job_id": "a" * 32},
+                            },
+                            calls.append,
+                        )
+        self.assertEqual(calls, [])
+        self.assertFalse((hook.marker_dir() / "text-reader").exists())
+
+    def test_no_job_stop_clears_only_its_marker_without_browser_generation(self):
+        native = load("native_tab_ownership")
+
+        with tempfile.TemporaryDirectory() as root:
+            config = {"state_dir": root, "relay_v2": {"present": True}}
+            marker = hook.marker_dir() / "text-reader"
+            marker.touch()
+            peer = hook.marker_dir() / "peer"
+            peer.touch()
+
+            def dispatch(request):
+                lifecycle.terminal(root, request["session_id"], request["event"])
+                return lifecycle.sweep(config, request["session_id"])
+
+            with (
+                patch.object(native, "backend", return_value=object()),
+                patch.object(native, "generation", side_effect=RuntimeError("ambiguous")),
+            ):
+                hook.handle({"session_id": "text-reader", "hook_event_name": "Stop"}, dispatch)
+            self.assertFalse(marker.exists())
+            self.assertTrue(peer.exists())
+            receipt = json.loads((hook.receipt_dir() / "text-reader.json").read_text())
+            self.assertEqual(receipt["other"], [])
+            self.assertFalse(receipt["queued"])
+            self.assertEqual(hook.cleanup_line("text-reader"), "browser windows closed: 0")
+
+    def test_no_job_terminal_requests_complete_without_queuing(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / "route.json"
+            config.write_text(json.dumps({"state_dir": root, "relay_v2": {"present": True}}))
+            for event in ("Stop", "SessionEnd", "Interrupt"):
+                with (
+                    self.subTest(event=event),
+                    patch.object(sys, "argv", ["lifecycle", "--config", str(config), "--request"]),
+                    patch.object(
+                        sys,
+                        "stdin",
+                        io.StringIO(
+                            json.dumps(
+                                {
+                                    "action": "finish_session",
+                                    "session_id": "no-jobs",
+                                    "event": event,
+                                }
+                            )
+                        ),
+                    ),
+                    patch.object(
+                        lifecycle.subprocess, "Popen", side_effect=AssertionError("queued")
+                    ),
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+                    self.assertEqual(lifecycle.main(), 0)
+                    self.assertEqual(json.loads(output.getvalue()), [])
+
+    def test_wrapped_read_output_and_status_ids_are_not_ownership(self):
+        calls = []
+        with patch.dict(os.environ, {"EP_NATIVE_TAB_TRACKING": "1"}):
+            for name in ("Script", "functions.exec", "mcp__playwright__browser_job_status"):
+                hook.handle(
+                    {
+                        "session_id": "reader",
+                        "hook_event_name": "PostToolUse",
+                        "tool_name": name,
+                        "tool_input": {"script": "Read browser_job_start", "job_id": "a" * 32},
+                        "tool_response": {"output": json.dumps({"job_id": "b" * 32})},
+                    },
+                    calls.append,
+                )
+        self.assertNotIn("bind", [call["action"] for call in calls])
+
     def test_unrelated_tool_needs_no_marker_storage(self):
         with patch.object(hook, "marker_dir", side_effect=OSError("unavailable")):
             self.assertEqual(

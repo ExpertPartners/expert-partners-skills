@@ -50,6 +50,20 @@ and absence of its temporary tabs. Other browser work continues throughout.
 
 ## End and failure behavior
 
+Text-only reads, searches, edits and messages do not establish browser ownership.
+Only an actual browser-start tool response or the originating route binds a job;
+IDs quoted in wrapper output or used in a status lookup are not claims. Scripted
+callers without native tool events must supply their own `owner_session_id` when
+starting the job, rather than relying on output inspection.
+
+A session marker is a cleanup trigger, not proof that a window exists. At normal
+Stop, a session with no job owner rows, unresolved native windows or pending opens
+completes without querying Chrome. Its hook writes the completion receipt before
+removing only its own marker. Real jobs and pending opens still require exact
+reconciliation. Read the actual receipt and `--cleanup-line <session-id>` afterward.
+Calling the remote `finish_session` action alone does not remove a caller's marker;
+an asynchronous `queued` response is not proof of completed cleanup.
+
 Completion and interruption persist terminal ownership and close exact owned
 tabs. A failed browser tool closes its native scope. Failed allocation receipts
 keep their failed result while their tabs are removed. A background sweep runs

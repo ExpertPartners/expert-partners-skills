@@ -143,6 +143,33 @@ class NativeTabTests(unittest.TestCase):
         with native.ledger(self.config) as value:
             self.assertEqual(next(iter(value["windows"].values()))["state"], "terminal")
 
+    def test_no_job_finish_does_not_inspect_or_close_peer_windows(self):
+        native.enroll(self.config, "peer", "peer task", "Default", 10, [100], GEN)
+        with native.ledger(self.config) as value:
+            next(iter(value["windows"].values()))["state"] = "terminal"
+        with patch.object(native, "backend", side_effect=AssertionError("no browser access")):
+            self.assertEqual(native.finish(self.config, "no-jobs"), [])
+        with native.ledger(self.config) as value:
+            self.assertEqual(next(iter(value["windows"].values()))["state"], "terminal")
+
+    def test_pending_open_or_job_owner_still_requires_browser_reconciliation(self):
+        root = Path(self.temporary.name)
+        for kind in ("pending", "job"):
+            with self.subTest(kind=kind):
+                if kind == "pending":
+                    with native.ledger(self.config) as value:
+                        value["pending_opens"] = {"anchor": {"session_id": "session"}}
+                else:
+                    with native.ledger(self.config) as value:
+                        value["pending_opens"] = {}
+                    (root / "owners").mkdir()
+                    (root / "owners" / ("a" * 32 + ".json")).write_text(
+                        json.dumps({"session_id": "session"})
+                    )
+                with patch.object(native, "backend", side_effect=RuntimeError("unavailable")):
+                    with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                        native.finish(self.config, "session")
+
     def test_tool_failure_preserves_another_active_registered_job_in_same_chat(self):
         browser = Browser([tab(100, 10), tab(200, 20), tab(300, 30)])
         for identity in (100, 200, 300):
@@ -285,7 +312,7 @@ class NativeTabTests(unittest.TestCase):
             )
         self.assertEqual(result["decision"], "block")
 
-    def test_wrapped_mcp_start_is_gated_and_bound_from_its_result(self):
+    def test_wrapped_mcp_start_is_gated_but_its_text_output_cannot_claim_ownership(self):
         calls = []
         args = {"code": "text(await tools.mcp__playwright__browser_job_start({name:'task'}))"}
         with patch.dict(
@@ -312,7 +339,7 @@ class NativeTabTests(unittest.TestCase):
                 },
                 calls.append,
             )
-        self.assertIn({"action": "bind", "session_id": "session", "job_id": "b" * 32}, calls)
+        self.assertNotIn("bind", [call["action"] for call in calls])
 
     def test_jobless_open_requires_session_and_purpose(self):
         self.assertIsNotNone(
