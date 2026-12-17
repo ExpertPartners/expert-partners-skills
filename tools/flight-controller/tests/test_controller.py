@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Controlled fixtures for the flight controller's decisions, dedup and durability."""
 
+import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import platform
+import pwd
+import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -122,6 +127,166 @@ class Base(unittest.TestCase):
 
     def make(self, api, alerts=None):
         return controller.Controller(self.config, api, alerts or FakeAlerts(), clock=self.clock)
+
+
+class Recovery(Base):
+    def setUp(self):
+        super().setUp()
+        self.root = Path(self.dir.name)
+        self.output = self.root / "delivery"
+        self.proof = self.root / "trigger"
+        self.source = self.root / "checkpoint"
+        self.config_file = self.root / "config"
+        self.data = {
+            "assignment": "stable",
+            "owner": "workstream",
+            "incident": "incident-1",
+            "outcome": "deliver once",
+            "program": "https://example.org/program",
+            "sources": ["https://example.org/source"],
+            "dependency_owner": "service",
+            "trigger": "ready",
+        }
+        self.source.write_text(json.dumps(self.data))
+        self.source.chmod(0o600)
+        with subprocess.Popen([sys.executable, "-c", "pass"]) as original:
+            original.wait()
+        self.binding = {
+            "host": platform.node(),
+            "account": pwd.getpwuid(os.geteuid()).pw_name,
+            "origin_pid": original.pid,
+            "checkpoint": str(self.source),
+            "checkpoint_sha256": hashlib.sha256(self.source.read_bytes()).hexdigest(),
+            "trigger": str(self.proof),
+            "event": "service-1",
+            "runner": [
+                sys.executable,
+                "-c",
+                """import sys, json, os, hashlib, pathlib
+output = pathlib.Path(sys.argv[1])
+payload = sys.stdin.read()
+if os.environ["EP_RECOVERY_MODE"] == "run":
+    with output.open("x") as f:
+        f.write(payload)
+record = json.loads((output.parent / "trigger").read_text())
+record.update(outcome=json.loads(payload)["outcome"], verified=True,
+              observed_recovery="service responded", claim=os.environ["EP_RECOVERY_CLAIM"],
+              artifact_sha256=hashlib.sha256(output.read_bytes()).hexdigest())
+receipt = output.parent / "receipt"
+receipt.write_text(json.dumps(record))
+receipt.chmod(0o600)
+""",
+                str(self.output),
+            ],
+            "delivery": str(self.root / "receipt"),
+            "artifact": str(self.output),
+        }
+        self.config["recovery"] = self.binding
+
+    def ready(self):
+        event = dict(
+            schema=1,
+            assignment="stable",
+            owner="workstream",
+            event="service-1",
+            checkpoint_sha256=self.binding["checkpoint_sha256"],
+        )
+        self.proof.write_text(json.dumps(event))
+        self.proof.chmod(0o600)
+
+    def check_cli(self, expected, code=0):
+        self.config_file.write_text(json.dumps(self.config))
+        self.config_file.chmod(0o600)
+        run = subprocess.run(
+            [
+                sys.executable,
+                controller.__file__,
+                "--config",
+                str(self.config_file),
+                "--recovery-only",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(run.returncode, code, run.stderr + run.stdout)
+        self.assertEqual(json.loads(run.stdout), {"recovery": expected})
+
+    def test_fresh_process_to_tick_and_reconcile(self):
+        self.check_cli("waiting")
+        self.proof.write_text("wrong")
+        self.check_cli("trigger_mismatch", 1)
+        self.assertFalse(self.output.exists())
+        self.ready()
+        report = self.make(FakeApi()).tick()
+        self.assertEqual(report["recovery"], "verified")
+        self.assertNotIn("incident-1", json.dumps(report))
+        self.check_cli("verified")
+        self.assertEqual(json.loads(self.output.read_text()), self.data)
+        self.output.unlink()
+        self.check_cli("delivery_changed", 1)
+        self.assertFalse(self.output.exists())
+
+    def test_binding_hold_and_denial(self):
+        self.ready()
+        self.binding["origin_pid"] = os.getpid()
+        self.check_cli("origin_running")
+        self.binding["account"] += "-different"
+        self.check_cli("wrong_environment", 1)
+        self.binding["account"] = pwd.getpwuid(os.geteuid()).pw_name
+        self.binding["trigger"] += "-changed"
+        self.check_cli("binding_changed", 1)
+        self.source.write_text("{}")
+        self.check_cli("invalid_binding", 1)
+        self.assertFalse(self.output.exists())
+
+    def test_dry_stop_preexisting_and_failure(self):
+        self.ready()
+        self.assertEqual(self.make(FakeApi()).tick(dry_run=True)["recovery"], "dry_run")
+        stop = self.root / "STOP"
+        stop.touch()
+        self.check_cli("stopped")
+        stop.unlink()
+        self.output.write_text("old")
+        self.binding["runner"] = [sys.executable, "-c", "raise SystemExit(1)"]
+        self.check_cli("preexisting_delivery", 1)
+        self.output.unlink()
+        self.check_cli("runner_failed", 1)
+        for _ in range(3):
+            self.check_cli("runner_failed", 1)
+        self.check_cli("reconcile_exhausted", 1)
+
+    def test_missing_receipt_reconciles_without_repeating_write(self):
+        self.ready()
+        self.binding["runner"][2] = self.binding["runner"][2].replace(
+            "f.write(payload)", "f.write(payload); sys.exit(0)"
+        )
+        self.check_cli("delivery_missing", 1)
+        self.check_cli("verified")
+        ledger = self.make(FakeApi()).state["ledger"]
+        entry = next(iter(ledger.values()))
+        self.assertEqual((entry["runs"], entry["checks"]), (1, 1))
+
+    def test_mismatch_never_verifies(self):
+        self.ready()
+        self.binding["runner"][2] = self.binding["runner"][2].replace(
+            'observed_recovery="service responded"', 'observed_recovery=""'
+        )
+        self.check_cli("delivery_mismatch", 1)
+
+    def test_denial_persists(self):
+        self.ready()
+        self.binding["runner"] = [sys.executable, "-c", "raise SystemExit(77)"]
+        self.check_cli("denied", 1)
+        self.check_cli("denied", 1)
+        self.assertEqual(next(iter(self.make(FakeApi()).state["ledger"].values()))["runs"], 1)
+
+    def test_bounded_safe_retry(self):
+        self.ready()
+        self.binding["runner"] = [sys.executable, "-c", "raise SystemExit(75)"]
+        for _ in range(3):
+            self.check_cli("safe_retry", 1)
+        self.check_cli("retry_exhausted", 1)
 
 
 class PromptContinuity(Base):

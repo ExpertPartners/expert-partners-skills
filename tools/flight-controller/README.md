@@ -1,8 +1,33 @@
 # Factory flight controller
 
-A small local controller that watches named Factory sessions on Ember's M2 every 15 minutes and recovers a real stall with at most one bounded message. Every check is ordinary Python against the documented Factory Sessions API. No check starts a model session or makes a paid model request.
+A small local controller that watches named Factory sessions on Ember's M2 every 15 minutes and recovers a real stall with at most one bounded message. Factory checks use the documented Sessions API without starting a model. A separate opt-in recovery binding can invoke one approved adapter on the same tick.
 
-A second, smaller program, the observer, runs on the other registered Mac and raises an alarm when the M2 heartbeat goes stale. A watchdog on the same Mac cannot report that Mac being down.
+## Retained recovery
+
+With no `recovery` key nothing changes. Use the existing LaunchAgent and private controller config, retaining `state_dir` and `sessions`. Bind one approved assignment. Config, checkpoint, event and receipt must be regular local files owned by the effective account, mode 0600. Use absolute paths, `platform.node()`, effective account and actual original PID. Pin the checkpoint with a lowercase SHA-256 of its raw bytes.
+
+```json
+{"recovery":{"host":"<host>","account":"<account>","origin_pid":123,"checkpoint":"/abs/checkpoint.json","checkpoint_sha256":"<hex>","event":"unique event ID","trigger":"/abs/event","runner":["/abs/approved-adapter"],"delivery":"/abs/receipt","artifact":"/abs/new-output"}}
+```
+
+Immutable owner checkpoint:
+```json
+{"assignment":"stable ID","program":"https://example.org/program","sources":["https://example.org/source"],"owner":"retained owner","outcome":"exact outcome","incident":"incident ID","dependency_owner":"service","trigger":"condition"}
+```
+
+An event signals readiness only. Its five fields also bind the verification receipt:
+```json
+{"schema":1,"assignment":"stable ID","owner":"retained owner","checkpoint_sha256":"<hex>","event":"unique event ID"}
+```
+
+After process exit and a matching event, `--once` claims the assignment under the existing controller lock. `--recovery-only` calls the same handler without Factory or alerts. The approved adapter receives checkpoint JSON plus newline on stdin without a shell, `EP_RECOVERY_CLAIM` (stable nonce), `EP_RECOVERY_EVENT` and `EP_RECOVERY_MODE`. Timeout 90 seconds. Output streams are discarded. No credentials in checkpoint, arguments or receipts.
+
+- `run`: verify account, live authority, holds and actual dependency recovery. Reload program and sources in the fresh runtime. Exclusively create the real output once and read it back.
+- `reconcile`: inspect prior effects only. Never repeat the runtime action or delivery. Repair missing evidence only after independent readback.
+- `delivery` is the exclusive receipt, not the artifact. Include the five identity fields above plus `claim` (the nonce), `observed_recovery` (nonempty probe evidence), `outcome` (checkpoint outcome), `verified` (boolean true), and `artifact_sha256` (actual output digest). The controller checks the nonempty artifact against this receipt. The adapter is responsible for truthful observation. Matching bytes alone do not prove acceptance.
+- Exit 75 only with conclusive evidence of no effect and safe retry. Exit 77 for a real denial. Missing or uncertain results trigger reconciliation on the next tick, not blind replay. At most three runs and three reconciliation calls. Denial or exhausted calls leave the existing owner responsible for resolution, with continued receipt checks.
+
+Private `state.json` retains checkpoint, binding digest, stable claim, attempt counts, status, next action and trigger, observed recovery and verified digest under `sha256(assignment)|recovery|checkpoint`. Heartbeat exposes only the recovery status. Use `--stop` before rollback, remove the binding and restore prior code retaining the ledger. Never reset the assignment ID to force a retry.
 
 ## What a check does
 

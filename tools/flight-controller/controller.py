@@ -2,28 +2,33 @@
 """Factory flight controller for Ember's M2.
 
 Every scheduled check is ordinary code: it reads the documented Factory Sessions API,
-decides from evidence, and writes durable state. No model session and no paid model
-request is made by a check. The only outbound agent action is at most one nudge or one
+decides from evidence, and writes durable state. An opt-in recovery can run one
+owner-bound adapter. Otherwise the only outbound agent action is at most one nudge or one
 bounded resume per session per cooldown, and only when evidence shows a recoverable
 stall or a provider-reported usage reset that has already passed.
 """
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
+import platform
+import pwd
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 MARKER = "flight-controller"
 USER_AGENT = "ep-flight-controller/" + VERSION
 SEND_URL = "https://api.sendblue.co/api/send-message"
@@ -460,6 +465,66 @@ class Alerts:
         return receipt
 
 
+def private_input(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Expected a private owner file")
+
+
+def matches_file(path, digest):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        return False
+    sha = hashlib.sha256()
+    with path.open("rb") as src:
+        for block in iter(lambda: src.read(65536), b""):
+            sha.update(block)
+    return sha.hexdigest() == digest
+
+
+def bound_json(path, identity):
+    private_input(path)
+    data = json.loads(path.read_bytes())
+    if not isinstance(data, dict) or type(data.get("schema")) is not int:
+        raise ValueError("Missing schema")
+    if any(data.get(key) != value for key, value in identity.items()):
+        raise ValueError("Wrong recovery event")
+    return data
+
+
+def recovery_input(binding):
+    for name in ("checkpoint", "trigger", "delivery", "artifact"):
+        if not Path(binding[name]).is_absolute():
+            raise ValueError("Expected absolute path")
+    if not isinstance(binding["event"], str) or not binding["event"].strip():
+        raise ValueError("Missing event")
+    runner = binding["runner"]
+    if not (
+        isinstance(runner, list)
+        and runner
+        and all(isinstance(arg, str) and arg for arg in runner)
+        and Path(runner[0]).is_absolute()
+    ):
+        raise ValueError("Invalid runner")
+    path = Path(binding["checkpoint"])
+    private_input(path)
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != binding["checkpoint_sha256"]:
+        raise ValueError("Checkpoint changed")
+    data = json.loads(raw)
+    names = ("assignment", "owner", "outcome", "incident", "dependency_owner", "trigger")
+    if not isinstance(data, dict) or not all(
+        isinstance(data[k], str) and data[k].strip() for k in names
+    ):
+        raise ValueError("Incomplete checkpoint")
+    if not isinstance(data["sources"], list) or not data["sources"]:
+        raise ValueError("Missing sources")
+    for value in [data["program"], *data["sources"]]:
+        url = urllib.parse.urlsplit(value)
+        if url.scheme != "https" or not url.hostname or url.username is not None:
+            raise ValueError("Invalid source")
+    return data
+
+
 class Controller:
     def __init__(self, config, api, alerts, *, clock=None, log=None):
         self.config = config
@@ -496,6 +561,142 @@ class Controller:
 
     def stopped(self):
         return self.stop_path.exists()
+
+    def recover(self, dry_run=False):
+        if self.stopped():
+            return "stopped"
+        try:
+            return self._recover(self.config["recovery"], dry_run)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return "invalid_binding"
+
+    def _recover(self, binding, dry_run):
+        if (
+            binding["host"] != platform.node()
+            or binding["account"] != pwd.getpwuid(os.geteuid()).pw_name
+        ):
+            return "wrong_environment"
+        pid = binding["origin_pid"]
+        if type(pid) is not int or not 1 < pid < 2**31:
+            raise ValueError("Invalid process")
+        checkpoint = recovery_input(binding)
+        assignment = hashlib.sha256(checkpoint["assignment"].encode()).hexdigest()
+        pin = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
+        if dry_run:
+            return "dry_run"
+        _, entry = self.entry(assignment, "recovery", "checkpoint")
+        if entry.get("binding", pin) != pin:
+            return "binding_changed"
+        if "binding" not in entry:
+            entry.update(binding=pin, checkpoint=checkpoint, runs=0, checks=0)
+            self.save_state()
+
+        def record(status, action):
+            entry.update(status=status, next_action=action, next_trigger=binding["event"])
+            self.save_state()
+            return status
+
+        identity = {
+            "schema": 1,
+            "assignment": checkpoint["assignment"],
+            "owner": checkpoint["owner"],
+            "checkpoint_sha256": binding["checkpoint_sha256"],
+            "event": binding["event"],
+        }
+        proof = Path(binding["trigger"])
+        output = Path(binding["delivery"])
+        artifact = Path(binding["artifact"])
+
+        def verified():
+            if "claim" not in entry or not os.path.lexists(output):
+                return False
+            try:
+                receipt = bound_json(output, identity)
+                observation = receipt.get("observed_recovery")
+                digest = receipt.get("artifact_sha256")
+                if not (
+                    receipt.get("verified") is True
+                    and receipt.get("claim") == entry["claim"]
+                    and receipt.get("outcome") == checkpoint["outcome"]
+                    and isinstance(observation, str)
+                    and observation.strip()
+                    and isinstance(digest, str)
+                    and digest == entry.get("delivery_sha256", digest)
+                    and artifact.lstat().st_size > 0
+                    and matches_file(artifact, digest)
+                ):
+                    return False
+                entry.setdefault("verified_at", self.clock())
+                entry.update(delivery_sha256=digest, observed_recovery=observation)
+                return True
+            except (OSError, ValueError):
+                return False
+
+        if verified():
+            return record("verified", "closed")
+        if "verified_at" in entry:
+            return record("delivery_changed", "owner_restore_evidence")
+        if entry.get("denied"):
+            return record("denied", "owner_resolve_denial")
+        mode = "reconcile" if entry.get("uncertain") else "run"
+        if mode == "run":
+            if os.path.lexists(output) or os.path.lexists(artifact):
+                return record("preexisting_delivery", "owner_reconcile")
+            if entry["runs"] >= 3:
+                return record("retry_exhausted", "owner_reconcile")
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                return record("origin_running", "wait_for_exit")
+            if not os.path.lexists(proof):
+                return record("waiting", "wait_for_event")
+            try:
+                bound_json(proof, identity)
+            except (ValueError, OSError):
+                return record("trigger_mismatch", "wait_for_bound_event")
+        elif entry["checks"] >= 3:
+            return record("reconcile_exhausted", "owner_reconcile")
+        if self.stopped():
+            return "stopped"
+        # The claim survives ambiguous exits. Only explicit no-effect confirmation
+        # from this adapter can make another run eligible.
+        entry.setdefault("claim", uuid.uuid4().hex)
+        entry.setdefault("claimed_at", self.clock())
+        entry["runs" if mode == "run" else "checks"] += 1
+        entry.update(uncertain=True, last_attempt_at=self.clock())
+        record("claimed", "reconcile")
+        try:
+            result = subprocess.run(
+                binding["runner"],
+                input=json.dumps(checkpoint) + "\n",
+                text=True,
+                env={
+                    **os.environ,
+                    "EP_RECOVERY_MODE": mode,
+                    "EP_RECOVERY_CLAIM": entry["claim"],
+                    "EP_RECOVERY_EVENT": binding["event"],
+                },
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=90,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return record("runner_unconfirmed", "reconcile")
+        if result.returncode == 77:
+            entry["denied"] = True
+            return record("denied", "owner_resolve_denial")
+        if verified():
+            return record("verified", "closed")
+        if result.returncode == 75 and not (os.path.lexists(output) or os.path.lexists(artifact)):
+            entry["uncertain"] = False
+            return record("safe_retry", "retry_on_tick")
+        if result.returncode:
+            return record("runner_failed", "reconcile")
+        if os.path.lexists(output):
+            return record("delivery_mismatch", "reconcile")
+        return record("delivery_missing", "reconcile")
 
     def local_now(self):
         return datetime.fromtimestamp(self.clock() / 1000, ZoneInfo(self.config["timezone"]))
@@ -782,6 +983,8 @@ class Controller:
             self.publish_heartbeat(report)
             self.record({"event": "tick_stopped", "tick": report["tick_seq"]})
             return report
+        if "recovery" in self.config:
+            report["recovery"] = self.recover(dry_run)
         failures = []
         for session_id in self.config["sessions"]:
             try:
@@ -1017,11 +1220,22 @@ def main(argv=None):
     parser.add_argument("--once", action="store_true", help="Run one scheduled check (default)")
     parser.add_argument("--dry-run", action="store_true", help="Decide and log, never send")
     parser.add_argument("--status", action="store_true", help="Print the durable heartbeat")
+    parser.add_argument(
+        "--recovery-only", action="store_true", help="Only check the bound recovery"
+    )
     parser.add_argument("--stop", action="store_true", help="Operator stop switch on")
     parser.add_argument("--resume", action="store_true", help="Operator stop switch off")
     parser.add_argument("--test-alert", action="store_true", help="Send one alert end to end")
     args = parser.parse_args(argv)
-    config = build(Path(args.config).expanduser())
+    path = Path(args.config).expanduser()
+    config = load_json(path, None) if args.recovery_only else build(path)
+    if args.recovery_only or "recovery" in config:
+        try:
+            private_input(path)
+            if not config["recovery"] or not Path(config["state_dir"]).expanduser().is_absolute():
+                raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            raise ControllerError("Invalid private recovery configuration") from None
     state_dir = Path(config["state_dir"]).expanduser()
     state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     stop_path = state_dir / "STOP"
@@ -1042,6 +1256,14 @@ def main(argv=None):
     except OSError:
         print("another check is running; this one exits without duplicating it")
         return 0
+    if "recovery" in config:
+        state = state_dir / "state.json"
+        if state.exists() and not isinstance(load_json(state, None), dict):
+            raise ControllerError("Unreadable recovery ledger")
+    if args.recovery_only:
+        status = Controller(config, None, None).recover(args.dry_run)
+        print(json.dumps({"recovery": status}))
+        return 0 if status in ("waiting", "origin_running", "verified", "dry_run", "stopped") else 1
     api = Api(
         config["api_base"],
         keychain_secret(config["factory_key"]["account"], config["factory_key"]["service"]),
