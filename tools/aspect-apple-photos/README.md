@@ -23,6 +23,8 @@ Production/backfill scale is not validated. Original readbacks currently share t
 
 ## Private configuration
 
+For scheduled authentication readiness only, set `verify_team_read` to `true` while keeping `transfer_enabled` false. The same scan job resolves the existing credential in its child environment and issues only `GET /teams/<configured-team-id>`. It checks the exact team and workspace and active status, then saves only a sanitized verification status and time. The default scan still skips credentials entirely. This optional read does not construct the transfer sink, stage media, upload, download, generate or write Aspect metadata.
+
 Use absolute paths. Keep configuration, source identifiers, credentials and media outside Git.
 
 ```json
