@@ -7,6 +7,8 @@ import tempfile
 import unittest
 
 from apple_photos_native import NativeSink
+import apple_photos_adapter as adapter
+from test_apple_photos_adapter import photo, SOURCE
 
 
 class FakeTransport:
@@ -101,6 +103,20 @@ class NativeTests(unittest.TestCase):
         self.sink.submit(self.path, self.intent)
         self.assertEqual(len([x for x in self.transport.calls if x[0] == "upload"]), 1)
         self.assertEqual(len([x for x in self.transport.calls if x[0] == "download"]), 1)
+
+    def test_capacity_refusal_then_restored_allowance_resumes_adapter(self):
+        asset = adapter.describe(photo(path=str(self.path)), SOURCE)
+        asset["inventory_verified"] = True
+        entry = dict(asset=asset, resources={}, attempts=0, next_attempt=0)
+        staging = self.directory / "staging"
+        staging.mkdir()
+        self.state["capacity"]["remaining_adapter_bytes"] = 0
+        adapter.process(entry, self.sink, self.checkpoint, staging, 0, 0)
+        self.assertEqual(self.transport.calls, [])
+        self.state["capacity"]["remaining_adapter_bytes"] = 4
+        adapter.process(entry, self.sink, self.checkpoint, staging, 0, 60)
+        self.assertEqual(entry["status"], "imported")
+        self.assertEqual(len([x for x in self.transport.calls if x[0] == "upload"]), 1)
 
     def test_ambiguous_launch_recovers_after_restart_without_upload_repeat(self):
         self.transport.timeout = True

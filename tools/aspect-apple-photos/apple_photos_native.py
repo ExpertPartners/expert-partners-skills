@@ -10,7 +10,7 @@ import tempfile
 import time
 from uuid import UUID
 
-from apple_photos_adapter import canonical, metadata_hash
+from apple_photos_adapter import canonical, metadata_hash, SubmissionRefused
 from apple_photos_state import private_directory
 
 
@@ -118,9 +118,9 @@ class NativeSink:
             or not capacity.get("evidence")
             or self.now() >= capacity.get("expires_at", 0)
         ):
-            raise RuntimeError("Current no-extra-spend capacity evidence is required")
+            raise SubmissionRefused("Current no-extra-spend capacity evidence is required")
         if size <= 0 or size > capacity.get("remaining_adapter_bytes", 0):
-            raise RuntimeError("Bounded adapter capacity exhausted")
+            raise SubmissionRefused("Bounded adapter capacity exhausted")
 
     def submit(self, path, intent):
         key = identity_key(intent)

@@ -91,6 +91,39 @@ class RunnerTests(unittest.TestCase):
         with patch.dict(sys.modules, {"osxphotos": SimpleNamespace(PhotosDB=lambda **_: photosdb)}):
             self.assertFalse(adapter.read_catalog(path, SOURCE)[0]["inventory_verified"])
 
+    def test_completed_prefix_cannot_consume_pending_import_budget(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        old = adapter.describe(photo("a-old", path=str(path)), SOURCE)
+        old["inventory_verified"] = True
+        new = adapter.describe(photo("z-new", path=str(path)), SOURCE)
+        new["inventory_verified"] = True
+        state = self.store.load()
+        state["config"].update(transfer_enabled=True, run_seconds=1)
+        state["catalog"] = adapter.discover({}, [old, new], SOURCE)
+        staging = self.directory / "staging"
+        staging.mkdir()
+        sink = SyntheticSink()
+        adapter.process(state["catalog"]["pending"]["a-old"], sink, lambda: None, staging, 0, 0)
+        self.store.save(state)
+        elapsed = 0
+        real_process = adapter.process
+
+        def slow_process(*args):
+            nonlocal elapsed
+            real_process(*args)
+            elapsed += 2
+
+        with patch.object(adapter, "process", side_effect=slow_process):
+            run.run(
+                self.store,
+                catalog_reader=lambda *_: [old, new],
+                sink_factory=lambda *_: sink,
+                credential_reader=lambda *_: "synthetic",
+                now=lambda: elapsed,
+            )
+        self.assertEqual(len(sink.submissions), 2)
+
     def test_installer_private_immutable_release_and_sanitized_five_minute_job(self):
         source = Path(install.__file__).parent
         agents = self.directory / "agents"

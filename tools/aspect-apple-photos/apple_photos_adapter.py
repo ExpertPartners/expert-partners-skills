@@ -23,6 +23,10 @@ class PendingResource(Exception):
     """A source resource is not safely available locally."""
 
 
+class SubmissionRefused(RuntimeError):
+    """Definitive refusal before any native upload launch."""
+
+
 def canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -289,6 +293,9 @@ def process(
         path = None
         submission_attempted = False
         try:
+            if current and current["status"] == "imported" and not refresh_metadata(current):
+                incomplete = True
+                entry["last_source_issue"] = "metadata_unverified"
             local_signature = (
                 signature(local_stat(Path(resource["path"]))) if resource["path"] else None
             )
@@ -361,11 +368,17 @@ def process(
             try:
                 submission_attempted = True
                 outcome = sink.submit(path, intent)
+            except SubmissionRefused:
+                outcome = {"state": "failed"}
             except Exception:
                 outcome = {"state": "unknown"}
             if verified(outcome, intent):
                 current.update(status="imported", receipt=dict(outcome))
                 remove_staged(current)
+            elif outcome.get("state") == "failed":
+                current.update(status="retry", receipt=dict(outcome))
+                remove_staged(current)
+                incomplete = True
             else:
                 current.update(status="in_flight", receipt=dict(outcome))
                 incomplete = True
@@ -383,7 +396,7 @@ def process(
     if incomplete or not asset["resources"]:
         defer(entry, now, "awaiting_inventory" if inventory_pending else "pending_resources")
     else:
-        entry.update(status="imported", attempts=0, next_attempt=0)
+        entry.update(status="imported", attempts=0, next_attempt=0, priority_update=False)
     checkpoint()
 
 

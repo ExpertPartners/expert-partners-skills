@@ -15,6 +15,26 @@ from apple_photos_state import RuntimeState, private_directory
 DEFAULT_RUNTIME = Path.home() / "Library/Application Support/ExpertPartners/AspectApplePhotos"
 
 
+def unchanged_import(entry):
+    if entry.get("status") != "imported" or not entry["asset"]["resources"]:
+        return False
+    metadata = adapter.source_metadata(entry["asset"])
+    try:
+        for resource in entry["asset"]["resources"]:
+            current = entry["resources"].get(resource["key"], {})
+            if (
+                current.get("status") != "imported"
+                or current["intent"]["source_metadata"] != metadata
+                or not resource["path"]
+                or list(adapter.signature(adapter.local_stat(Path(resource["path"]))))
+                != current.get("local_signature")
+            ):
+                return False
+    except (OSError, adapter.PendingResource):
+        return False
+    return True
+
+
 def run(
     store,
     catalog_reader=adapter.read_catalog,
@@ -38,7 +58,7 @@ def run(
             transport = Transport(config, credential_reader(config))
             sink = sink_factory(config, state, checkpoint, store.directory, transport)
             entries = sorted(
-                state["catalog"]["pending"].values(),
+                (v for v in state["catalog"]["pending"].values() if not unchanged_import(v)),
                 key=lambda v: (
                     not v.get("priority_update", False),
                     v.get("backfill", False),

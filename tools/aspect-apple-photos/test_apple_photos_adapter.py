@@ -272,6 +272,16 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(entry["last_source_issue"], "metadata_unverified")
         self.assertEqual(len(self.sink.submissions), 1)
 
+    def test_metadata_edit_after_local_eviction_preserves_pending_byte_check(self):
+        entry = self.entry()
+        self.run_entry(entry)
+        entry["asset"]["capture_date"] = "2026-12-16T23:00:00-06:00"
+        entry["asset"]["resources"][0]["path"] = None
+        self.run_entry(entry, now=3600)
+        self.assertEqual(len(self.sink.metadata_updates), 1)
+        self.assertEqual(len(self.sink.submissions), 1)
+        self.assertEqual(entry["status"], "pending_resources")
+
     def test_changed_descriptor_wakes_backoff_for_newly_local_resource(self):
         initial = adapter.describe(photo("cloud"), SOURCE)
         state = adapter.discover({}, [initial], SOURCE)
