@@ -99,6 +99,16 @@ Founder decisions move through the existing five-stage propagation standard (Dec
 
 Name the actual next actor for each transition. A surface that cannot run background work does not get one implied; the next transition waits for its real trigger and owner.
 
+## Enroll an approved Claude continuation
+
+When a real dependency must outlive a Claude process, use the existing flight controller on Ember M2. Check [the controller contract](https://github.com/ExpertPartners/expert-partners-skills/tree/main/tools/flight-controller#retained-recovery) and the deployed version first. A startup instruction or a Factory session watch alone cannot restart Claude.
+
+1. Keep the existing assignment, accountable owner and canonical record. Before exit, save the program link, source links, incident, intended outcome, dependency owner and exact recovery condition in the private owner checkpoint. Keep credentials out. Do not replace an active binding.
+2. The authorized runtime owner binds that checkpoint digest, original PID, host, account, unique event and approved adapter in the existing controller config. Preserve other sessions, holds and operator stop. Use the existing timer only. Record the responsible owner and missing condition if no authorized binding is available.
+3. After confirmed process exit the bound event signals readiness, not recovery. The adapter checks the signed-in account, live authority, holds and actual dependency. Fresh Claude reloads the checkpoint, program and sources before continuing only the authorized outcome. Deliver exclusively once, read back the actual output and save the claim-bound verification receipt.
+4. Reconcile uncertain effects without repeating delivery. Only confirmed absence of side effects permits bounded automatic retry. A real denial stays with its owner. For rollback use the existing stop switch, remove only the affected binding and restore prior code without deleting the ledger.
+5. Link the original exit, event, fresh source reads, recovery observation, output and receipt in the existing record. Separate controller checks from actual runtime evidence and independent acceptance. Do not infer completion from a queued command, a fixture or an installation.
+
 ## Rules
 
 - When the work is complete or Allison is exploring, do not manufacture a question or next action.
