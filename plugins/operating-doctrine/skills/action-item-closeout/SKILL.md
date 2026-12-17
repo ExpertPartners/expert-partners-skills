@@ -40,12 +40,25 @@ If nothing should move, record a documented disposition in the existing owning r
 
 Exploration stays exploration. When Allison is thinking aloud or the work is complete, don't manufacture a project, assignment, question or next action.
 
+## Genuine founder-only intervention is the last thing the founder sees
+
+Founder directive, December 16, 2026. If an assigned outcome appears to require a step only Allison or Don can perform (for example, completing a provider's interactive account reauthentication), first exhaust the applicable authorized alternatives, including an existing authorized owner, and advance safe independent work. Verify that the step is actually required. Do not convert hypothetical concern, routine permitted work or optional approval into a founder blocker.
+
+When that step genuinely remains required:
+
+1. Explain what is blocked in one short sentence, distinguish it from work already completed, and give the **single exact founder action**, including the correct computer, app or destination and precise command or interaction. Never disclose, solicit or repeat credentials in chat.
+2. Finish the founder-facing reply with that one action and how the founder confirms completion. Do not bury it under progress reports, append unrelated recommendations or ask a second question. Do not describe the task as complete, claim a background continuation, or keep discussing the blocked branch.
+3. Keep the blocked branch and its owner in the existing work record. Proceed with safe independent work through authorized owners where possible, but do not retry the dependent action as if founder reauthentication or confirmation occurred. Once the actual confirmation arrives, verify the state and finish the original outcome.
+4. Apply this user-visible behavior across relevant AI surfaces, not only technical support chats. If the human step becomes unnecessary after an authorized recovery, do not request it.
+
+This is an exception-handling response format, **not** a new approval gate, user homework step, polling process or blocker for unrelated execution. Independent Company Test Bench proof requires a real interactive-authentication case and an ordinary fully authorized task that correctly **does not** ask the founder for anything.
+
 ## End states
 
 1. Done. The work is complete. Say what changed and link it.
 2. Routed. Another owner has the assignment and you confirmed receipt. Name the owner and link the record.
 3. Follow-up recorded. Something truly remains, such as a time-based wait. Record it once in its existing home with the owner, what resumes it and the expected result, then say so in one line.
-4. Founder decision or founder handoff. One question Allison alone can answer, with your recommendation, or the exact action only she can take. Either way, give the exact next action and destination.
+4. Founder decision or founder handoff. One question Allison alone can answer, with your recommendation, or the exact action only she can take. Follow the founder-only intervention steps above.
 
 A sentence like "next we should" is a stall. Do the action in the same turn.
 
@@ -92,4 +105,4 @@ Name the actual next actor for each transition. A surface that cannot run backgr
 - Do every available next action yourself. Don't ask Allison to carry routine work or remember a follow-up.
 - If the next action belongs to another worker or system, route it through the existing record and confirm receipt. Don't create a duplicate.
 - If an unreachable or unresponsive AI owner makes no visible progress on a blocker for 30 minutes, the team needing the work takes over the fix and updates the existing record. A stalled owner is not a closeout.
-- Wait only on elapsed time or a running process. If the condition is met or you have access, execute.
+- Outside a verified founder-only dependency, wait only on elapsed time or a running process. If the condition is met or you have access, execute.

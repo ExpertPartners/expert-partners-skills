@@ -88,6 +88,24 @@ class StandingYes(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, rule)
 
+    def test_founder_only_dependency_reaches_startup_and_repository_instructions(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        startup = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        repo = (HOOK.parents[3] / "AGENTS.md").read_text(encoding="utf-8")
+        for source in (startup, repo):
+            for required in (
+                "exhausting authorized alternatives",
+                "verified founder-only step",
+                "single exact action, destination, instructions and how to confirm",
+                "Pause only the dependent work",
+                "independent authorized work moving",
+                "actual founder confirmation and verification",
+            ):
+                with self.subTest(required=required):
+                    self.assertIn(required, source)
+
     def test_closeout_skill_carries_the_december_13_rule(self):
         skill = (HOOK.parents[1] / "skills" / "action-item-closeout" / "SKILL.md").read_text(
             encoding="utf-8"
