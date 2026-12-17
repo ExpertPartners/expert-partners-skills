@@ -40,6 +40,19 @@ If nothing should move, record a documented disposition in the existing owning r
 
 Exploration stays exploration. When Allison is thinking aloud or the work is complete, don't manufacture a project, assignment, question or next action.
 
+## Genuine founder-only intervention is the last thing the founder sees
+
+Founder directive, December 16, 2026. If an assigned outcome has one **actual** step that only Allison or Don can perform (for example, completing a provider's interactive account reauthentication), first try authorized noninteractive recovery and advance all independently executable work. Do not convert hypothetical concern or optional approval into a founder blocker.
+
+When that step genuinely remains required:
+
+1. Explain what is blocked in one short sentence, distinguish it from work already completed, and give the **single exact founder action**, including the correct computer, app or destination and precise command or interaction. Never disclose, solicit or repeat credentials in chat.
+2. Finish the founder-facing reply with that one action and how the founder confirms completion. Do not bury it under progress reports, append unrelated recommendations or ask a second question. Do not describe the task as complete, claim a background continuation, or keep discussing the blocked branch.
+3. Keep the blocked branch and its owner in the existing work record. Proceed with safe independent work through authorized owners where possible, but do not retry the dependent action as if founder reauthentication or confirmation occurred. Once the actual confirmation arrives, verify the state and finish the original outcome.
+4. Apply this user-visible behavior across relevant AI surfaces, not only technical support chats. If the human step becomes unnecessary after an authorized recovery, do not request it.
+
+This is an exception-handling response format, **not** a new approval gate, user homework step, polling process or blocker for unrelated execution. Independent Company Test Bench proof requires a real interactive-authentication case and an ordinary fully authorized task that correctly **does not** ask the founder for anything.
+
 ## End states
 
 1. Done. The work is complete. Say what changed and link it.
