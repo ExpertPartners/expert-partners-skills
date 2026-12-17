@@ -24,29 +24,16 @@ Never attach to, click, type in, navigate, foreground, or move the cursor on All
 
 ## Headless route first
 
-<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, 2026-11-03 entries "Headless access comes first, and no browser is used where headless access exists" and "Standing yes for headless access setup" date:2026-11-03 -->
+<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, Headless first, then the M2 browser, never a block date:2026-11-08 -->
 
-Headless access comes first and no browser is used where headless access exists. The
-newest Decision Log entry wins if this section ever differs.
-
-Before any browser work, check the system in this order and stop at the first step that
-applies.
-
-1. A connected MCP server or connector that covers the system.
-2. An API or CLI with its 1Password item.
-3. If neither exists yet but could, set it up now and use it.
-4. Only then a browser, and only for a vendor with no API, with that reason written down.
-
-The access map, a Google Sheet owned by Keys and Sign-Ins, records each system's hosts,
-headless route, 1Password item and status. The operating-doctrine plugin's headless route
-check hook refuses any browser navigation to a system marked live, naming the route and item
-to use, and to a system marked setting up, because setup comes first. Switch to the
-route it names. If a refusal is only out of date, update the hook. [browser-automation](../browser-automation/SKILL.md) Rule 0 carries
-the full rule.
+Apply [browser-automation](../browser-automation/SKILL.md) Rule 0 to the exact action.
+Use a connected headless route that can perform it. A live data reader does not
+establish UI coverage. If no authorized headless route covers the action, use the
+authorized M2 browser directly. Never route around a genuine access or privacy denial.
 
 ## Browser workflow
 
-1. Follow Headless route first above. Use a browser only when that order ends at step 4.
+1. Follow Headless route first above.
    The first browser preflight verifies the assigned existing profile and expected
    signed-in account. Refuse a missing, unsigned or mismatched profile without
    opening a connection or choosing a fallback. Profile metadata is not proof of a
