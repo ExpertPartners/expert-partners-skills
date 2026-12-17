@@ -1106,7 +1106,7 @@ def web_only_admin_allowed(host: str, targets: list) -> bool:
 
 
 def time_doctor_rendered_review(tool: str, targets: list, entries: list[dict]) -> bool:
-    # The mapped data reader cannot render the dashboard, activity chart or timeline.
+    # The mapped data reader returns metadata, not rendered charts or screencast frames.
     # An expanded or ambiguous route must not inherit that assumption.
     if (
         tool
@@ -1123,7 +1123,8 @@ def time_doctor_rendered_review(tool: str, targets: list, entries: list[dict]) -
     url, in_code = targets[0]
     return not in_code and bool(
         re.fullmatch(
-            r"https://2\.timedoctor\.com/(dashboard|activity-summary|timeline)/?", url or ""
+            r"https://2\.timedoctor\.com/((dashboard|activity-summary|timeline)/?|screencasts)",
+            url or "",
         )
     )
 

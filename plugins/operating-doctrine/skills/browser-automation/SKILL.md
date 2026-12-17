@@ -60,10 +60,11 @@ headless route, its 1Password item and its status. The plugin's headless route c
 against it, and the URLs that `browser_run_code_unsafe` and `browser_evaluate` code
 navigates to. A live map entry normally directs you to the named route.
 For Time Doctor, use the read route for data. Only if the authorized review needs
-the actual rendered dashboard, activity summary or timeline and no headless route
+the actual rendered dashboard, activity summary, timeline or screencast frames and no headless route
 can provide it, navigate directly on Ember's M2 to the corresponding view at
-https://2.timedoctor.com/dashboard, https://2.timedoctor.com/activity-summary or
-https://2.timedoctor.com/timeline. Never substitute a browser for a provider, account,
+https://2.timedoctor.com/dashboard, https://2.timedoctor.com/activity-summary,
+https://2.timedoctor.com/timeline or https://2.timedoctor.com/screencasts.
+Screencast metadata is not image evidence. Never substitute a browser for a provider, account,
 access or privacy denial. These views grant no permission to inspect other data.
 It lets a host whose system is setting up through, because the M2 browser is the next route
 until the headless route is live (headless first, then the M2 browser, never a block). It lets a

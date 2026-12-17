@@ -146,6 +146,32 @@ class TimeDoctorRouting(HookCase):
             self.assertIn("only for an authorized rendered review", note)
             self.assertIn("Never override a denial", note)
 
+    def test_screencasts_only_on_exact_direct_ember_navigation(self):
+        screen = "https://2.timedoctor.com/screencasts"
+        self.assertIn("Never override a denial", self.assertAllowed(self.run_hook(screen)))
+        for url in (
+            screen + "?user=1",
+            screen + "/detail",
+            screen + "/",
+            screen + "#detail",
+            "https://app.timedoctor.com/screencasts",
+            "https://other@2.timedoctor.com/screencasts",
+        ):
+            self.assertDenied(self.run_hook(url))
+        for tool in (
+            "mcp__playwright-allison__browser_navigate",
+            "mcp__playwright-don__browser_navigate",
+            "mcp__playwright-ember__browser_tabs",
+        ):
+            self.assertDenied(self.run_hook(screen, tool))
+        self.assertDenied(
+            self.run_hook(
+                None,
+                "mcp__playwright-ember__browser_run_code_unsafe",
+                {"code": f"async page => page.goto('{screen}')"},
+            )
+        )
+
     def test_no_domain_or_tool_exception(self):
         base = "https://2.timedoctor.com/"
         for path in ("", "api/users", "settings", "dashboard?next=/settings", "dashboard/../edit"):
