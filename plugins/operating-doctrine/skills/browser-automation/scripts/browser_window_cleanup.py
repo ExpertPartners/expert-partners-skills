@@ -14,6 +14,20 @@ import time
 def browser_operation(name, args):
     # Drive queries and document bodies are data, including any browser job
     # names in them. Shell and mixed execution tools still need inspection.
+    if name.rsplit(".", 1)[-1] in {
+        "Read",
+        "Grep",
+        "Glob",
+        "LS",
+        "Edit",
+        "Write",
+        "MultiEdit",
+        "NotebookEdit",
+        "ApplyPatch",
+        "SendMessage",
+        "MessageUser",
+    }:
+        return False
     if name.startswith(("mcp__codex_apps__google_drive_", "mcp__google_drive__")) or name in {
         "mcp__google_workspace__google_api",
         "mcp__google_ember__google_api",
@@ -145,9 +159,6 @@ def handle(payload, dispatch):
                 }
         marker.touch(mode=0o600)
     if native_enabled and event == "PostToolUse" and is_browser:
-        if "browser_job_start" in json.dumps(args) and not name.endswith("browser_job_start"):
-            for job_id in set(job_ids(payload.get("tool_response"))):
-                dispatch({"action": "bind", "session_id": session_id, "job_id": job_id})
         response = payload.get("tool_response") or {}
         failed = bool(payload.get("tool_error")) or (
             isinstance(response, dict)
@@ -172,11 +183,11 @@ def handle(payload, dispatch):
         if os.environ.get("PLUGIN_ROOT") and os.environ.get("PLUGIN_DATA"):
             rewrite["permissionDecision"] = "allow"
         return {"hookSpecificOutput": rewrite}
-    if event in ("PreToolUse", "PostToolUse") and "browser_" in name:
-        ids = set(job_ids(args))
-        if event == "PostToolUse" and name.endswith("browser_job_start"):
-            ids.update(job_ids(payload.get("tool_response")))
-        if ids and (not marker.exists() or name.endswith("browser_job_start")):
+    if event == "PostToolUse" and name.endswith("browser_job_start"):
+        # Wrapper output and lookup arguments can contain historical or peer
+        # IDs. Only the creation event (or the route itself) establishes ownership.
+        ids = set(job_ids(payload.get("tool_response")))
+        if ids:
             bound = False
             for job_id in ids:
                 # A failed bind must never block the browser call itself.
