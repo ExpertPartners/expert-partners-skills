@@ -33,10 +33,12 @@ the work has no background API.
 
 ## Rule 0. Headless route first
 
-<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, 2026-11-03 entries "Headless access comes first, and no browser is used where headless access exists" and "Standing yes for headless access setup" date:2026-11-03 -->
+<!-- RULED-BY: HQ Business Brain, [HQ][V1.0] Decision Log, Headless first, then the M2 browser, never a block date:2026-11-08 -->
 
-Headless access comes first and no browser is used where headless access exists. The
-newest Decision Log entry wins if this section ever differs.
+Check the exact action, not just the domain. Use a live headless route when it can
+complete the task. A connector that attaches next turn is not available this turn.
+Use an authorized alternative now, without asking the founder to reply “Continue”.
+If a provider boundary genuinely prevents progress, state that limit, not a permission request.
 
 Codex handles authorized routine browser work directly on the M2. A browser job is a technical window handle. It creates no company assignment, project, log entry or Factory dispatch. Keep company work with its existing owner and record. For personal founder work use the isolated private browser launch outside company workspaces. Keep private details out of company records, searches, delegation, labels and titles. Preserve platform permissions, account selection, credential protection and owned-window cleanup.
 
@@ -45,8 +47,8 @@ For a private request, use the installed `codex-private-browser` command from a 
 Before any browser work, check the system in this order and stop at the first step that
 applies.
 
-1. **A connected MCP server or connector.** If one covers the system, use it.
-2. **An API or CLI with its 1Password item.** Use it. Read the secret from 1Password at the
+1. **A connected MCP server or connector.** If one covers the action, use it.
+2. **An API or CLI with its 1Password item.** Use it if it covers the action. Read the secret from 1Password at the
    moment it is needed and never print it.
 3. If setup is pending or the authorized operation is available only in the UI, use the
    approved M2 browser when route policy permits it. A missing integration does not require
@@ -56,7 +58,13 @@ The access map, a Google Sheet owned by Keys and Sign-Ins, lists each system, it
 headless route, its 1Password item and its status. The plugin's headless route check hook
 (`hooks/headless_route_check.py`) checks browser navigation and `browser_tabs` new tabs
 against it, and the URLs that `browser_run_code_unsafe` and `browser_evaluate` code
-navigates to. It refuses a host whose system is live and names the route and item to use.
+navigates to. A live map entry normally directs you to the named route.
+For Time Doctor, use the read route for data. Only if the authorized review needs
+the actual rendered dashboard, activity summary or timeline and no headless route
+can provide it, navigate directly on Ember's M2 to the corresponding view at
+https://2.timedoctor.com/dashboard, https://2.timedoctor.com/activity-summary or
+https://2.timedoctor.com/timeline. Never substitute a browser for a provider, account,
+access or privacy denial. These views grant no permission to inspect other data.
 It lets a host whose system is setting up through, because the M2 browser is the next route
 until the headless route is live (headless first, then the M2 browser, never a block). It lets a
 vendor with no API through, and it lets an unmapped host through and logs it for Star's

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Headless route check, a Claude Code PreToolUse hook for browser navigation.
 
-Refuses browser navigation to any system that already has headless access (an API, CLI,
-MCP server, connector or 1Password item) and tells the session which headless route to use
-instead. Browser code tools are checked too, for URLs their code navigates to. When the call
+Directs covered operations to their live headless route. A data reader is not evidence
+of rendered UI coverage. Browser code tools are checked too, for URLs their code navigates to. When the call
 is let through, the hook still hands the session its Headless route checked report line.
 
 The access map is a Google Sheet owned by Keys and Sign-Ins. The hook reads only a local
@@ -1106,6 +1105,29 @@ def web_only_admin_allowed(host: str, targets: list) -> bool:
     return True
 
 
+def time_doctor_rendered_review(tool: str, targets: list, entries: list[dict]) -> bool:
+    # The mapped data reader cannot render the dashboard, activity chart or timeline.
+    # An expanded or ambiguous route must not inherit that assumption.
+    if (
+        tool
+        not in (
+            "mcp__playwright-ember__browser_navigate",
+            "mcp__playwright_ember__browser_navigate",
+        )
+        or len(entries) != 1
+        or entries[0].get("system") != "Time Doctor"
+        or entries[0].get("route") != "Existing access-owner Time Doctor read route"
+        or len(targets) != 1
+    ):
+        return False
+    url, in_code = targets[0]
+    return not in_code and bool(
+        re.fullmatch(
+            r"https://2\.timedoctor\.com/(dashboard|activity-summary|timeline)/?", url or ""
+        )
+    )
+
+
 def decide(payload: dict) -> tuple[str, str] | None:
     """("deny", reason) or ("allow", note) for this tool call, or None when no site is opened."""
     tool_name = str(payload.get("tool_name", ""))
@@ -1157,6 +1179,13 @@ def decide(payload: dict) -> tuple[str, str] | None:
         if conflict:
             log_event("map-conflict", f"{host} decided by {names} {safe(status)}")
         if status == LIVE:
+            if not conflict and time_doctor_rendered_review(tool_name, targets, entries):
+                notes.append(
+                    "Use the live read route for data. Use Ember's M2 only for an authorized rendered review "
+                    "the route cannot perform. Never override a denial or change accounts. "
+                    "Report it as: Headless route checked, Time Doctor, rendered view unavailable headlessly."
+                )
+                continue
             log_event("denied", f"{host} {names} {status}")
             return "deny", deny_reason(entries, host)
         if status != NO_API:

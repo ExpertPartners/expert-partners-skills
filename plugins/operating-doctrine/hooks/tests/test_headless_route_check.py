@@ -130,6 +130,40 @@ class HookCase(unittest.TestCase):
         return specific["additionalContext"]
 
 
+class TimeDoctorRouting(HookCase):
+    def setUp(self):
+        super().setUp()
+        self.write_cache(
+            MAP_HEADER
+            + '\nTime Doctor,"2.timedoctor.com, app.timedoctor.com",'
+            + "Existing access-owner Time Doctor read route,,Live,\n"
+        )
+        self.fresh_stamp()
+
+    def test_rendered_review_is_not_a_data_read(self):
+        for path in ("dashboard", "activity-summary", "timeline"):
+            note = self.assertAllowed(self.run_hook("https://2.timedoctor.com/" + path))
+            self.assertIn("only for an authorized rendered review", note)
+            self.assertIn("Never override a denial", note)
+
+    def test_no_domain_or_tool_exception(self):
+        base = "https://2.timedoctor.com/"
+        for path in ("", "api/users", "settings", "dashboard?next=/settings", "dashboard/../edit"):
+            self.assertIn("Time Doctor read route", self.assertDenied(self.run_hook(base + path)))
+        self.assertDenied(
+            self.run_hook(base + "dashboard", "mcp__playwright-allison__browser_navigate")
+        )
+        self.assertDenied(
+            self.run_hook(
+                None,
+                "mcp__playwright-ember__browser_run_code_unsafe",
+                {"code": f"async page => page.goto('{base}dashboard')"},
+            )
+        )
+        self.write_cache(MAP_HEADER + "\nTime Doctor,2.timedoctor.com,Dashboard renderer,,Live,\n")
+        self.assertDenied(self.run_hook(base + "dashboard"))
+
+
 class Decisions(HookCase):
     def setUp(self):
         super().setUp()
