@@ -1,3 +1,6 @@
+## 3.25.5 - 2026-12-17
+
+Keep text-only reads and messages out of browser ownership tracking. Bind job IDs only from actual browser-start events, never wrapper output or status lookups. Complete sessions with no durable owned artifacts without consulting Chrome, while retaining reconciliation for owned jobs and pending opens.
 ## 3.25.4 - 2026-12-17
 
 Explain how to enroll an approved Claude continuation with its existing owner, verify recovery after process exit and reconcile delivery without repeating the action.
