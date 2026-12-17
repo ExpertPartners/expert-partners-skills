@@ -1,3 +1,6 @@
+## 3.25.2 - 2026-12-17
+
+Distinguish Time Doctor data reads from authorized rendered reviews on Ember's M2. Keep supported actions headless and preserve genuine denials.
 ## 3.25.1 - 2026-12-17
 
 When only a founder can unblock work, end the reply with one verified action and pause only the work it blocks. Resume after actual confirmation and verification. Keep authorized independent work moving.
