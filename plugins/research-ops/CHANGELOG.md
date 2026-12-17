@@ -1,3 +1,6 @@
+## 0.9.4 - 2026-12-17
+
+Add Learn This for reusable product knowledge, feed material product changes into existing capability refreshes and route seller video footage requests through scoped retrieval to the private brief.
 ## 0.9.3 - 2026-12-12
 
 Use the verified location and operation when selecting HighLevel access. Prefer the native operational MCP, recover through existing authorized connections, reuse approved assets, and check HighLevel changes during the existing capability sweep.

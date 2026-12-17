@@ -1,3 +1,6 @@
+## 0.17.11 - 2026-12-17
+
+Add Learn This for reusable product knowledge, feed material product changes into existing capability refreshes and route seller video footage requests through scoped retrieval to the private brief.
 ## 0.17.10 - 2026-12-15
 
 Content Coach distinguishes discovery leads from verified spoken and visual moments and returns source timing, dated context and permitted uses.

@@ -1,3 +1,6 @@
+## 3.26.0 - 2026-12-17
+
+Add Learn This for reusable product knowledge, feed material product changes into existing capability refreshes and route seller video footage requests through scoped retrieval to the private brief.
 ## 3.25.6 - 2026-12-17
 
 Scope Chrome generation discovery to the current macOS user so another signed-in user's browser cannot block owned-window cleanup. Preserve refusal when the current user has multiple unresolved Chrome processes.
