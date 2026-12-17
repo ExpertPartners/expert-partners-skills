@@ -5,6 +5,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from apple_photos_native import NativeSink
 import apple_photos_adapter as adapter
@@ -117,6 +118,14 @@ class NativeTests(unittest.TestCase):
         adapter.process(entry, self.sink, self.checkpoint, staging, 0, 60)
         self.assertEqual(entry["status"], "imported")
         self.assertEqual(len([x for x in self.transport.calls if x[0] == "upload"]), 1)
+
+    def test_lookup_failure_is_definitively_before_launch(self):
+        with patch.object(self.transport, "api", side_effect=TimeoutError("synthetic")):
+            with self.assertRaises(adapter.SubmissionRefused):
+                self.sink.submit(self.path, self.intent)
+        self.assertEqual(self.state["native"], {})
+        self.assertEqual(self.transport.calls, [])
+        self.assertEqual(self.sink.submit(self.path, self.intent)["state"], "imported")
 
     def test_ambiguous_launch_recovers_after_restart_without_upload_repeat(self):
         self.transport.timeout = True

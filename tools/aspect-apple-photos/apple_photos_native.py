@@ -129,7 +129,11 @@ class NativeSink:
             return self.recover(intent)
         self._permit(intent["bytes"])
         name = "apple-photos-" + key + path.suffix
-        if self._find(name):
+        try:
+            found = self._find(name)
+        except Exception:
+            raise SubmissionRefused("Native lookup failed before upload launch") from None
+        if found:
             raise RuntimeError("Existing native name has no durable receipt; no upload")
         owned = self.uploads / name
         if owned.exists() or owned.is_symlink():
