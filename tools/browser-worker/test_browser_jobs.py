@@ -3281,6 +3281,22 @@ process.__epBrowserJob={task:page};
         )
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
+    def test_chrome_generation_ignores_other_macos_users(self):
+        def run(argv, **_):
+            if argv[0] == "/usr/bin/pgrep":
+                scoped = argv == ["/usr/bin/pgrep", "-u", "501", "-x", "Google Chrome"]
+                return SimpleNamespace(stdout="92295\n" if scoped else "92295\n25055\n")
+            return SimpleNamespace(stdout="Thu Nov  5 16:16:24 2026\n")
+
+        with (
+            patch.object(b.os, "getuid", return_value=501),
+            patch.object(b.subprocess, "run", side_effect=run),
+            patch.object(b.time, "sleep"),
+        ):
+            self.assertEqual(
+                b.chrome_generation(), {"pid": 92295, "started": "Thu Nov  5 16:16:24 2026"}
+            )
+
     def test_transient_second_chrome_process_is_waited_out(self):
         # Any exec of the Chrome binary (each job's window wrapper included)
         # briefly runs a second "Google Chrome" before handing off to the
