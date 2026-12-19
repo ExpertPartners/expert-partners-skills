@@ -12,6 +12,9 @@ import time
 
 
 def browser_operation(name, args):
+    # This capability preflight never allocates a job or touches browser state.
+    if re.fullmatch(r"(?:.*(?:__|\.))?browser_identity_check", name):
+        return False
     # Drive queries and document bodies are data, including any browser job
     # names in them. Shell and mixed execution tools still need inspection.
     if name.rsplit(".", 1)[-1] in {
