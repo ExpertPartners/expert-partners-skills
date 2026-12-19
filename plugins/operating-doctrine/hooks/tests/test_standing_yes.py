@@ -125,6 +125,14 @@ class StandingYes(unittest.TestCase):
                 with self.subTest(required=required):
                     self.assertIn(required, source)
         self.assertNotIn("If no action from her would help, say so", doctrine)
+        self.assertNotIn(
+            "End with Nothing is needed from you",
+            (skills / "quick-update" / "SKILL.md").read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "Say so plainly when it is nothing",
+            (skills / "teach-me" / "SKILL.md").read_text(encoding="utf-8"),
+        )
         self.assertIn("only when a genuine one exists", doctrine)
 
     def test_closeout_skill_carries_the_december_13_rule(self):

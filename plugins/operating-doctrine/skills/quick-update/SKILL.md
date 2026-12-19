@@ -44,7 +44,7 @@ CEO brief is Teach Me's own step opener, so it never fires this skill. Q and ask
 
 What's important. Two to four bullets, the things she must know. Lead with what changed and what works, then what is protected. One fact per bullet. Say what you tested when you tested it.
 
-What's still outstanding. Two to four bullets. Each one names the thing, who does it, and when it happens, with the date and time first when there is one. Say who owns it, you or a scheduled job. End with Nothing is needed from you right now when that is true. If only she can do something, name it.
+What's still outstanding. Two to four bullets. Each one names the thing, who does it, and when it happens, with the date and time first when there is one. Say who owns it, you or a scheduled job. If only she can do something, name it. Don't add a line saying nothing is needed from her.
 
 What I recommend. Two or three bullets. Give a recommendation, not a menu. Say what to keep, what to say yes to and why, and what to leave alone. If she must decide something, make that the first bullet and state the decision in one sentence.
 

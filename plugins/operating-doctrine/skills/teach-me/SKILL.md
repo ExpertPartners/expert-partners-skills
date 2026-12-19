@@ -38,14 +38,14 @@ Open with this line, exactly.
 
 Next step, Teach Me
 
-Then a CEO brief for someone who has never watched Cal's videos or attended the training, under 200 words in total, with these seven parts in this order. Each part is a short plain label on its own line, then its text.
+Then a CEO brief for someone who has never watched Cal's videos or attended the training, under 200 words in total, with these parts in this order. Each part is a short plain label on its own line, then its text.
 
 1. What we're doing, one or two sentences.
 2. Why it matters to the business.
 3. Where Cal teaches it. Give the link and the time from the Library Catalog's Where it's taught column, credited to whoever taught it (Cal is she). Make the link text the name of the video or file, and turn a seconds value in the link into a clock time by dividing out the hours and minutes, so 3725 seconds reads 1:02:05. Check the arithmetic. When the column is empty, say so, show what Cal teaches nearby, and never invent a source.
 4. What we'll make, a skill, document or handout.
 5. What done looks like.
-6. Your part, what Allison does. Say so plainly when it is nothing.
+6. Your part, what Allison does, only when she has a genuine part. Leave this part out when she has none.
 7. What the HQ guide will show, one line.
 
 Mark anything Cal does not support as HQ's addition. When Cal is silent or her material is missing, say so plainly and ask Allison one question with a recommendation, never filling it with a design of our own. Never paste course text.
@@ -87,7 +87,7 @@ Plain spoken words. No em dashes, no colons or semicolons in prose, no bold, no 
 
 ## Check the draft
 
-1. The opening line is exact and the brief has seven parts, in order, under 200 words.
+1. The opening line is exact and the brief has its parts in order, with Allison's part only when she has one, under 200 words.
 2. Every taught source is credited, and anything Cal does not support is marked HQ's addition.
 3. Each draft has its source and date checked.
 4. No AG Luxury material sits in anything bound for the HQ guide.
