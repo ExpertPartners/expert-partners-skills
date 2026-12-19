@@ -25,6 +25,12 @@ The watcher defers a new heavy job with exit status 75 when another job owns the
 
 The Factory, Codex, and Claude Code shell hooks catch direct build commands when their host settings load. Enclosing scripts and other launchers use the same wrapper at the job entry point. Existing jobs can finish on their original route.
 
+### FR-15 temporary work on both Macs
+
+Use the installed M4 watcher with `--run-heavy COMMAND` for heavy work. For lightweight foreground temporary tasks on Ember, use `/usr/bin/python3 ~/.claude/plugins/marketplaces/expert-partners/tools/maintenance/m4-storage-watch.py --run-m2-temp COMMAND`. The same cleanup routine assigns a private directory under that Mac’s existing Scratch folder and terminates only that command’s process group at normal exit or handled interruption. Keep outputs outside the private directory. Detached services, forced kills and unrelated jobs are outside this guarantee. Existing browser and media procedures retain their own lifecycle.
+
+On either Mac use that watcher’s `--compare-copies FIRST SECOND` to verify two candidate files byte for byte. It returns 0 for identical independent copies, 1 for different contents and 2 for uncertain or unsafe inputs. It rejects links, changes during comparison and the same file twice. Comparison never deletes anything. Retain originals, active and unsaved work, and recovery copies.
+
 Removal is permanent because the Trash is on the same disk and would free nothing. Only verified pushed clones and rebuildable caches qualify.
 
 ## Commands

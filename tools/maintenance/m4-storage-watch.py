@@ -11,6 +11,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -141,23 +142,50 @@ def capacity_reasons(reading, colima_free, uses_colima, limits):
     return reasons
 
 
+def group_alive(pgid):
+    # Darwin can return EPERM from killpg(..., 0) as the last member exits.
+    # Verify only group IDs and states. Never treat a live, inaccessible group as gone.
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        table = probe(["/bin/ps", "-A", "-o", "pgid=,stat="])
+        if not table:
+            raise
+        for line in table.splitlines():
+            group, state = line.split()
+            if int(group) == pgid and not state.startswith("Z"):
+                return True
+        return False
+    return True
+
+
 def terminate_group(child):
     try:
         os.killpg(child.pid, signal.SIGTERM)
     except ProcessLookupError:
+        child.poll()
+        return
+    except PermissionError:
+        if group_alive(child.pid):
+            raise
+        child.poll()
         return
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         child.poll()
-        try:
-            os.killpg(child.pid, 0)
-        except ProcessLookupError:
+        if not group_alive(child.pid):
+            child.poll()
             return
         time.sleep(0.1)
     try:
         os.killpg(child.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        if group_alive(child.pid):
+            raise
     child.wait()
 
 
@@ -186,6 +214,56 @@ def maintain_colima(remaining, limits):
         )
     if host_reading()["free_gib"] < limits["host_gib"]:
         probe([COLIMA, "ssh", "--", "sudo", "-n", "fstrim", "/var/lib/docker"], timeout=90)
+
+
+def compare_copies(first, second):
+    """Compare two distinct, stable regular files. No traversal or removal."""
+
+    def open_regular(path):
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("not an independent regular file")
+            return os.fdopen(fd, "rb")
+        except BaseException:
+            os.close(fd)
+            raise
+
+    def identity(info):
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+    try:
+        with open_regular(first) as a, open_regular(second) as b:
+            left, right = (identity(os.fstat(f.fileno())) for f in (a, b))
+            if left[:2] == right[:2]:
+                return 2
+            equal = left[2] == right[2]
+            while equal:
+                chunk = a.read(1024 * 1024)
+                equal = chunk == b.read(1024 * 1024)
+                if not chunk:
+                    break
+            if (left, right) != (identity(os.lstat(first)), identity(os.lstat(second))):
+                return 2
+            return 0 if equal else 1
+    except (ValueError, OSError):
+        return 2
+
+
+def run_owned(command, scratch):
+    """Own only this invocation's temporary folder and foreground process group."""
+    if not command or not scratch.is_dir() or scratch.resolve() != scratch:
+        raise SystemExit("Require a command and the existing local Scratch directory")
+    with tempfile.TemporaryDirectory(prefix="heavy-job-", dir=scratch) as temp:
+        env = {**os.environ, "TMPDIR": temp, "TMP": temp, "TEMP": temp}
+        child = subprocess.Popen(
+            ["/usr/bin/nice", "-n", "10", *command], env=env, start_new_session=True
+        )
+        try:
+            return child.wait()
+        finally:
+            terminate_group(child)
 
 
 def run_heavy(command, colima, limits):
@@ -219,17 +297,7 @@ def run_heavy(command, colima, limits):
             print("M4 heavy work deferred. " + ". ".join(reasons), file=sys.stderr)
             return 75
         scratch = Path.home() / "HQ-AI-Workspace-M4/Scratch"
-        with tempfile.TemporaryDirectory(prefix="heavy-job-", dir=scratch) as temp:
-            # Use a separate process group so only this job's descendants are
-            # reaped. Keep the lock until those children and its scratch exit.
-            env = {**os.environ, "TMPDIR": temp, "TMP": temp, "TEMP": temp}
-            child = subprocess.Popen(
-                ["/usr/bin/nice", "-n", "10", *command], env=env, start_new_session=True
-            )
-            try:
-                result = child.wait()
-            finally:
-                terminate_group(child)
+        result = run_owned(command, scratch)
         if colima and not legacy_build_running():
             maintain_colima(guest_free_gib(), limits)
         return result
@@ -456,7 +524,34 @@ def main():
         nargs=argparse.REMAINDER,
         help="Run a heavy job at reduced priority with exclusive M4 capacity",
     )
+    parser.add_argument(
+        "--compare-copies",
+        nargs=2,
+        metavar=("FIRST", "SECOND"),
+        help="Read-only exact file comparison",
+    )
+    parser.add_argument(
+        "--run-m2-temp",
+        nargs=argparse.REMAINDER,
+        help="Isolate an M2 foreground temporary job in its own Scratch folder",
+    )
     args = parser.parse_args()
+    if args.compare_copies is not None:
+        code = compare_copies(*args.compare_copies)
+        print(("identical", "different", "unverified")[code])
+        return code
+    if args.run_m2_temp is not None:
+        scratch = Path.home() / "HQ-AI-Workspace-M2/Scratch"
+        if (
+            (Path.home() / "HQ-AI-Workspace-M4").exists()
+            or args.colima
+            or args.run_heavy is not None
+        ):
+            raise SystemExit("Use the existing guarded M4 entry point for heavy work")
+        signal.signal(signal.SIGTERM, request_shutdown)
+        signal.signal(signal.SIGHUP, request_shutdown)
+        command = args.run_m2_temp
+        return run_owned(command[1:] if command[:1] == ["--"] else command, scratch)
     if args.agent_hook:
         return hook_command()
     cfg = load_json(CONFIG, {})

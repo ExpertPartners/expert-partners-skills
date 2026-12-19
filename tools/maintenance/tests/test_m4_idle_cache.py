@@ -4,6 +4,12 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import runpy
+import sys
+import os
+import signal
+import time
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +18,102 @@ spec = importlib.util.spec_from_file_location(
 )
 watch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(watch)
+
+
+class OwnedWorkTest(unittest.TestCase):
+    def test_group_probe_refusal(self):
+        with patch.object(watch.os, "killpg", side_effect=PermissionError):
+            with patch.object(watch, "probe", return_value=" 42 Z\n 5 S"):
+                self.assertFalse(watch.group_alive(42))
+                self.assertTrue(watch.group_alive(5))
+            with (
+                patch.object(watch, "probe", return_value=None),
+                self.assertRaises(PermissionError),
+            ):
+                watch.group_alive(42)
+
+    def test_open_file_alias_is_protected(self):
+        janitor = runpy.run_path(str(Path(watch.__file__).with_name("m4-scratch-janitor.py")))
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            active = root / "active"
+            active.mkdir()
+            alias = root / "alias"
+            alias.symlink_to(active, target_is_directory=True)
+            with (active / "open").open("w") as f:
+                f.write("unsaved")
+                self.assertTrue(janitor["in_use"](alias, {str(active / "open")}))
+                self.assertFalse(janitor["in_use"](alias, {str(root / "active-other" / "open")}))
+                self.assertTrue(janitor["in_use"](alias, None))
+
+    def test_compare_distinct_stable_regular_files_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b, c = (Path(d) / i for i in ("a", "b", "c"))
+            a.write_bytes(b"a" * 1048581)
+            b.write_bytes(a.read_bytes())
+            self.assertEqual(watch.compare_copies(a, b), 0)
+            b.write_bytes(b"a" * 1048580 + b"b")
+            self.assertEqual(watch.compare_copies(a, b), 1)
+            self.assertEqual(watch.compare_copies(a, a), 2)
+            self.assertEqual(watch.compare_copies(a, c), 2)
+            c.symlink_to(a)
+            self.assertEqual(watch.compare_copies(c, b), 2)
+            c.unlink()
+            os.link(a, c)
+            self.assertEqual(watch.compare_copies(a, b), 2)
+            self.assertEqual(a.read_bytes(), b"a" * 1048581)
+
+    def test_m2_owned_exit_and_interrupt(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d).resolve()
+            root = home / "HQ-AI-Workspace-M2/Scratch"
+            root.mkdir(parents=True)
+            peer = root / "peer"
+            peer.write_text("unsaved")
+            ready = home / "ready"
+            for interrupt in (False, True):
+                body = """import os,pathlib,subprocess,sys,time
+tmp=pathlib.Path(os.environ["TMPDIR"])
+(tmp/"generated").write_text("test")
+child=subprocess.Popen([sys.executable,"-c","import time;time.sleep(20)"])
+pathlib.Path(os.environ["HOME"],"ready").write_text(str(child.pid))
+time.sleep(20 if sys.argv[1]=="True" else 0)
+"""
+                with subprocess.Popen(
+                    [
+                        sys.executable,
+                        watch.__file__,
+                        "--run-m2-temp",
+                        sys.executable,
+                        "-c",
+                        body,
+                        str(interrupt),
+                    ],
+                    env={**os.environ, "HOME": str(home)},
+                ) as p:
+                    try:
+                        for _ in range(200):
+                            if (ready.exists() and ready.stat().st_size) or p.poll() is not None:
+                                break
+                            time.sleep(0.025)
+                        pid = int(ready.read_text())
+                        if interrupt:
+                            p.send_signal(signal.SIGTERM)
+                        self.assertEqual(p.wait(timeout=12), 143 if interrupt else 0)
+                    finally:
+                        if p.poll() is None:
+                            p.terminate()
+                ready.unlink()
+                for _ in range(40):
+                    try:
+                        os.kill(pid, 0)
+                    except ProcessLookupError:
+                        break
+                    time.sleep(0.05)
+                else:
+                    self.fail("owned descendant survived")
+                self.assertEqual(list(root.iterdir()), [peer])
+                self.assertEqual(peer.read_text(), "unsaved")
 
 
 class IdleCacheTest(unittest.TestCase):
