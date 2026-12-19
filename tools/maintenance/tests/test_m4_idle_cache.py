@@ -22,7 +22,7 @@ class IdleCacheTest(unittest.TestCase):
         self.state = {"last_cache_maintenance_at": 99999}
         self.active = ""
         self.busy = False
-        self.fail = False
+        self.prune_fails = False
         self.rows = [
             dict(ID="valid123", Reclaimable=True, Shared=False, Mutable=False, Type="regular")
         ]
@@ -44,7 +44,7 @@ class IdleCacheTest(unittest.TestCase):
             return self.active
         if "du" in args:
             return "\n".join(json.dumps(row) for row in self.rows)
-        if "prune" in args and self.fail:
+        if "prune" in args and self.prune_fails:
             return None
         return ""
 
@@ -83,6 +83,55 @@ class IdleCacheTest(unittest.TestCase):
         self.assertNotIn("item0128", " ".join(first))
         self.assertIn("id~=^(item0128)$", last)
 
+    def test_old_build_chains_expire_together(self):
+        parent = dict(self.rows[0], ID="parent01", LastUsedAt="4 days ago")
+        leaf = dict(
+            parent,
+            ID="output01",
+            Mutable=True,
+            Description="mount / from exec /bin/sh -c bun run build",
+        )
+        self.rows = [parent, leaf] + [
+            dict(leaf, ID=f"skip{i:04}", **bad)
+            for i, bad in enumerate(
+                [
+                    {"LastUsedAt": "2 days ago"},
+                    {"LastUsedAt": "10 hours ago"},
+                    {"LastUsedAt": None},
+                    {"LastUsedAt": "unknown"},
+                    {"Shared": True},
+                    {"Type": "exec.cachemount"},
+                    {"Description": "mount /data from exec"},
+                    {"Reclaimable": False},
+                    {"Mutable": None},
+                ]
+            )
+        ]
+        self.tick()
+        (prune,) = [cmd for cmd in self.calls if "prune" in cmd]
+        self.assertIn("id~=^(parent01|output01)$", prune)
+        self.assertNotIn("until=24h", prune)
+        self.assertIn("--reserved-space", prune)
+
+    def test_buildx_timestamp_formats(self):
+        with patch.object(watch.time, "time", return_value=1767484800):  # 2026-01-04 UTC
+            for value in (
+                "2026-01-01T00:00:00Z",
+                "2025-12-31T18:00:00-06:00",
+                "3 days ago",
+                "1 week ago",
+            ):
+                self.assertTrue(watch.old_build_record(value), value)
+            for value in (
+                "2026-01-01T00:00:00.100000001Z",
+                "0001-01-01T00:00:00Z",
+                "2025-11-01",
+                None,
+                "2 days ago",
+                "unexpected",
+            ):
+                self.assertFalse(watch.old_build_record(value), value)
+
     def test_busy_or_healthy(self):
         for update in (dict(free_gib=36), dict(memory_pressure=2), dict(load_per_cpu=0.8)):
             with patch.dict(self.reading, update):
@@ -97,7 +146,7 @@ class IdleCacheTest(unittest.TestCase):
         self.assertFalse(any("du" in cmd or "fstrim" in cmd for cmd in self.calls))
 
     def test_no_candidates_and_failed_prune(self):
-        self.fail = True
+        self.prune_fails = True
         self.tick()
         self.assertEqual(self.state["build_cache_retry_at"], 100900)
         self.tick(100600)
