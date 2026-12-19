@@ -106,6 +106,27 @@ class StandingYes(unittest.TestCase):
                 with self.subTest(required=required):
                     self.assertIn(required, source)
 
+    def test_founder_collaboration_replaces_no_action_lines(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        startup = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        skills = HOOK.parents[1] / "skills"
+        doctrine = (skills / "operating-doctrine" / "SKILL.md").read_text(encoding="utf-8")
+        closeout = (skills / "action-item-closeout" / "SKILL.md").read_text(encoding="utf-8")
+        repo = (HOOK.parents[3] / "AGENTS.md").read_text(encoding="utf-8")
+        for source in (startup, repo, doctrine, closeout):
+            for required in (
+                "Decision Log December 17, 2026",
+                "verified movement, genuine obstacles and the next productive action",
+                "Never invent a founder dependency or declare its absence by default",
+                "omit empty founder headings and closers",
+            ):
+                with self.subTest(required=required):
+                    self.assertIn(required, source)
+        self.assertNotIn("If no action from her would help, say so", doctrine)
+        self.assertIn("only when a genuine one exists", doctrine)
+
     def test_closeout_skill_carries_the_december_13_rule(self):
         skill = (HOOK.parents[1] / "skills" / "action-item-closeout" / "SKILL.md").read_text(
             encoding="utf-8"
