@@ -74,26 +74,39 @@ if backups.is_symlink():
     sys.exit("factory-update: private launcher backup directory invalid")
 backups.mkdir(parents=True, exist_ok=True, mode=0o700)
 backup = backups / hashlib.sha256(previous).hexdigest()
-if not backup.exists() and not backup.is_symlink():
-    # macOS copy2 does not preserve ACLs or provenance metadata.
-    subprocess.run(["/bin/cp", "-p", str(entry), str(backup)], check=True)
-if backup.is_symlink() or not backup.is_file() or backup.read_bytes() != previous:
+if backup.is_symlink() or (backup.exists() and not backup.is_file()):
     sys.exit("factory-update: private launcher backup verification failed")
 permissions = (before.st_mode, before.st_uid, before.st_gid)
-saved = backup.stat()
-if (saved.st_mode, saved.st_uid, saved.st_gid) != permissions:
-    sys.exit("factory-update: private launcher backup permissions differ")
+# Recopy every time so a backup left by an interrupted run carries the entry's
+# current metadata; the content-addressed name keeps the same bytes.
+fd, staged = tempfile.mkstemp(prefix=".backup-", dir=backups)
+os.close(fd)
+try:
+    # macOS copy2 does not preserve ACLs or provenance metadata.
+    subprocess.run(["/bin/cp", "-p", str(entry), staged], check=True)
+    saved = os.stat(staged)
+    if Path(staged).read_bytes() != previous:
+        sys.exit("factory-update: private launcher backup verification failed")
+    if (saved.st_mode, saved.st_uid, saved.st_gid) != permissions:
+        sys.exit("factory-update: private launcher backup permissions differ")
+    os.replace(staged, backup)
+finally:
+    if os.path.exists(staged):
+        os.unlink(staged)
 fd, temporary = tempfile.mkstemp(prefix=".private-launcher-", dir=entry.parent)
 os.close(fd)
 try:
     subprocess.run(["/bin/cp", "-p", str(entry), temporary], check=True)
-    copied = os.stat(temporary)
-    if (copied.st_mode, copied.st_uid, copied.st_gid) != permissions:
-        sys.exit("factory-update: private launcher permissions differ")
+    # A read-only launcher still gets its new bytes; its mode returns before replace.
+    os.chmod(temporary, 0o600)
     with open(temporary, "wb") as output:
         output.write(data)
         output.flush()
         os.fsync(output.fileno())
+    os.chmod(temporary, before.st_mode & 0o7777)
+    copied = os.stat(temporary)
+    if (copied.st_mode, copied.st_uid, copied.st_gid) != permissions:
+        sys.exit("factory-update: private launcher permissions differ")
     current = entry.stat()
     if (current.st_ino, current.st_mtime_ns, current.st_size) != (
         before.st_ino, before.st_mtime_ns, before.st_size
