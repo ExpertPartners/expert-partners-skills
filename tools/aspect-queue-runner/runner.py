@@ -553,14 +553,25 @@ def import_(c):
     if not pre.exists():
         pre.write_text(json.dumps({'known': sorted(listing(spec, c['team'])), 'at': utc()}))
     known = set(json.loads(pre.read_text())['known'])
-    if c['state'] != 'importing':
+    was_importing = c['state'] == 'importing'
+    if not was_importing:
         c['state'] = 'importing'
         imp['started'] = utc()
         save('importing', c)
     clock = time.monotonic()
     up = d / 'upload-result.json'
     rc, result = None, None
-    if not up.exists():
+    has_result = up.exists()
+    interrupted = was_importing and not has_result
+    if interrupted:
+        # A missing response does not prove the previous transfer failed.
+        log(
+            'native_interrupted_reconcile_only',
+            cohort=c['cohort'],
+            interrupted_at=utc(),
+            started=imp.get('started'),
+        )
+    elif not has_result:
         log(
             'native_start',
             cohort=c['cohort'],
@@ -628,8 +639,12 @@ def import_(c):
                 aspect_name=a['name'],
             )
         )
+    complete = not unresolved and len(mapping) == len(spec)
+    if interrupted:
+        resolved = {row['source_id'] for row in mapping}
+        complete = complete and len(mapping) == len(c['files']) and resolved == set(byid)
     pinned = None
-    if mapping:
+    if mapping and (not interrupted or complete):
         fp = (
             pathlib.Path(tempfile.mkdtemp(dir=T, prefix=MAPPING_PREFIX + c['cohort'] + '-'))
             / 'exact-mapping.json'
@@ -648,6 +663,12 @@ def import_(c):
         if result is not None
         else {'event': 'provider_response_unreadable', 'returncode': rc}
     )
+    if interrupted:
+        provider = {
+            'event': 'upload_result_absent',
+            'result': None,
+            'reconciled_by_readback': complete,
+        }
     nev = [
         {
             'event': 'start',
@@ -671,10 +692,18 @@ def import_(c):
             }
         )
     imp['log'] = str(d / 'native.out')
-    pathlib.Path(imp['log']).write_text(
-        ''.join(json.dumps(x, ensure_ascii=False) + '\n' for x in nev)
-    )
-    if unresolved or len(mapping) != len(spec):
+    with open(imp['log'], 'a' if interrupted else 'w') as out:
+        out.writelines(json.dumps(x, ensure_ascii=False) + '\n' for x in nev)
+    if interrupted and not complete:
+        missing = len(c['files']) - len(resolved)
+        park(
+            c,
+            'interrupted upload with no recorded result; exact native readback unresolved '
+            f'for {missing} of {len(c["files"])} staged sources; nothing re-uploaded; manual reconcile required',
+            unresolved,
+        )
+        return
+    if not complete:
         park(
             c,
             f'exact native readback unresolved for {len(spec) - len(mapping)} of {len(spec)} staged source(s); nothing replayed',
