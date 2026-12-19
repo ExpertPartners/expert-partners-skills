@@ -57,6 +57,7 @@ Run: drift-check.py            reads GitHub, prints the JSON report, records dea
      drift-check.py --offline  reads publication from the local checkout (--repo, --ref); no
                                GitHub, no Google credentials, no writes of any kind
 """
+
 from __future__ import annotations
 
 import argparse
@@ -79,7 +80,9 @@ REPO = "ExpertPartners/expert-partners-skills"
 MARKETPLACE = "expert-partners"
 MARKETPLACE_FILE = ".claude-plugin/marketplace.json"
 HOME = os.path.expanduser("~")
-CODEX = os.environ.get("CODEX_BIN", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
+CODEX = os.environ.get(
+    "CODEX_BIN", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+)
 # The Sheet is found by its title at run time. This repo is public, so no Drive file ID lives here.
 SHEET_TITLE = "Job Tracker"
 TAB = "Untitled"
@@ -92,14 +95,24 @@ RECEIPT_DIR = os.path.join(".claude", "plugin-sync")
 STATE_FILE = "drift-state.json"
 SCHEMA = "plugin-drift-check/2"
 
-LABELS = {"claude-code": "Claude Code", "codex": "Codex",
-          "claude.ai": "claude.ai (Cowork and chat)", "chatgpt": "ChatGPT"}
-GRACE = {"claude-code": LOCAL_GRACE_SECONDS, "codex": LOCAL_GRACE_SECONDS,
-         "claude.ai": GRACE_SECONDS, "chatgpt": GRACE_SECONDS}
+LABELS = {
+    "claude-code": "Claude Code",
+    "codex": "Codex",
+    "claude.ai": "claude.ai (Cowork and chat)",
+    "chatgpt": "ChatGPT",
+}
+GRACE = {
+    "claude-code": LOCAL_GRACE_SECONDS,
+    "codex": LOCAL_GRACE_SECONDS,
+    "claude.ai": GRACE_SECONDS,
+    "chatgpt": GRACE_SECONDS,
+}
 RECEIPTS = {"claude.ai": "claude-ai-last-sync.json", "chatgpt": "chatgpt-last-sync.json"}
 EXIT = {"verified": 0, "behind": 2, "unverified": 3}
 
-DeliveryState = Literal["delivered", "pending", "behind", "missing", "unverified", "stale", "unknown", "skipped"]
+DeliveryState = Literal[
+    "delivered", "pending", "behind", "missing", "unverified", "stale", "unknown", "skipped"
+]
 EnabledState = Literal["enabled", "disabled", "unknown"]
 RuntimeState = Literal["verified", "unverified", "stale"]
 Verification = Literal["verified", "unverified", "behind"]
@@ -145,7 +158,11 @@ def plugins_from_marketplace(raw: str) -> dict[str, tuple[str, str]]:
     out: dict[str, tuple[str, str]] = {}
     for p in json.loads(raw).get("plugins", []):
         src = p.get("source")
-        path = src[2:] if isinstance(src, str) and src.startswith("./") else (src if isinstance(src, str) else "")
+        path = (
+            src[2:]
+            if isinstance(src, str) and src.startswith("./")
+            else (src if isinstance(src, str) else "")
+        )
         out[str(p["name"])] = (str(p.get("version", "")), path.rstrip("/"))
     return out
 
@@ -181,7 +198,13 @@ def git_tree_id(path: str) -> str | None:
             continue
         raw = os.fsencode(name)
         # git orders a folder as if its name ended in a slash
-        entries.append((raw + (b"/" if mode == b"40000" else b""), mode + b" " + raw + b"\0", bytes.fromhex(oid)))
+        entries.append(
+            (
+                raw + (b"/" if mode == b"40000" else b""),
+                mode + b" " + raw + b"\0",
+                bytes.fromhex(oid),
+            )
+        )
     if not entries:
         return None
     entries.sort()
@@ -205,6 +228,7 @@ class Source(Protocol):
 
 class GitHubSource:
     """Publication as GitHub serves main."""
+
     name = "github"
 
     def __init__(self, runner: Runner = run) -> None:
@@ -217,24 +241,36 @@ class GitHubSource:
         return out
 
     def head(self) -> tuple[str, float]:
-        sha, date = self._api(f"repos/{REPO}/commits/main", "--jq", '.sha + " " + .commit.committer.date').split()
+        sha, date = self._api(
+            f"repos/{REPO}/commits/main", "--jq", '.sha + " " + .commit.committer.date'
+        ).split()
         return sha, parse_time(date)
 
     def read(self, commit: str, path: str) -> str:
-        return self._api("-H", "Accept: application/vnd.github.raw", f"repos/{REPO}/contents/{path}?ref={commit}")
+        return self._api(
+            "-H", "Accept: application/vnd.github.raw", f"repos/{REPO}/contents/{path}?ref={commit}"
+        )
 
     def tree_ids(self, commit: str, folder: str) -> dict[str, str]:
         listing = json.loads(self._api(f"repos/{REPO}/contents/{folder}?ref={commit}"))
-        return {str(e["name"]): str(e["sha"]) for e in listing if isinstance(e, dict) and e.get("type") == "dir"}
+        return {
+            str(e["name"]): str(e["sha"])
+            for e in listing
+            if isinstance(e, dict) and e.get("type") == "dir"
+        }
 
     def changed_at(self, commit: str, path: str) -> float | None:
-        out = self._api(f"repos/{REPO}/commits?sha={commit}&path={path}&per_page=1",
-                        "--jq", ".[0].commit.committer.date // empty").strip()
+        out = self._api(
+            f"repos/{REPO}/commits?sha={commit}&path={path}&per_page=1",
+            "--jq",
+            ".[0].commit.committer.date // empty",
+        ).strip()
         return parse_time(out) if out else None
 
 
 class GitSource:
     """Publication as a local checkout holds it, for the offline mode."""
+
     name = "git"
 
     def __init__(self, repo: str, ref: str, runner: Runner = run) -> None:
@@ -302,8 +338,10 @@ def load_publication(source: Source) -> Publication:
     sha, at = source.head()
     entries = plugins_from_marketplace(source.read(sha, MARKETPLACE_FILE))
     fps = fingerprints_at(source, sha, {n: p for n, (_, p) in entries.items()})
-    plugins = {n: Published(v, p, fps.get(n), source.changed_at(sha, p) if p else None)
-               for n, (v, p) in entries.items()}
+    plugins = {
+        n: Published(v, p, fps.get(n), source.changed_at(sha, p) if p else None)
+        for n, (v, p) in entries.items()
+    }
     return Publication(source.name, sha, at, plugins)
 
 
@@ -372,7 +410,7 @@ def claude_code_inventory(home: str) -> tuple[dict[str, Installed] | None, str]:
     flags = flags if isinstance(flags, dict) else {}
     out: dict[str, Installed] = {}
     plugins = data.get("plugins")
-    for key, entries in (plugins.items() if isinstance(plugins, dict) else []):
+    for key, entries in plugins.items() if isinstance(plugins, dict) else []:
         name, _, mk = str(key).partition("@")
         if mk != MARKETPLACE or not isinstance(entries, list) or not entries:
             continue
@@ -381,7 +419,9 @@ def claude_code_inventory(home: str) -> tuple[dict[str, Installed] | None, str]:
             continue
         entry = next((e for e in dicts if e.get("scope") == "user"), dicts[0])
         flag = flags.get(key)
-        enabled: EnabledState = "enabled" if flag is True else "disabled" if flag is False else "unknown"
+        enabled: EnabledState = (
+            "enabled" if flag is True else "disabled" if flag is False else "unknown"
+        )
         out[name] = Installed(_text(entry, "version") or "", _text(entry, "installPath"), enabled)
     return out, "installed_plugins.json"
 
@@ -396,14 +436,24 @@ def parse_codex_json(text: str, home: str) -> dict[str, Installed] | None:
         return None
     out: dict[str, Installed] = {}
     for e in data["installed"]:
-        if not isinstance(e, dict) or e.get("marketplaceName", MARKETPLACE) != MARKETPLACE or e.get("installed") is False:
+        if (
+            not isinstance(e, dict)
+            or e.get("marketplaceName", MARKETPLACE) != MARKETPLACE
+            or e.get("installed") is False
+        ):
             continue
         name, version = _text(e, "name"), _text(e, "version") or ""
         if not name:
             continue
         flag = e.get("enabled")
-        enabled: EnabledState = "enabled" if flag is True else "disabled" if flag is False else "unknown"
-        cache = os.path.join(home, ".codex/plugins/cache", MARKETPLACE, name, version) if version else None
+        enabled: EnabledState = (
+            "enabled" if flag is True else "disabled" if flag is False else "unknown"
+        )
+        cache = (
+            os.path.join(home, ".codex/plugins/cache", MARKETPLACE, name, version)
+            if version
+            else None
+        )
         out[name] = Installed(version, cache, enabled)
     return out
 
@@ -422,7 +472,11 @@ def parse_codex_inventory(text: str) -> dict[str, tuple[str | None, EnabledState
                 out[name] = (None, "unknown")
             else:
                 m = re.search(r"installed, (enabled|disabled)\s+(\S+)", line)
-                out[name] = (m.group(2), "enabled" if m.group(1) == "enabled" else "disabled") if m else ("", "unknown")
+                out[name] = (
+                    (m.group(2), "enabled" if m.group(1) == "enabled" else "disabled")
+                    if m
+                    else ("", "unknown")
+                )
     return out
 
 
@@ -435,7 +489,9 @@ def codex_bin() -> str:
     return CODEX if os.access(CODEX, os.X_OK) else (shutil.which("codex") or CODEX)
 
 
-def codex_inventory(home: str, runner: Runner, binary: str) -> tuple[dict[str, Installed] | None, str]:
+def codex_inventory(
+    home: str, runner: Runner, binary: str
+) -> tuple[dict[str, Installed] | None, str]:
     """Only the expert-partners marketplace is listed. JSON first; the plain scoped listing
     covers a Codex CLI that predates --json, and nothing else is ever listed."""
     cmd = [binary, "plugin", "list", "--marketplace", MARKETPLACE]
@@ -447,8 +503,13 @@ def codex_inventory(home: str, runner: Runner, binary: str) -> tuple[dict[str, I
     rc, out, err2 = runner(cmd, 120)
     if rc != 0:
         return None, f"codex plugin list failed: {(err2 or err).strip()[:200]}"
-    inv = {n: Installed(v, os.path.join(home, ".codex/plugins/cache", MARKETPLACE, n, v) if v else None, e)
-           for n, (v, e) in parse_codex_inventory(out).items() if v is not None}
+    inv = {
+        n: Installed(
+            v, os.path.join(home, ".codex/plugins/cache", MARKETPLACE, n, v) if v else None, e
+        )
+        for n, (v, e) in parse_codex_inventory(out).items()
+        if v is not None
+    }
     return inv, " ".join(cmd[1:])
 
 
@@ -456,12 +517,16 @@ def synced_copies(home: str) -> dict[str, list[CacheCopy]]:
     """Every copy Claude Code holds in ~/.claude/plugins/synced, grouped by plugin name.
     Older generations of one server plugin can sit beside the newest, so all are kept."""
     out: dict[str, list[CacheCopy]] = {}
-    for pj in sorted(glob.glob(os.path.join(home, ".claude/plugins/synced/*/*/.claude-plugin/plugin.json"))):
+    for pj in sorted(
+        glob.glob(os.path.join(home, ".claude/plugins/synced/*/*/.claude-plugin/plugin.json"))
+    ):
         data, _ = read_json(pj)
         if not isinstance(data, dict) or not _text(data, "name"):
             continue
         folder = os.path.dirname(os.path.dirname(pj))
-        copy = CacheCopy(folder, _text(data, "version") or "", os.path.getmtime(pj), git_tree_id(folder))
+        copy = CacheCopy(
+            folder, _text(data, "version") or "", os.path.getmtime(pj), git_tree_id(folder)
+        )
         out.setdefault(str(data["name"]), []).append(copy)
     return out
 
@@ -471,12 +536,17 @@ def parse_receipt(path: str, data: object) -> Receipt | None:
         return None
     plugins: dict[str, ReceiptEntry] = {}
     raw = data.get("plugins")
-    for name, e in (raw.items() if isinstance(raw, dict) else []):
+    for name, e in raw.items() if isinstance(raw, dict) else []:
         if isinstance(e, dict):
             flag = e.get("enabled")
-            plugins[str(name)] = ReceiptEntry(_text(e, "version"), _text(e, "fingerprint"),
-                                              flag if isinstance(flag, bool) else None)
-    return Receipt(path, _text(data, "commit"), _text(data, "observed_at"), _text(data, "verified_by"), plugins)
+            plugins[str(name)] = ReceiptEntry(
+                _text(e, "version"),
+                _text(e, "fingerprint"),
+                flag if isinstance(flag, bool) else None,
+            )
+    return Receipt(
+        path, _text(data, "commit"), _text(data, "observed_at"), _text(data, "verified_by"), plugins
+    )
 
 
 def read_receipt(home: str, filename: str) -> tuple[Receipt | None, str]:
@@ -491,10 +561,13 @@ def runtime_receipts(home: str) -> dict[str, dict[str, str]]:
     data, _ = read_json(os.path.join(home, RECEIPT_DIR, "runtime-receipts.json"))
     out: dict[str, dict[str, str]] = {}
     surfaces = data.get("surfaces") if isinstance(data, dict) else None
-    for surface, plugins in (surfaces.items() if isinstance(surfaces, dict) else []):
+    for surface, plugins in surfaces.items() if isinstance(surfaces, dict) else []:
         if isinstance(plugins, dict):
-            out[str(surface)] = {str(n): fp for n, e in plugins.items()
-                                 if isinstance(e, dict) and (fp := _text(e, "fingerprint"))}
+            out[str(surface)] = {
+                str(n): fp
+                for n, e in plugins.items()
+                if isinstance(e, dict) and (fp := _text(e, "fingerprint"))
+            }
     return out
 
 
@@ -519,13 +592,25 @@ class Record:
     overdue: bool = False
 
     def as_json(self) -> dict[str, object]:
-        return {"delivery": {"state": self.delivery, "evidence": self.evidence, "detail": self.detail,
-                             "version": self.version, "fingerprint": self.fingerprint},
-                "enabled": self.enabled,
-                "runtime": {"state": self.runtime, "detail": self.runtime_detail},
-                "supporting": self.supporting or None,
-                "deadline": None if self.pending_since is None else
-                {"pending_since": iso(self.pending_since), "due_at": iso(self.due_at), "overdue": self.overdue}}
+        return {
+            "delivery": {
+                "state": self.delivery,
+                "evidence": self.evidence,
+                "detail": self.detail,
+                "version": self.version,
+                "fingerprint": self.fingerprint,
+            },
+            "enabled": self.enabled,
+            "runtime": {"state": self.runtime, "detail": self.runtime_detail},
+            "supporting": self.supporting or None,
+            "deadline": None
+            if self.pending_since is None
+            else {
+                "pending_since": iso(self.pending_since),
+                "due_at": iso(self.due_at),
+                "overdue": self.overdue,
+            },
+        }
 
 
 def judge_local(want: Published, version: str, fingerprint: str | None) -> Judgment:
@@ -533,18 +618,32 @@ def judge_local(want: Published, version: str, fingerprint: str | None) -> Judgm
     if fingerprint and want.fingerprint and fingerprint == want.fingerprint:
         return "delivered", "installed bytes", "installed bytes match the published folder"
     if version != want.version:
-        return "behind", "installed version", f"has {version or 'no version'}, main publishes {want.version}"
+        return (
+            "behind",
+            "installed version",
+            f"has {version or 'no version'}, main publishes {want.version}",
+        )
     if fingerprint is None:
         return "unverified", "version only", "installed bytes could not be read"
     if want.fingerprint is None:
         return "unverified", "version only", "the published fingerprint is unknown"
-    return "unverified", "installed bytes", "same version, but the installed bytes differ from the published folder"
+    return (
+        "unverified",
+        "installed bytes",
+        "same version, but the installed bytes differ from the published folder",
+    )
 
 
-def judge_receipt(receipt: Receipt, name: str, want: Published, at_commit: dict[str, str] | None) -> Judgment:
+def judge_receipt(
+    receipt: Receipt, name: str, want: Published, at_commit: dict[str, str] | None
+) -> Judgment:
     entry = receipt.plugins.get(name)
     who = f"receipt ({receipt.verified_by})" if receipt.verified_by else "receipt"
-    when = f"observed {receipt.observed_at}" if receipt.observed_at else "observation time not recorded"
+    when = (
+        f"observed {receipt.observed_at}"
+        if receipt.observed_at
+        else "observation time not recorded"
+    )
     if entry and entry.fingerprint:
         fp: str | None = entry.fingerprint
     elif receipt.commit:
@@ -557,7 +656,11 @@ def judge_receipt(receipt: Receipt, name: str, want: Published, at_commit: dict[
         fp = None
     if fp is None:
         if entry and entry.version:
-            return "unverified", f"{who}, version only", f"receipt names version {entry.version}, no content"
+            return (
+                "unverified",
+                f"{who}, version only",
+                f"receipt names version {entry.version}, no content",
+            )
         return "unknown", who, "receipt does not name this plugin"
     if want.fingerprint and fp == want.fingerprint:
         return "delivered", who, f"receipt content matches main; {when}"
@@ -571,11 +674,15 @@ def cache_matches(want: Published, copies: list[CacheCopy]) -> bool:
 
 def cache_support(want: Published, copies: list[CacheCopy]) -> dict[str, object]:
     newest = max(copies, key=lambda c: c.fetched_at)
-    return {"source": "local synced cache, supporting evidence only",
-            "state": "current" if cache_matches(want, copies) else "stale",
-            "copies": len(copies), "versions": sorted({c.version for c in copies}),
-            "newest_version": newest.version, "newest_fetched_at": iso(newest.fetched_at),
-            "newest_matches_published": cache_matches(want, copies)}
+    return {
+        "source": "local synced cache, supporting evidence only",
+        "state": "current" if cache_matches(want, copies) else "stale",
+        "copies": len(copies),
+        "versions": sorted({c.version for c in copies}),
+        "newest_version": newest.version,
+        "newest_fetched_at": iso(newest.fetched_at),
+        "newest_matches_published": cache_matches(want, copies),
+    }
 
 
 def judge_cache(want: Published, copies: list[CacheCopy]) -> Judgment:
@@ -586,15 +693,23 @@ def judge_cache(want: Published, copies: list[CacheCopy]) -> Judgment:
     newest = max(copies, key=lambda c: c.fetched_at)
     extra = f"; {len(copies)} cached generations" if len(copies) > 1 else ""
     if cache_matches(want, copies):
-        return ("unverified", "local cache, supporting only",
-                "no receipt; a fresh local copy proves neither server inventory nor a loaded conversation" + extra)
-    return ("unknown", "local cache, supporting only",
-            f"no receipt; the newest local copy is {newest.version}, which shows only that this client "
-            f"has not refreshed, not what the server holds{extra}")
+        return (
+            "unverified",
+            "local cache, supporting only",
+            "no receipt; a fresh local copy proves neither server inventory nor a loaded conversation"
+            + extra,
+        )
+    return (
+        "unknown",
+        "local cache, supporting only",
+        f"no receipt; the newest local copy is {newest.version}, which shows only that this client "
+        f"has not refreshed, not what the server holds{extra}",
+    )
 
 
-def local_records(surface: str, pub: Publication, inv: dict[str, Installed] | None, detail: str,
-                  skip: set[str]) -> list[Record]:
+def local_records(
+    surface: str, pub: Publication, inv: dict[str, Installed] | None, detail: str, skip: set[str]
+) -> list[Record]:
     out: list[Record] = []
     missing = set(missing_in_claude_code(pub.plugins, inv)) if inv is not None else set()
     for name, want in sorted(pub.plugins.items()):
@@ -603,7 +718,15 @@ def local_records(surface: str, pub: Publication, inv: dict[str, Installed] | No
         elif inv is None:
             out.append(Record(surface, name, "unknown", "none", detail))
         elif name in missing:
-            out.append(Record(surface, name, "missing", "inventory", f"not installed; main publishes {want.version}"))
+            out.append(
+                Record(
+                    surface,
+                    name,
+                    "missing",
+                    "inventory",
+                    f"not installed; main publishes {want.version}",
+                )
+            )
         else:
             have = inv[name]
             fp = git_tree_id(have.path) if have.path else None
@@ -612,8 +735,14 @@ def local_records(surface: str, pub: Publication, inv: dict[str, Installed] | No
     return out
 
 
-def cloud_records(surface: str, pub: Publication, receipt: Receipt | None, problem: str,
-                  at_commit: dict[str, str] | None, copies: dict[str, list[CacheCopy]] | None) -> list[Record]:
+def cloud_records(
+    surface: str,
+    pub: Publication,
+    receipt: Receipt | None,
+    problem: str,
+    at_commit: dict[str, str] | None,
+    copies: dict[str, list[CacheCopy]] | None,
+) -> list[Record]:
     out: list[Record] = []
     for name, want in sorted(pub.plugins.items()):
         mine = copies.get(name, []) if copies is not None else []
@@ -643,7 +772,9 @@ def judge_runtime(rec: Record, want: Published, seen: dict[str, str]) -> None:
         rec.runtime, rec.runtime_detail = "stale", "the last session seen loaded older content"
 
 
-def apply_deadline(rec: Record, want: Published, grace: int, now: float, state: dict[str, float]) -> None:
+def apply_deadline(
+    rec: Record, want: Published, grace: int, now: float, state: dict[str, float]
+) -> None:
     """The clock starts when the plugin's current content was published and, once recorded,
     holds while the record stays undelivered. A later unrelated commit never moves it."""
     key = f"{rec.surface}/{rec.plugin}"
@@ -679,21 +810,30 @@ def summary_lines(records: list[Record]) -> list[str]:
             if r.delivery not in ("delivered", "skipped", "behind", "missing"):
                 counts[r.delivery] = counts.get(r.delivery, 0) + 1
         if counts:
-            lines.append(f"{LABELS[surface]} delivery " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())))
+            lines.append(
+                f"{LABELS[surface]} delivery "
+                + ", ".join(f"{n} {s}" for s, n in sorted(counts.items()))
+            )
         off = sorted(r.plugin for r in mine if r.delivery != "skipped" and r.enabled != "enabled")
         if off:
             lines.append(f"{LABELS[surface]} not confirmed enabled: {', '.join(off)}")
     unproven = [r for r in records if r.delivery != "skipped" and r.runtime != "verified"]
     if unproven:
-        lines.append(f"runtime use unproven for {len(unproven)} of "
-                     f"{len([r for r in records if r.delivery != 'skipped'])} plugin records")
+        lines.append(
+            f"runtime use unproven for {len(unproven)} of "
+            f"{len([r for r in records if r.delivery != 'skipped'])} plugin records"
+        )
     return lines
 
 
 def summarize(records: list[Record]) -> tuple[Verification, dict[str, object]]:
     verification: Verification = (
-        "behind" if any(r.delivery in ("behind", "missing") for r in records)
-        else "verified" if all(is_complete(r) for r in records) else "unverified")
+        "behind"
+        if any(r.delivery in ("behind", "missing") for r in records)
+        else "verified"
+        if all(is_complete(r) for r in records)
+        else "unverified"
+    )
 
     def tally(values: list[str]) -> dict[str, int]:
         out: dict[str, int] = {}
@@ -729,8 +869,77 @@ def skip_list() -> set[str]:
         return {line.strip() for line in fh if line.strip() and not line.startswith("#")}
 
 
-def build_report(source: Source, home: str, now: float, state: dict[str, float], runner: Runner = run,
-                 codex: str | None = None, skip: set[str] | None = None) -> Outcome:
+def codex_publication(
+    source: Source, pub: Publication, home: str, installed: dict[str, Installed] | None
+) -> tuple[Publication, str]:
+    """Resolve only Codex against the native catalog. A failed pair stays visible."""
+    runtime = "operating-doctrine"
+    guidance = runtime + "-guidance"
+    pair = {runtime, guidance}
+    if runtime not in pub.plugins and guidance not in (installed or {}):
+        return pub, ""
+    receipt, _ = read_json(
+        os.path.join(home, "Library/Application Support/plugin-sync/codex-delivery.json")
+    )
+    latest = receipt if isinstance(receipt, dict) else {}
+    sha = pub.source_commit
+    try:
+        roots = source.tree_ids(sha, "")
+        if "codex-plugins" not in roots and ".agents" not in roots:
+            if guidance in (installed or {}) or latest.get("paired"):
+                return pub, "Native catalog missing from the current publication"
+            return pub, ""
+        catalog = json.loads(source.read(sha, ".agents/plugins/marketplace.json"))
+        names = pub.plugins.keys() | {guidance}
+        entries = catalog["plugins"]
+        if (
+            catalog["name"] != MARKETPLACE
+            or len(entries) != len(names)
+            or {e["name"] for e in entries} != names
+        ):
+            raise ValueError("Incomplete catalog")
+        for row in entries:
+            name = row["name"]
+            base = "codex-plugins" if name in pair else "plugins"
+            if row["source"] != {"source": "local", "path": f"./{base}/{name}"}:
+                raise ValueError("Wrong catalog source")
+        plugins = pub.plugins.copy()
+        trees = source.tree_ids(sha, "codex-plugins")
+        for name in pair:
+            folder = "codex-plugins/" + name
+            meta = json.loads(source.read(sha, folder + "/.codex-plugin/plugin.json"))
+            version = meta["version"]
+            if (
+                meta["name"] != name
+                or not re.fullmatch(r"\d+\.\d+\.\d+", version)
+                or (name == guidance and version != pub.plugins[runtime].version)
+            ):
+                raise ValueError("Unexpected paired version")
+            plugins[name] = Published(version, folder, trees[name], source.changed_at(sha, folder))
+        native = Publication(pub.source, sha, pub.committed_at, plugins)
+        if (
+            latest.get("paired") is True
+            and latest.get("commit") == sha
+            and latest.get("status") == "ok"
+            and latest.get("native_handlers")
+            and latest.get("qualified_skills")
+            and all(latest["plugins"][name]["installed"] == plugins[name].version for name in pair)
+        ):
+            return native, ""
+        return native, "No successful provider check for this paired publication"
+    except (TypeError, KeyError, ValueError, RuntimeError, OSError):
+        return pub, "Cannot verify the native Codex publication"
+
+
+def build_report(
+    source: Source,
+    home: str,
+    now: float,
+    state: dict[str, float],
+    runner: Runner = run,
+    codex: str | None = None,
+    skip: set[str] | None = None,
+) -> Outcome:
     pub = load_publication(source)
     state = dict(state)
     surfaces: dict[str, dict[str, object]] = {}
@@ -738,16 +947,51 @@ def build_report(source: Source, home: str, now: float, state: dict[str, float],
 
     def snapshot(path: str) -> dict[str, object]:
         sha = git_head(path, runner)
-        return {"commit": sha, "state": "unknown" if sha is None else "current" if sha == pub.source_commit else "stale",
-                "note": "the marketplace snapshot commit is context; delivery is judged per plugin"}
+        return {
+            "commit": sha,
+            "state": "unknown"
+            if sha is None
+            else "current"
+            if sha == pub.source_commit
+            else "stale",
+            "note": "the marketplace snapshot commit is context; delivery is judged per plugin",
+        }
 
     cc, cc_detail = claude_code_inventory(home)
     cx, cx_detail = codex_inventory(home, runner, codex or codex_bin())
+    cx_pub, problem = codex_publication(source, pub, home, cx)
+    cx_records = local_records(
+        "codex", cx_pub, cx, cx_detail, skip if skip is not None else skip_list()
+    )
+    pair = [
+        r for r in cx_records if r.plugin in {"operating-doctrine", "operating-doctrine-guidance"}
+    ]
+    if problem or (
+        len(pair) == 2
+        and any(
+            r.delivery != "delivered"
+            or r.enabled != "enabled"
+            or r.version != cx_pub.plugins[r.plugin].version
+            for r in pair
+        )
+    ):
+        for rec in pair:
+            if rec.delivery in ("delivered", "skipped"):
+                rec.delivery = "unverified"
+                rec.detail = problem or "Paired install incomplete or disabled"
     groups: list[tuple[str, list[Record], dict[str, object] | None, str]] = [
-        ("claude-code", local_records("claude-code", pub, cc, cc_detail, set()),
-         snapshot(os.path.join(home, ".claude/plugins/marketplaces", MARKETPLACE)), cc_detail),
-        ("codex", local_records("codex", pub, cx, cx_detail, skip if skip is not None else skip_list()),
-         snapshot(os.path.join(home, ".codex/.tmp/marketplaces", MARKETPLACE)), cx_detail),
+        (
+            "claude-code",
+            local_records("claude-code", pub, cc, cc_detail, set()),
+            snapshot(os.path.join(home, ".claude/plugins/marketplaces", MARKETPLACE)),
+            cc_detail,
+        ),
+        (
+            "codex",
+            cx_records,
+            snapshot(os.path.join(home, ".codex/.tmp/marketplaces", MARKETPLACE)),
+            cx_detail,
+        ),
     ]
     copies = synced_copies(home)
     for surface, filename in RECEIPTS.items():
@@ -755,37 +999,64 @@ def build_report(source: Source, home: str, now: float, state: dict[str, float],
         at_commit: dict[str, str] | None = None
         if receipt and receipt.commit:
             try:
-                at_commit = fingerprints_at(source, receipt.commit, {n: p.path for n, p in pub.plugins.items()})
+                at_commit = fingerprints_at(
+                    source, receipt.commit, {n: p.path for n, p in pub.plugins.items()}
+                )
             except RuntimeError:
                 at_commit = None
-        recs = cloud_records(surface, pub, receipt, problem, at_commit, copies if surface == "claude.ai" else None)
+        recs = cloud_records(
+            surface, pub, receipt, problem, at_commit, copies if surface == "claude.ai" else None
+        )
         evidence = receipt.path if receipt else f"no receipt ({problem})"
         groups.append((surface, recs, None, evidence))
 
     seen = runtime_receipts(home)
     for surface, recs, snap, evidence in groups:
         for r in recs:
-            judge_runtime(r, pub.plugins[r.plugin], seen.get(surface, {}))
-            apply_deadline(r, pub.plugins[r.plugin], GRACE[surface], now, state)
+            want = (cx_pub if surface == "codex" else pub).plugins[r.plugin]
+            if surface == "codex" and cx_pub is not pub:
+                r.supporting["publication"] = {
+                    "version": want.version,
+                    "path": want.path,
+                    "fingerprint": want.fingerprint,
+                }
+            judge_runtime(r, want, seen.get(surface, {}))
+            apply_deadline(r, want, GRACE[surface], now, state)
         records.extend(recs)
-        surfaces[surface] = {"label": LABELS[surface], "evidence": evidence, "snapshot": snap,
-                             "plugins": {r.plugin: r.as_json() for r in recs}}
+        surfaces[surface] = {
+            "label": LABELS[surface],
+            "evidence": evidence,
+            "snapshot": snap,
+            "plugins": {r.plugin: r.as_json() for r in recs},
+        }
 
     verification, summary = summarize(records)
     report: dict[str, object] = {
         "schema": SCHEMA,
         "checked_at": iso(now),
-        "publication": {"source": pub.source, "source_commit": pub.source_commit,
-                        "committed_at": iso(pub.committed_at),
-                        "plugins": {n: {"state": "published", "version": p.version, "fingerprint": p.fingerprint,
-                                        "published_at": iso(p.published_at)} for n, p in sorted(pub.plugins.items())}},
+        "publication": {
+            "source": pub.source,
+            "source_commit": pub.source_commit,
+            "committed_at": iso(pub.committed_at),
+            "plugins": {
+                n: {
+                    "state": "published",
+                    "version": p.version,
+                    "fingerprint": p.fingerprint,
+                    "published_at": iso(p.published_at),
+                }
+                for n, p in sorted(pub.plugins.items())
+            },
+        },
         "surfaces": surfaces,
         "summary": summary,
     }
     return Outcome(report, state, summary_lines(records), verification, pub.source_commit)
 
 
-def missing_in_claude_code(head_versions: Mapping[str, object], installed: Mapping[str, object]) -> list[str]:
+def missing_in_claude_code(
+    head_versions: Mapping[str, object], installed: Mapping[str, object]
+) -> list[str]:
     """Plugins in the repo that the client has not installed from the marketplace."""
     return sorted(n for n in head_versions if n not in installed)
 
@@ -793,8 +1064,11 @@ def missing_in_claude_code(head_versions: Mapping[str, object], installed: Mappi
 def load_state(home: str) -> dict[str, float]:
     data, _ = read_json(os.path.join(home, RECEIPT_DIR, STATE_FILE))
     pending = data.get("pending_since") if isinstance(data, dict) else None
-    return {str(k): float(v) for k, v in (pending.items() if isinstance(pending, dict) else [])
-            if isinstance(v, (int, float))}
+    return {
+        str(k): float(v)
+        for k, v in (pending.items() if isinstance(pending, dict) else [])
+        if isinstance(v, (int, float))
+    }
 
 
 def save_state(home: str, state: dict[str, float]) -> None:
@@ -813,8 +1087,18 @@ def find_sheet_id(drive: Service, title: str) -> str:
     """Find the one Sheet whose name is title behind its bracketed tag and version, such as
     [HQ][V1.0] Job Tracker. Zero or several matches stop the check, it never guesses."""
     q = f"name contains '{title}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false"
-    found: list[dict[str, str]] = drive.files().list(q=q, fields="files(id,name)", pageSize=50, supportsAllDrives=True,
-                                                     includeItemsFromAllDrives=True).execute().get("files", [])
+    found: list[dict[str, str]] = (
+        drive.files()
+        .list(
+            q=q,
+            fields="files(id,name)",
+            pageSize=50,
+            supportsAllDrives=True,
+            includeItemsFromAllDrives=True,
+        )
+        .execute()
+        .get("files", [])
+    )
     hits = [f for f in found if re.fullmatch(r"(\[[^\]]+\])+ " + re.escape(title), f["name"])]
     if len(hits) != 1:
         raise RuntimeError(f"expected one Sheet titled {title}, found {len(hits)}")
@@ -825,9 +1109,15 @@ def sheets() -> tuple[Service, str]:
     """Returns the Sheets values API and the id of the Sheet found by title."""
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
+
     creds = service_account.Credentials.from_service_account_file(
-        KEY, scopes=["https://www.googleapis.com/auth/spreadsheets",
-                     "https://www.googleapis.com/auth/drive.readonly"], subject=SUBJECT)
+        KEY,
+        scopes=[
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive.readonly",
+        ],
+        subject=SUBJECT,
+    )
     drive = build("drive", "v3", credentials=creds, cache_discovery=False)
     values = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets().values()
     return values, find_sheet_id(drive, SHEET_TITLE)
@@ -843,14 +1133,42 @@ def plan_row(
         waiting = f"RETURN WHEN: the daily check finds every surface at {short(head_sha)} or newer"
         nxt = "; ".join(behind)[:900]
         if idx is None:
-            return ("append", None, [JOB, "HQ / Chief HR Officer", "launchd drift check", "Not started",
-                                      waiting, nxt, today, today])
+            return (
+                "append",
+                None,
+                [
+                    JOB,
+                    "HQ / Chief HR Officer",
+                    "launchd drift check",
+                    "Not started",
+                    waiting,
+                    nxt,
+                    today,
+                    today,
+                ],
+            )
         row = rows[idx] + [""] * (8 - len(rows[idx]))
-        return ("update", idx + 1, [row[0], row[1], row[2], "Not started", waiting, nxt, row[6], today])
+        return (
+            "update",
+            idx + 1,
+            [row[0], row[1], row[2], "Not started", waiting, nxt, row[6], today],
+        )
     if idx is not None and is_open:
         row = rows[idx] + [""] * (8 - len(rows[idx]))
-        return ("update", idx + 1, [row[0], row[1], row[2], "Done", "None",
-                                    f"Every surface matched {short(head_sha)} on {today}", row[6], today])
+        return (
+            "update",
+            idx + 1,
+            [
+                row[0],
+                row[1],
+                row[2],
+                "Done",
+                "None",
+                f"Every surface matched {short(head_sha)} on {today}",
+                row[6],
+                today,
+            ],
+        )
     return ("none", None, None)
 
 
@@ -872,7 +1190,9 @@ def legacy_row_write(
     return ("update", n, values)
 
 
-def update_legacy_row(lines: list[str], head_sha: str, verification: Verification, dry: bool) -> None:
+def update_legacy_row(
+    lines: list[str], head_sha: str, verification: Verification, dry: bool
+) -> None:
     today = time.strftime("%Y-%m-%d")
     vals, sheet_id = sheets()
     got = vals.get(spreadsheetId=sheet_id, range=f"{TAB}!A:H").execute().get("values", [])
@@ -880,15 +1200,26 @@ def update_legacy_row(lines: list[str], head_sha: str, verification: Verificatio
     if dry or action == "none":
         print(f"legacy row: {action} {rownum} {values}", file=sys.stderr)
         return
-    vals.update(spreadsheetId=sheet_id, range=f"{TAB}!A{rownum}:H{rownum}", valueInputOption="USER_ENTERED",
-                body={"values": [values]}).execute()
+    vals.update(
+        spreadsheetId=sheet_id,
+        range=f"{TAB}!A{rownum}:H{rownum}",
+        valueInputOption="USER_ENTERED",
+        body={"values": [values]},
+    ).execute()
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="Report publication, delivery, enabled and runtime states per surface.")
+    ap = argparse.ArgumentParser(
+        description="Report publication, delivery, enabled and runtime states per surface."
+    )
     ap.add_argument("--dry-run", action="store_true", help="read everything, write nothing")
-    ap.add_argument("--offline", action="store_true", help="local checkout only; no GitHub, Google or writes")
-    ap.add_argument("--repo", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    ap.add_argument(
+        "--offline", action="store_true", help="local checkout only; no GitHub, Google or writes"
+    )
+    ap.add_argument(
+        "--repo",
+        default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    )
     ap.add_argument("--ref", default="HEAD", help="offline ref to treat as published main")
     ap.add_argument("--home", default=HOME, help="home folder to inspect")
     args = ap.parse_args(argv)
