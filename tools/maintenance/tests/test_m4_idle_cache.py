@@ -32,6 +32,18 @@ class OwnedWorkTest(unittest.TestCase):
             ):
                 watch.group_alive(42)
 
+    def test_partial_open_file_inventory_defers_cleanup(self):
+        janitor = runpy.run_path(str(Path(watch.__file__).with_name("m4-scratch-janitor.py")))
+        for rc, stdout in [(1, ""), (1, "n/tmp/partial\n"), (0, "")]:
+            failed = subprocess.CompletedProcess(["lsof"], rc, stdout=stdout, stderr="fixture")
+            with (
+                patch("shutil.which", return_value="/usr/sbin/lsof"),
+                patch("subprocess.run", return_value=failed),
+            ):
+                opened = janitor["open_paths"]()
+                self.assertIsNone(opened)
+                self.assertTrue(janitor["in_use"](Path("/tmp/other"), opened))
+
     def test_open_file_alias_is_protected(self):
         janitor = runpy.run_path(str(Path(watch.__file__).with_name("m4-scratch-janitor.py")))
         with tempfile.TemporaryDirectory() as d:

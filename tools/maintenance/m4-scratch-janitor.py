@@ -107,10 +107,12 @@ def open_paths():
             capture_output=True,
             text=True,
             timeout=180,
-        ).stdout
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+        )
+    except (subprocess.TimeoutExpired, OSError, UnicodeError):
         return None
-    paths = {line[1:] for line in out.splitlines() if line.startswith("n/")}
+    if out.returncode != 0:
+        return None  # Even a nonempty partial inventory cannot authorize removal.
+    paths = {line[1:] for line in out.stdout.splitlines() if line.startswith("n/")}
     if not paths:
         return None
     return paths | {os.path.realpath(p) for p in paths}
