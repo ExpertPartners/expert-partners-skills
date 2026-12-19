@@ -1,3 +1,6 @@
+## 3.27.0 - 2026-12-19
+
+Add a separate job-bound Alexa account-field comparison with pinned first-party origins, existing OS/profile and ownership checks, bounded structural account-chrome discovery and local-only salted comparison. Return fixed match, mismatch or unavailable results without recording identity values. Keep the no-job identity capability preflight unchanged and preserve private-writer live acceptance.
 ## 3.26.3 - 2026-12-19
 
 Expose a no-browser Alexa identity capability preflight in the owned route and private launcher. Fail closed without page reads or identity inference while the first-party account-control contract is unavailable. Document the exact account, active-profile and interaction-filtering limitations.
