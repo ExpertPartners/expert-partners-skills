@@ -81,6 +81,17 @@ def snapshot(config=None):
     # A restart or replaced singleton between reads must never rebind an old handle.
     if lock_pid(selected) != pid or process(pid, selected) != first:
         raise SelectionError("browser_instance_changed")
+    # The singleton proves which data root is live. It cannot by itself exclude
+    # a second Chrome main under the same user.
+    mains = subprocess.run(
+        ["/usr/bin/pgrep", "-u", str(selected["uid"]), "-x", "Google Chrome"],
+        capture_output=True,
+        text=True,
+        timeout=3,
+        check=False,
+    )
+    if mains.returncode or mains.stdout.split() != [str(pid)]:
+        raise SelectionError("chrome_generation_ambiguous")
     return first
 
 

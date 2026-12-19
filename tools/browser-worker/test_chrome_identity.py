@@ -44,17 +44,38 @@ class ChromeIdentityTests(unittest.TestCase):
             stdout=f'{os.getuid() if uid is None else uid} 0 {stamp} {self.selected["executable"]}\n',
         )
 
-    def test_concurrent_users_select_exact_root_not_process_count(self):
+    def commands(self, processes, stamp="Thu Dec 17 12:49:17 2026"):
         def run(argv, **kwargs):
+            if argv[0] == "/usr/bin/pgrep":
+                self.assertEqual(
+                    argv, ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "Google Chrome"]
+                )
+                pids = [str(pid) for uid, pid in processes if uid == int(argv[2])]
+                return SimpleNamespace(returncode=0 if pids else 1, stdout="\n".join(pids))
             self.assertEqual(argv, ["/bin/ps", "-p", "123", "-o", "uid=,sess=,lstart=,comm="])
-            self.assertNotIn("args=", str(argv))
-            return self.ps()
+            return self.ps(stamp=stamp)
 
+        return run
+
+    def test_concurrent_users_select_exact_root(self):
+        uid = os.getuid()
+        run = self.commands([(uid + 1, 121), (uid, 123), (uid + 2, 125)])
         with patch.object(identity.subprocess, "run", side_effect=run):
             current = identity.snapshot(self.config)
         self.assertEqual(current["pid"], 123)
-        self.assertEqual(current["uid"], os.getuid())
+        self.assertEqual(current["uid"], uid)
         self.assertEqual(current["session"], self.selected["session"])
+
+    def test_zero_two_or_non_singleton_current_user_mains_refuse(self):
+        uid = os.getuid()
+        for local in ([], [123, 124], [124]):
+            processes = [(uid + 1, 125)] + [(uid, pid) for pid in local]
+            with (
+                self.subTest(local=local),
+                patch.object(identity.subprocess, "run", side_effect=self.commands(processes)),
+                self.assertRaises(browser_jobs.Refusal),
+            ):
+                browser_jobs.chrome_generation(self.config)
 
     def test_wrong_user_session_and_root_refuse(self):
         for field, value in (("uid", os.getuid() + 1), ("user", "other"), ("session", "gui/999")):
@@ -95,14 +116,18 @@ class ChromeIdentityTests(unittest.TestCase):
                 identity.snapshot(self.config)
 
     def test_generation_contract_stays_compatible_with_owned_receipts(self):
-        with patch.object(identity.subprocess, "run", return_value=self.ps()):
+        with patch.object(
+            identity.subprocess, "run", side_effect=self.commands([(os.getuid(), 123)])
+        ):
             self.assertEqual(
                 browser_jobs.chrome_generation(self.config),
                 {"pid": 123, "started": "Thu Dec 17 12:49:17 2026"},
             )
 
     def test_profile_and_os_identity_are_separate_at_handoff(self):
-        with patch.object(identity.subprocess, "run", return_value=self.ps()):
+        with patch.object(
+            identity.subprocess, "run", side_effect=self.commands([(os.getuid(), 123)])
+        ):
             current = identity.snapshot(self.config)
             env = identity.launch_environment({**self.config, "profile": "Profile 3"}, current)
         self.assertEqual(env["EP_BROWSER_PROFILE"], "Profile 3")
@@ -170,7 +195,9 @@ class ChromeIdentityTests(unittest.TestCase):
 
     def test_single_digit_day_preserves_existing_receipt_stamp(self):
         stamp = "Thu Nov  5 16:16:24 2026"
-        with patch.object(identity.subprocess, "run", return_value=self.ps(stamp=stamp)):
+        with patch.object(
+            identity.subprocess, "run", side_effect=self.commands([(os.getuid(), 123)], stamp)
+        ):
             self.assertEqual(identity.generation(self.config)["started"], stamp)
 
 
