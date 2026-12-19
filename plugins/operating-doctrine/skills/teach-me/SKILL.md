@@ -75,6 +75,10 @@ Only when an SOP was written in the step. Open with We wrote this when we got to
 
 A 60 to 90 second explainer as five to seven scenes. Each scene gives its number, its seconds, its on-screen words (short and plain) and what moves. Follow the same four parts as the guide entry and make the last scene Stuck, ask Allison. Close with the source it was made from and the date checked. The film uses Expert Partners typefaces only, PT Serif and Poppins, never Manrope.
 
+## How the reply opens and closes
+
+In both moments, mention Allison only for a genuine part she plays, an invitation for her optional input, or when she asks. Never open or close with a line that nothing needs her, nothing is moving forward or no decision is pending, even when the request says so. End on the brief or the drafts themselves, unless a genuine founder-only step remains. That step then comes last, as action-item-closeout describes.
+
 ## Where it goes
 
 Save the drafts where the HQ guide lives. Where the room has Claude's Motion tool, make the film from the scene list.
@@ -91,3 +95,4 @@ Plain spoken words. No em dashes, no colons or semicolons in prose, no bold, no 
 2. Every taught source is credited, and anything Cal does not support is marked HQ's addition.
 3. Each draft has its source and date checked.
 4. No AG Luxury material sits in anything bound for the HQ guide.
+5. No opening or closing line says nothing needs Allison, nothing is moving or no decision is pending.
