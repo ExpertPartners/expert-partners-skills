@@ -63,7 +63,7 @@ When an item may already be in Aspect from an earlier run on another machine or 
 ]
 ```
 
-A local resource whose SHA-256 and size match exactly one receipt is not uploaded. The adapter first reads the asset (`GET /assets/<id>`) and its provenance metadata. It skips the upload only when the asset is in the configured workspace, team and folder, has the same name, size and manifest, and its provenance SHA-256 matches. The saved receipt is then marked `deduplicated_known_receipt`. Edited bytes produce a different SHA-256 and upload normally. More than one matching receipt, a size mismatch, a changed or missing asset, or a failed check holds the item as pending, uploads nothing and does not advance its checkpoint.
+A local resource whose SHA-256 and size match exactly one receipt is not uploaded. The adapter first reads the asset (`GET /assets/<id>`) and its provenance metadata. It skips the upload only when the asset is in the configured workspace, team and folder, has the same name, size and manifest, and its provenance SHA-256 matches. It then writes this library's provenance (identity, SHA-256, source metadata) onto that asset and reads it back, exactly as after a normal upload, and records the asset locally so later capture-date edits update it. The saved receipt is marked `deduplicated_known_receipt`. Give a receipt to one feed only, because the provenance field holds one source. Edited bytes produce a different SHA-256 and upload normally. More than one matching receipt, a size mismatch, a changed or missing asset, or a failed check holds the item as pending, uploads nothing and does not advance its checkpoint.
 
 ## Run and install
 

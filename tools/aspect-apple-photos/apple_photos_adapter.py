@@ -204,8 +204,8 @@ class Sink(Protocol):
     def set_metadata(self, native_id: str, intent: Mapping) -> Mapping:
         """Read back exact capture and source metadata without resubmitting bytes."""
 
-    def verify_known(self, receipt: Mapping) -> Mapping:
-        """Return verified with native_id only for an exact, unchanged prior import."""
+    def adopt_known(self, receipt: Mapping, intent: Mapping) -> Mapping:
+        """Record this source on an exact, unchanged prior import and read it back."""
 
 
 def source_metadata(asset: Mapping) -> dict:
@@ -363,16 +363,16 @@ def process(
             matches = [r for r in known_receipts if r.get("sha256") == digest]
             if matches:
                 # These exact bytes were imported from another source library. Never
-                # upload a second copy; only a fresh exact native match completes it.
+                # upload a second copy; only a fresh exact native match with this
+                # source's provenance written and read back completes it.
                 if len(matches) != 1 or matches[0].get("bytes") != size:
                     raise PendingResource("known_receipt_ambiguous")
                 try:
-                    found = sink.verify_known(matches[0])
+                    outcome = sink.adopt_known(matches[0], intent)
                 except Exception:
-                    found = {"state": "unknown"}
-                if (
-                    found.get("state") != "verified"
-                    or found.get("native_id") != matches[0]["native_id"]
+                    outcome = {"state": "unknown"}
+                if outcome.get("native_id") != matches[0]["native_id"] or not verified(
+                    outcome, intent
                 ):
                     raise PendingResource("known_receipt_unverified")
                 entry["resources"][key] = {
@@ -380,14 +380,7 @@ def process(
                     "intent": intent,
                     "history": versions,
                     "local_signature": list(local_signature),
-                    "receipt": {
-                        "state": "imported",
-                        "native_id": found["native_id"],
-                        "identity": identity,
-                        "sha256": digest,
-                        "metadata_sha256": metadata_hash(metadata),
-                        "deduplicated_known_receipt": True,
-                    },
+                    "receipt": dict(outcome),
                 }
                 checkpoint()
                 continue

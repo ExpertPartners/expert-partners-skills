@@ -120,16 +120,42 @@ class NativeTests(unittest.TestCase):
         )
         return receipt
 
-    def test_verify_known_is_read_only_and_exact(self):
+    def test_adopt_known_records_this_source_without_upload(self):
         receipt = self.prior_asset()
+        result = self.sink.adopt_known(receipt, self.intent)
+        self.assertTrue(adapter.verified(result, self.intent))
+        self.assertTrue(result["deduplicated_known_receipt"])
+        self.assertEqual(result["native_id"], receipt["native_id"])
+        self.assertEqual(self.transport.calls, [])
+        self.assertEqual(self.state["capacity"]["remaining_adapter_bytes"], 4)
+        provenance = adapter.canonical(
+            {
+                "identity": self.intent["identity"],
+                "sha256": self.intent["sha256"],
+                "source_metadata": self.intent["source_metadata"],
+            }
+        )
+        self.assertEqual(self.transport.values[self.config["provenance_attribute_id"]], provenance)
+        record = next(iter(self.state["native"].values()))
+        self.assertEqual(record["status"], "imported")
+        self.assertNotIn("upload_path", record)
+        edited = copy.deepcopy(self.intent)
+        edited["source_metadata"] = {"capture_date": "2026-12-18T00:00:00+00:00"}
+        self.assertTrue(
+            adapter.verified(self.sink.set_metadata(receipt["native_id"], edited), edited)
+        )
         self.assertEqual(
-            self.sink.verify_known(receipt),
-            {"state": "verified", "native_id": receipt["native_id"]},
+            self.sink.submit(self.path, self.intent)["native_id"], receipt["native_id"]
         )
         self.assertEqual(self.transport.calls, [])
+
+    def test_adopt_known_refuses_other_bytes(self):
+        receipt = self.prior_asset()
+        other = {**self.intent, "sha256": "0" * 64}
+        self.assertEqual(self.sink.adopt_known(receipt, other), {"state": "unverified"})
         self.assertEqual(self.state["native"], {})
 
-    def test_verify_known_refuses_changed_moved_or_unprovenanced_assets(self):
+    def test_adopt_known_refuses_changed_moved_or_unprovenanced_assets(self):
         for change in ("manifest_id", "parent_id", "size_bytes", "provenance", "missing"):
             receipt = self.prior_asset("0" * 64 if change == "provenance" else None)
             if change == "manifest_id":
@@ -140,7 +166,10 @@ class NativeTests(unittest.TestCase):
                 self.transport.asset["size_bytes"] = 5
             elif change == "missing":
                 self.transport.asset = {}
-            self.assertEqual(self.sink.verify_known(receipt), {"state": "unverified"}, change)
+            self.assertEqual(
+                self.sink.adopt_known(receipt, self.intent), {"state": "unverified"}, change
+            )
+            self.assertEqual(self.state["native"], {})
 
     def test_exact_native_bytes_metadata_and_no_repeat(self):
         result = self.sink.submit(self.path, self.intent)

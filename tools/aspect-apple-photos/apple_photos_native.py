@@ -220,8 +220,35 @@ class NativeSink:
         record["native_id"] = asset["id"]
         self.checkpoint()
 
-    def verify_known(self, receipt):
-        """Read-only check that a prior import still holds these exact bytes."""
+    def adopt_known(self, receipt, intent):
+        """Adopt an unchanged prior import of these bytes, then record this source on it."""
+        if receipt["sha256"] != intent["sha256"] or receipt["bytes"] != intent["bytes"]:
+            return {"state": "unverified"}
+        native_id = self._unchanged_known(receipt)
+        if not native_id:
+            return {"state": "unverified"}
+        key = identity_key(intent)
+        record = self.state["native"].get(key)
+        if record and record.get("native_id") != native_id:
+            return {"state": "unverified"}
+        if not record:
+            # No upload_path: this source never staged or sent these bytes.
+            record = {
+                "status": "adopted",
+                "name": receipt["name"],
+                "intent": dict(intent),
+                "native_id": native_id,
+                "verified_manifest_id": receipt["verified_manifest_id"],
+                "known_receipt": True,
+            }
+            self.state["native"][key] = record
+            self.checkpoint()
+        outcome = self.set_metadata(native_id, intent)
+        record.update(status="imported", receipt=outcome)
+        self.checkpoint()
+        return {**outcome, "deduplicated_known_receipt": True}
+
+    def _unchanged_known(self, receipt):
         native_id = str(UUID(receipt["native_id"]))
         asset = self.transport.api("GET", "/assets/" + native_id)
         record = {"name": receipt["name"], "intent": {"bytes": receipt["bytes"]}}
@@ -231,16 +258,16 @@ class NativeSink:
             or asset.get("manifest_id") != receipt["verified_manifest_id"]
             or not self._owned_asset(asset, record)
         ):
-            return {"state": "unverified"}
+            return None
         metadata = self.transport.api("GET", f"/resources/{native_id}/metadata")
         values = {v["attribute_id"]: v["value"] for v in metadata["values"]}
         try:
             provenance = json.loads(values.get(self.config["provenance_attribute_id"]) or "")
         except ValueError:
-            return {"state": "unverified"}
+            return None
         if not isinstance(provenance, dict) or provenance.get("sha256") != receipt["sha256"]:
-            return {"state": "unverified"}
-        return {"state": "verified", "native_id": native_id}
+            return None
+        return native_id
 
     def recover(self, intent):
         record = self.state["native"].get(identity_key(intent))
@@ -259,10 +286,11 @@ class NativeSink:
             self._read_bytes(record, asset)
         receipt = self.set_metadata(asset["id"], intent)
         record.update(status="imported", receipt=receipt)
-        owned = Path(record["upload_path"])
-        if owned.parent != self.uploads or owned.name != record["name"]:
-            raise ValueError("Unsafe native staging cleanup")
-        owned.unlink(missing_ok=True)
+        if "upload_path" in record:
+            owned = Path(record["upload_path"])
+            if owned.parent != self.uploads or owned.name != record["name"]:
+                raise ValueError("Unsafe native staging cleanup")
+            owned.unlink(missing_ok=True)
         self.checkpoint()
         return receipt
 

@@ -72,12 +72,15 @@ class SyntheticSink:
             metadata_sha256=adapter.metadata_hash(intent["source_metadata"]),
         )
 
-    def verify_known(self, receipt):
+    def adopt_known(self, receipt, intent):
         self.known_checks.append(dict(receipt))
         if self.known == "raise":
             raise TimeoutError("synthetic")
         if self.known == "verified":
-            return {"state": "verified", "native_id": receipt["native_id"]}
+            return {
+                **self.set_metadata(receipt["native_id"], intent),
+                "deduplicated_known_receipt": True,
+            }
         return {"state": "unverified"}
 
     def recover(self, intent):
