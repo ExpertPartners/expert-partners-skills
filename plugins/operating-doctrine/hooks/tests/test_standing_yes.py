@@ -162,6 +162,13 @@ class StandingYes(unittest.TestCase):
             ):
                 with self.subTest(required=required):
                     self.assertIn(required, " ".join(source.split()))
+        for source in (startup, repo, doctrine):
+            with self.subTest(source="delivery caveats"):
+                self.assertIn(
+                    "that she should check work before it goes anywhere, "
+                    "or where work stays until she decides",
+                    " ".join(source.split()),
+                )
         for removed in (
             "Use only material cleared for that use and destination",
             "privately unless release is authorized",
