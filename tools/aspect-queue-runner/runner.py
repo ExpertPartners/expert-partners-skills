@@ -512,6 +512,11 @@ def finish_stage(c, ev, out):
 
 
 def import_(c):
+    # Legacy ledgers have no per-file routing. New plans must agree before any side effects.
+    files = c.get('files', [])
+    if c.get('routing_version') or any('team' in f for f in files):
+        if not files or not c.get('team') or any(f.get('team') != c['team'] for f in files):
+            raise ValueError('file team does not match cohort team')
     d = cohort_dir(c)
     imp = c.setdefault('import', {})
     if imp.get('mapping'):
@@ -849,16 +854,21 @@ def slug(s):
 
 
 def build_plan():
-    d = json.load(open(SCREEN))
+    d = json.loads(SCREEN.read_bytes())
     rows = [r for r in d['rows'] if r['cls'] == 'remaining' and r['media'].startswith('video')]
     mapped = {r['source_id'] for r in receipt_rows() + scratch_rows()}
     parent_team, proj_team = precedents()
     parked, eligible = [], []
+    seen_ids = set()
     for r in rows:
         f = r['folder']
         if r['id'] in mapped:
             continue
         p = {'source_id': r['id'], 'name': r['name'], 'bytes': r['bytes'], 'folder': f, 'at': utc()}
+        if r['id'] in seen_ids:
+            parked.append(dict(p, reason='repeated source UUID; first row retained', cohort=None))
+            continue
+        seen_ids.add(r['id'])
         if r['bytes'] == 0:
             parked.append(dict(p, reason='zero-byte source row; nothing to stage', cohort=None))
         elif r['id'] in HELD:
@@ -866,25 +876,31 @@ def build_plan():
         elif HELD_FOLDER in f:
             parked.append(dict(p, reason=HELD_REASON, cohort=None))
         else:
-            t = parent_team.get(r['parent'])
-            if t and len(t) == 1:
-                team, basis = next(iter(t)), 'parent receipt precedent'
+            parents = parent_team.get(r['parent'], set())
+            projects = proj_team.get(r['project'], set())
+            if len(parents) == 1 and len(projects) == 1 and parents != projects:
+                parked.append(
+                    dict(p, reason='parent and project team precedents conflict', cohort=None)
+                )
+                continue
+            if len(parents) == 1:
+                team, basis, rule = next(iter(parents)), 'parent receipt precedent', 'parent'
             elif f.startswith(COURSE_PREFIX):
-                team, basis = PRIMARY, COURSE_BASIS
+                team, basis, rule = PRIMARY, COURSE_BASIS, 'folder'
+            elif parents:
+                parked.append(dict(p, reason='ambiguous parent team precedent', cohort=None))
+                continue
+            elif len(projects) == 1:
+                team, basis, rule = next(iter(projects)), 'project receipt precedent', 'project'
             else:
-                pt = proj_team.get(r['project'])
-                if pt and len(pt) == 1:
-                    team, basis = next(iter(pt)), 'project receipt precedent'
-                else:
-                    parked.append(
-                        dict(
-                            p,
-                            reason='destination team has no custody precedent in the receipts; not selected',
-                            cohort=None,
-                        )
-                    )
-                    continue
-            eligible.append((r, team, basis))
+                parked.append(
+                    dict(p, reason='destination team has no unique custody precedent', cohort=None)
+                )
+                continue
+            if team not in (PRIMARY, SECONDARY):
+                parked.append(dict(p, reason='unrecognized destination team', cohort=None))
+                continue
+            eligible.append((r, team, basis, rule))
 
     def rank(item):
         f = item[0]['folder']
@@ -898,30 +914,19 @@ def build_plan():
 
     eligible.sort(key=rank)
     cohorts, used = [], set()
-    folders = []
-    for r, team, basis in eligible:
-        if r['folder'] not in folders:
-            folders.append(r['folder'])
-    for folder in folders:
-        items = sorted(
-            [e for e in eligible if e[0]['folder'] == folder], key=lambda e: e[0]['bytes']
-        )
+    groups = {}
+    for r, team, basis, rule in eligible:
+        groups.setdefault(r['folder'], {}).setdefault(team, []).append((r, basis, rule))
+    for folder, teams in groups.items():
         s = slug(folder.split('/')[-1])
         base_slug = s if s not in used else s + '-' + sha(folder.encode())[:4]
         used.add(base_slug)
-        chunks, cur, cb = [], [], 0
-        for it in items:
-            if cur and (len(cur) >= MAX_FILES or cb + it[0]['bytes'] > MAX_BYTES):
-                chunks.append(cur)
-                cur, cb = [], 0
-            cur.append(it)
-            cb += it[0]['bytes']
-        if cur:
-            chunks.append(cur)
-        seen = set()
-        for n, ch in enumerate(chunks, 1):
-            files = []
-            for r, team, basis in ch:
+        n = 0
+        for team in (PRIMARY, SECONDARY):
+            seen = set()
+            chunks = []
+            size = 0
+            for r, basis, rule in sorted(teams.get(team, []), key=lambda e: e[0]['bytes']):
                 key = (r['name'], r['bytes'])
                 if key in seen:
                     parked.append(
@@ -930,36 +935,46 @@ def build_plan():
                             'name': r['name'],
                             'bytes': r['bytes'],
                             'folder': folder,
+                            'team': team,
                             'at': utc(),
-                            'reason': 'same name and byte size as another source in the same cohort; native identity would be ambiguous',
+                            'reason': 'same name and byte size in the same folder and team; native identity would be ambiguous',
                             'cohort': None,
                         }
                     )
                     continue
                 seen.add(key)
-                files.append(
+                if not chunks or len(chunks[-1]) >= MAX_FILES or size + r['bytes'] > MAX_BYTES:
+                    chunks.append([])
+                    size = 0
+                chunks[-1].append(
                     {
                         'id': r['id'],
                         'name': r['name'],
                         'bytes': r['bytes'],
                         'project': r['project'],
                         'parent': r['parent'],
+                        'team': team,
+                        'team_basis': basis,
+                        'team_rule': rule,
                     }
                 )
-            if not files:
-                continue
-            cohorts.append(
-                {
-                    'cohort': f'{base_slug}{n:02d}',
-                    'folder': folder,
-                    'team': team,
-                    'team_basis': basis,
-                    'files': files,
-                    'bytes': sum(x['bytes'] for x in files),
-                    'state': 'pending',
-                    'runner': True,
-                }
-            )
+                size += r['bytes']
+            for files in chunks:
+                assert all(f['team'] == team for f in files), 'mixed-team cohort'
+                n += 1
+                cohorts.append(
+                    {
+                        'cohort': f'{base_slug}{n:02d}',
+                        'folder': folder,
+                        'team': team,
+                        'team_basis': '; '.join(dict.fromkeys(f['team_basis'] for f in files)),
+                        'routing_version': 1,
+                        'files': files,
+                        'bytes': sum(f['bytes'] for f in files),
+                        'state': 'pending',
+                        'runner': True,
+                    }
+                )
     return cohorts, parked
 
 

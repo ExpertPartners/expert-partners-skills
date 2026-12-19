@@ -15,6 +15,16 @@ test uses a temporary ledger and blocks external calls. From the repository root
 `python3 -I -B tools/aspect-queue-runner/tests/test_recovery.py -v`.
 This is not evidence of a live failure or independent acceptance.
 
+**Team boundaries:** Fresh plans record each file's team, rule and receipt or
+folder basis. Conflicting single-team parent and project precedents park the
+source. An ambiguous parent requires an explicit folder rule. Each folder uses
+primary then secondary team order and one numbering sequence across teams.
+Name and size duplicates are checked within each folder and team. Repeated
+source IDs retain only the first occurrence. Imports reject inconsistent or
+missing team tags in new cohorts before contacting a provider. Legacy ledgers
+without per-file teams resume unchanged; fresh-plan tests do not validate them.
+The isolated test is `python3 -I -B tools/aspect-queue-runner/tests/test_team_boundary.py -v`.
+
 ## Boundaries
 
 `runner.py` holds a single ledger lock, screens remaining video, checks the mounted
