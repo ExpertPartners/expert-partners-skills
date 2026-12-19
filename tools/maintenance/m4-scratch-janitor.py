@@ -107,17 +107,27 @@ def open_paths():
             capture_output=True,
             text=True,
             timeout=180,
-        ).stdout
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+        )
+    except (subprocess.TimeoutExpired, OSError, UnicodeError):
         return None
-    return {line[1:] for line in out.splitlines() if line.startswith("n/")}
+    if out.returncode != 0:
+        return None  # Even a nonempty partial inventory cannot authorize removal.
+    paths = {line[1:] for line in out.stdout.splitlines() if line.startswith("n/")}
+    if not paths:
+        return None
+    return paths | {os.path.realpath(p) for p in paths}
 
 
 def in_use(path, opened):
     if opened is None:
         return True
-    p = str(path).rstrip("/") + "/"
-    return any(o == str(path) or o.startswith(p) for o in opened)
+    # On macOS lsof can report /private/tmp for a user-supplied /tmp path.
+    # Resolve the candidate too, preserving the raw result when a link changes.
+    for p in (str(path), os.path.realpath(path)):
+        prefix = p.rstrip("/") + "/"
+        if p in opened or any(o.startswith(prefix) for o in opened):
+            return True
+    return False
 
 
 def newest_mtime(path):
