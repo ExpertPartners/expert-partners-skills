@@ -118,6 +118,45 @@ def environment(home, cwd):
     return env
 
 
+# Fixed wording only. Nothing from the request, the page, the result or the
+# child's stderr is ever echoed, and no status claims the browser was closed.
+STATUS = {
+    "failed": "The private browser run did not complete.",
+    "interrupted": "The private browser run was interrupted.",
+}
+NOT_CONFIRMED = " Browser cleanup was not confirmed. The run was not repeated."
+
+
+def report(status):
+    print(
+        "Private browser status: " + status + ". " + STATUS[status] + NOT_CONFIRMED,
+        file=sys.stderr,
+    )
+
+
+def run(cmd, cwd, env, request, runner=subprocess.run):
+    """Run the child once and map its exit to a privacy-safe status.
+
+    The result is never captured or copied, not even to a temporary file, so a
+    run that exits 0 without printing a result cannot be told apart from one
+    that printed it. Exit 0 is therefore passed through without any claim.
+    """
+    try:
+        # stdout stays inherited so the result reaches only the caller's terminal.
+        result = runner(cmd, cwd=cwd, env=env, input=request, stderr=subprocess.DEVNULL)
+    except KeyboardInterrupt:
+        report("interrupted")
+        return 130
+    code = result.returncode
+    if code < 0:
+        # A signal (for example a logout or restart) ends the run without a result.
+        report("interrupted")
+        return 128 - code
+    if code:
+        report("failed")
+    return code
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--route", choices=tuple(ROUTES), default="ember")
@@ -137,10 +176,7 @@ def main():
         request = sys.stdin.buffer.read()
         if not request.strip():
             raise SystemExit("A task is required.")
-        result = subprocess.run(cmd, cwd=cwd, env=env, input=request, stderr=subprocess.DEVNULL)
-        if result.returncode:
-            print("The private browser run did not complete.", file=sys.stderr)
-        return result.returncode
+        return run(cmd, cwd, env, request)
 
 
 if __name__ == "__main__":
