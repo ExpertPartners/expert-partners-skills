@@ -37,16 +37,21 @@ runner behaves as before.
   (or `{"reserved": [...]}`) of source IDs that the owner's disjoint lane holds.
   Before each pin, reserved sources leave pending cohorts and are recorded under
   `external` as `reserved`. Cohorts that have started staging are not changed. The
-  runner only reads that lane's files, and the ledger keeps one writer.
+  runner only reads that lane's files, and the ledger keeps one writer. It reads them
+  again after any volume wait. If one is unreadable or half-written, the runner
+  waits and pins nothing.
 - **Exact external reconciliation (f).** `external_mappings` lists absolute glob
   patterns for that lane's `exact-mapping.json` files. A row merges as
   `imported_external` only when its path is `<root>/<source>/<name>`, its bytes
   equal the planned bytes, it has a 64-character SHA-256, a native ID and the
   planned team. Nothing is re-uploaded. Any differing or conflicting row parks only
-  that source. Published external receipts add to the union totals once, and only
-  when that closes the gap exactly.
+  that source. Legacy files without a team are compared with their cohort's
+  team. A published receipt is added to the union totals once, only when the
+  lane's mapping names the same source, native ID and bytes, and only when adding
+  it makes the totals match exactly.
 - **Five-team routing (c).** `teams` adds `{key, id, name}` entries and `routes`
-  maps a folder `prefix` to a team `key`. The longest prefix wins. A route that
+  maps a folder `prefix` to a team `key`. Prefixes match whole path components,
+  and the longest one wins. A route that
   disagrees with a single receipt precedent parks the source. Team IDs exist only
   in the private configuration, and uploads keep `--keep-both`.
 - **Cold resume after writer exit.** `cold_resume.py` validates a retained

@@ -171,6 +171,8 @@ def record(plan, size, proof):
     sidecar = pathlib.Path(plan['sidecar'])
     sc = json.loads(sidecar.read_text())
     sc['retained_bytes'] = size
+    if 'retained_sha256' in sc:
+        sc['retained_sha256'] = prefix_sha256(plan['partial'], size)
     sc.setdefault('resumes', []).append(
         {'pid': os.getpid(), 'at': utc(), 'from': plan['offset'], 'to': size, 'proof': proof}
     )

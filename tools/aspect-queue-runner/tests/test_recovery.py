@@ -78,6 +78,7 @@ class RecoveryTest(unittest.TestCase):
                 R=root,
                 LEDGER=ledger,
                 MAPPING_PREFIX='test-',
+                EXTERNAL=[],
                 pathlib=pathlib,
                 os=os,
                 hashlib=hashlib,

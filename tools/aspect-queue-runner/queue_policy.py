@@ -54,8 +54,15 @@ def team_config(cfg):
 
 
 def route(folder, routes):
-    """Team id of the longest configured prefix matching the folder, else None."""
-    return next((team for prefix, team in routes if folder.startswith(prefix)), None)
+    """Team id of the longest configured folder prefix, matched at a path boundary, else None."""
+    return next(
+        (
+            team
+            for prefix, team in routes
+            if folder == prefix.rstrip('/') or folder.startswith(prefix.rstrip('/') + '/')
+        ),
+        None,
+    )
 
 
 def reserved(path):

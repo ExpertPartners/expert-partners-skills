@@ -183,7 +183,7 @@ class ColdResumeTest(unittest.TestCase):
         plan = self.validate()
         out = cold_resume.resume(plan, Server(cut=1000), self.validate)
         self.assertEqual((out['complete'], out['to']), (False, KEPT + 1000))
-        again = self.validate()
+        again = self.validate(verify_prefix=True)
         self.assertEqual(again['offset'], KEPT + 1000)
         out = cold_resume.resume(again, Server(), self.validate)
         self.assertTrue(out['complete'])

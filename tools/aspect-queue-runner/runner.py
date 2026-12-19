@@ -243,15 +243,23 @@ def reconcile():
     The ledger stays the single record and this runner its single writer.
     """
     if not (EXTERNAL or RESERVATIONS or REPIN):
-        return
+        return True
+    try:
+        rows, held = external_rows(), policy.reserved(RESERVATIONS)
+    except (OSError, ValueError) as e:
+        # A half-written file from the other lane must not let its sources be pinned.
+        log('external_unreadable', error_type=type(e).__name__, reason=str(e)[:300])
+        write_status('waiting_for_external_lane_files')
+        return False
     ext = LEDGER.setdefault('external', {})
     pending = {
         f['id']: (c, f) for c in LEDGER['cohorts'] if c['state'] == 'pending' for f in c['files']
     }
     waiting = {sid: e for sid, e in ext.items() if e['state'] == 'reserved'}
-    files = {sid: f for sid, (c, f) in pending.items()}
-    files.update({sid: e['file'] for sid, e in waiting.items()})
-    accepted, conflicts = policy.exact_external(external_rows(), files, ROOT)
+    # The planned team is always the cohort's, also for legacy files without one.
+    files = {sid: dict(f, team=c['team']) for sid, (c, f) in pending.items()}
+    files.update({sid: dict(e['file'], team=e['team']) for sid, e in waiting.items()})
+    accepted, conflicts = policy.exact_external(rows, files, ROOT)
     changed = False
     for sid, row in accepted.items():
         if sid in pending:
@@ -280,7 +288,7 @@ def reconcile():
             c, f = pending.pop(sid)
             park_source(c, f, reason + '; not replayed')
             changed = True
-    for sid in sorted(policy.reserved(RESERVATIONS) & set(pending)):
+    for sid in sorted(held & set(pending)):
         c, f = pending.pop(sid)
         take_file(c, f)
         ext[sid] = {
@@ -288,6 +296,7 @@ def reconcile():
             'state': 'reserved',
             'folder': c['folder'],
             'cohort': c['cohort'],
+            'team': c['team'],
             'file': f,
             'at': utc(),
         }
@@ -301,6 +310,7 @@ def reconcile():
             changed = True
     if changed:
         save('reconciled')
+    return True
 
 
 def repin():
@@ -312,7 +322,7 @@ def repin():
         if sid in REPIN and sid not in done and p.get('file') and p.get('team'):
             groups.setdefault((p['folder'], p['team'], p['cohort']), []).append(p)
     for (folder, team, cohort), rows in groups.items():
-        files = [r['file'] for r in rows]
+        files = [dict(r['file'], team=team) for r in rows]
         LEDGER['cohorts'].append(
             {
                 'cohort': f'{cohort}-repin{len(done) + 1:02d}',
@@ -332,23 +342,37 @@ def repin():
 
 
 def account_external(prior):
-    """Count published external receipts once, only when that exactly closes the union gap."""
+    """Count published external receipts once, only when that exactly closes the union gap.
+
+    A receipt counts when the external lane's own mapping names the same source,
+    native ID and bytes, whether or not that source was ever planned here.
+    """
     t = LEDGER['totals']
-    ext = LEDGER.setdefault('external', {})
+    counted = LEDGER.setdefault('external_union', [])
+    if not EXTERNAL or (len(prior), sum(r['bytes'] for r in prior)) == (
+        t['union_count'],
+        t['union_bytes'],
+    ):
+        return
+    try:
+        rows = external_rows()
+    except (OSError, ValueError):
+        return
+    known = {(r['source_id'], r.get('aspect_id'), r.get('bytes')) for r in rows}
     gap = [
         r
         for r in prior
-        if (e := ext.get(r['source_id']))
-        and e['state'] == 'imported_external'
-        and not e.get('union_counted')
-        and (e['aspect_id'], e['bytes']) == (r['aspect_id'], r['bytes'])
+        if r['source_id'] not in counted and (r['source_id'], r['aspect_id'], r['bytes']) in known
     ]
     n, b = len(prior) - len(gap), sum(r['bytes'] for r in prior) - sum(r['bytes'] for r in gap)
     if gap and (n, b) == (t['union_count'], t['union_bytes']):
         t['union_count'] += len(gap)
         t['union_bytes'] += sum(r['bytes'] for r in gap)
+        counted.extend(r['source_id'] for r in gap)
+        ext = LEDGER.setdefault('external', {})
         for r in gap:
-            ext[r['source_id']]['union_counted'] = True
+            if r['source_id'] in ext:
+                ext[r['source_id']]['union_counted'] = True
         log('external_union_counted', sources=len(gap))
 
 
@@ -814,8 +838,9 @@ def import_(c):
         save('imported', c)
         return
     ev = read_events(c['stage']['log'])
-    rows = [r for r in ev if r.get('event') == 'verified']
     byid = {f['id']: f for f in c['files']}
+    # Sources parked alone or skipped keep their stage rows; only the remaining scope counts.
+    rows = [r for r in ev if r.get('event') == 'verified' and r.get('asset_id') in byid]
     fresh_start = c['state'] == 'staged' and not (d / 'upload-result.json').exists()
     spec = []
     for r in rows:
@@ -1446,14 +1471,19 @@ def main():
     save('started')
     try:
         while True:
+            if not reconcile():
+                time.sleep(60)
+                continue
             for c in LEDGER['cohorts']:
                 if c['state'] == 'imported':
                     publish(c)
-            reconcile()
             nxt = next((c for c in LEDGER['cohorts'] if c['state'] not in TERMINAL), None)
             if nxt is None:
                 break
             wait_for_volume()
+            # The volume wait can be long; pin only against a fresh view of the other lane.
+            if not reconcile() or nxt['state'] in TERMINAL:
+                continue
             if nxt['state'] == 'pending':
                 pin(nxt)
             if nxt['state'] == 'staging':

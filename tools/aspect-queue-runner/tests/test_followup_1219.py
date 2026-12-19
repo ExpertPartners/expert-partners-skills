@@ -291,12 +291,15 @@ class ExactExternalReconcileTest(Harness):
         self.env['reconcile']()
         self.assertEqual(self.ledger['external']['a']['state'], 'imported_external')
 
+    def external(self, *rows):
+        self.mapping_file(list(rows), name='lane')
+        self.env['EXTERNAL'] = [str(self.root / 'lane' / 'exact-mapping.json')]
+
     def test_published_external_receipt_closes_union_once(self):
         t = self.ledger['totals']
         t.update(union_count=1, union_bytes=10)
-        self.ledger['external'] = {
-            'a': dict(state='imported_external', aspect_id='x-a', bytes=4),
-        }
+        # Source 'a' was never planned here; the lane's own mapping is the evidence.
+        self.external(dict(source_id='a', aspect_id='x-a', bytes=4))
         prior = [
             dict(source_id='old', aspect_id='o', bytes=10),
             dict(source_id='a', aspect_id='x-a', bytes=4),
@@ -305,14 +308,43 @@ class ExactExternalReconcileTest(Harness):
         self.assertEqual((t['union_count'], t['union_bytes']), (2, 14))
         self.env['account_external'](prior)
         self.assertEqual((t['union_count'], t['union_bytes']), (2, 14))
+        self.assertEqual(self.ledger['external_union'], ['a'])
 
     def test_union_not_adjusted_when_it_would_not_close_exactly(self):
         t = self.ledger['totals']
         t.update(union_count=5, union_bytes=10)
-        self.ledger['external'] = {'a': dict(state='imported_external', aspect_id='x-a', bytes=4)}
+        self.external(dict(source_id='a', aspect_id='x-a', bytes=4))
         self.env['account_external']([dict(source_id='a', aspect_id='x-a', bytes=4)])
         self.assertEqual((t['union_count'], t['union_bytes']), (5, 10))
-        self.assertNotIn('union_counted', self.ledger['external']['a'])
+
+    def test_receipt_without_matching_lane_mapping_is_not_counted(self):
+        t = self.ledger['totals']
+        self.external(dict(source_id='a', aspect_id='other', bytes=4))
+        self.env['account_external']([dict(source_id='a', aspect_id='x-a', bytes=4)])
+        self.assertEqual(t['union_count'], 0)
+
+    def test_legacy_file_without_team_still_checks_cohort_team(self):
+        a, ra = self.file('a')
+        c = self.cohort('c1', [a], [ra], state='pending')
+        del c['files'][0]['team']
+        self.mapping_file([self.ext_row(a, ra, team_id='team-b')])
+        self.env['EXTERNAL'] = [str(self.root / '*' / 'exact-mapping.json')]
+        self.env['reconcile']()
+        self.assertEqual(self.parked_ids(), ['a'])
+        self.assertNotIn('a', self.ledger['external'])
+
+    def test_malformed_lane_file_blocks_pinning_without_changes(self):
+        a, ra = self.file('a')
+        c = self.cohort('c1', [a], [ra], state='pending')
+        res = self.root / 'reserved.json'
+        res.write_text('["a"')
+        self.env['RESERVATIONS'] = res
+        self.assertIs(self.env['reconcile'](), False)
+        self.assertEqual([f['id'] for f in c['files']], ['a'])
+        self.assertNotIn('external', self.ledger)
+        res.write_text('["a"]')
+        self.assertIs(self.env['reconcile'](), True)
+        self.assertEqual(c['state'], 'reconciled_external')
 
 
 class FiveTeamRoutingTest(Harness):
@@ -343,6 +375,8 @@ class FiveTeamRoutingTest(Harness):
         self.assertEqual(queue_policy.route('Luxury/Don/a', routes), 'id-dh')
         self.assertEqual(queue_policy.route('Luxury/a', routes), 'id-agre')
         self.assertIsNone(queue_policy.route('Other/a', routes))
+        self.assertIsNone(queue_policy.route('LuxuryHomes/a', routes))
+        self.assertEqual(queue_policy.route('Don', routes), 'id-dh')
         legacy = {k: v for k, v in self.CFG.items() if k not in ('teams', 'routes')}
         self.assertEqual(
             queue_policy.team_config(legacy),
@@ -500,6 +534,28 @@ class PerFileIsolationTest(Harness):
         self.assertEqual(c['bytes'], b['bytes'])
         self.assertEqual(len(self.uploads), 1)
 
+    def test_restart_after_isolation_ignores_parked_stage_rows(self):
+        a, ra = self.file('a')
+        b, rb = self.file('b')
+        (self.pres / 'a' / 'a.mov').write_bytes(b'short')
+        c = self.cohort('c1', [a, b], [ra, rb])
+        self.env['external_rows'] = lambda: []
+        # Simulate an exit right after the upload started: state importing, no result.
+        real = self.popen
+
+        def crash(args, **kw):
+            real(args, **kw)
+            raise KeyboardInterrupt
+
+        self.env['subprocess'].Popen = crash
+        with self.assertRaises(KeyboardInterrupt):
+            self.env['import_'](c)
+        self.assertEqual((c['state'], [f['id'] for f in c['files']]), ('importing', ['b']))
+        self.env['import_'](c)
+        self.assertEqual(c['state'], 'imported')
+        mapping = json.loads(pathlib.Path(c['import']['mapping']['path']).read_text())
+        self.assertEqual([m['source_id'] for m in mapping], ['b'])
+
     def test_interrupted_import_keeps_whole_cohort_park(self):
         a, ra = self.file('a')
         (self.pres / 'a' / 'a.mov').write_bytes(b'short')
@@ -568,6 +624,19 @@ class ImportOnlyTest(Harness):
         self.env['pin'](c)
         self.assertIn('native mapping', self.ledger['parked'][0]['reason'])
 
+    def test_repinned_legacy_file_passes_the_import_team_guard(self):
+        a, ra = self.file('a')
+        c = self.cohort('old', [a], [ra], state='staging')
+        del c['files'][0]['team']
+        self.env['park_source'](c, c['files'][0], 'synthetic')
+        self.env['REPIN'] = ['a']
+        self.env['reconcile']()
+        new = self.ledger['cohorts'][-1]
+        new['state'], new['stage'] = 'staged', {'log': c['stage']['log']}
+        self.env['external_rows'] = lambda: []
+        self.env['import_'](new)
+        self.assertEqual(new['state'], 'imported')
+
     def test_configured_repin_returns_parked_source_once(self):
         a, ra = self.file('a')
         c = self.cohort('old', [a], [ra], state='staging')
@@ -577,6 +646,7 @@ class ImportOnlyTest(Harness):
         self.env['reconcile']()
         new = [x for x in self.ledger['cohorts'] if x['cohort'].startswith('old-repin')]
         self.assertEqual(len(new), 1)
+        self.assertEqual(new[0]['files'][0]['team'], TEAM)
         self.assertEqual(
             (new[0]['state'], new[0]['team'], new[0]['files'][0]['id']), ('pending', TEAM, 'a')
         )
