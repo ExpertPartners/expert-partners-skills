@@ -32,6 +32,7 @@ class InstallerTests(unittest.TestCase):
         for name in (
             "browser_jobs.py",
             "chrome_job_window.py",
+            "chrome_identity.py",
             "job_transport.py",
             "owned_pages.js",
             "aqua_cleanup.py",

@@ -13,6 +13,7 @@ import time
 import uuid
 
 from relay_ownership import URL_CLASSES, valid_id
+from chrome_identity import snapshot as selected_snapshot
 
 
 class AquaRefusal(RuntimeError):
@@ -20,7 +21,7 @@ class AquaRefusal(RuntimeError):
 
 
 class AquaCleanup:
-    def __init__(self, executable, digest, state):
+    def __init__(self, executable, digest, state, config=None):
         self.executable = Path(executable)
         if (
             not self.executable.is_absolute()
@@ -31,6 +32,8 @@ class AquaCleanup:
         self.digest = digest
         self.state = Path(state)
         self.domain = f"gui/{os.getuid()}"
+        self.config = config
+        self.instance = None
 
     @staticmethod
     def _launchctl(*args):
@@ -54,6 +57,11 @@ class AquaCleanup:
 
     def _invoke(self, *args):
         self._verify()
+        identity = selected_snapshot(self.config)
+        if self.instance is None:
+            self.instance = identity
+        if identity != self.instance or identity["session"] != self.domain:
+            raise AquaRefusal("aqua_browser_instance_changed")
         label = "com.expertpartners.browser-exact-cleanup." + uuid.uuid4().hex
         service = self.domain + "/" + label
         with tempfile.TemporaryDirectory(dir=self.state, prefix="aqua-") as directory:
@@ -69,6 +77,10 @@ class AquaCleanup:
                         "RunAtLoad": True,
                         "StandardOutPath": str(out),
                         "StandardErrorPath": "/dev/null",
+                        "EnvironmentVariables": {
+                            "EP_BROWSER_PID": str(identity["pid"]),
+                            "EP_BROWSER_STARTED": identity["started"],
+                        },
                     }
                 )
             )

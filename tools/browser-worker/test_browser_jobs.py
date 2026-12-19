@@ -240,7 +240,7 @@ class JobTests(unittest.TestCase):
             route = self.route(root)
             route.config = {"relay_v2": settings}
             client = object()
-            route.client = lambda _: client
+            route.client = lambda *_: client
             with (
                 patch.object(
                     b,
@@ -318,7 +318,7 @@ class JobTests(unittest.TestCase):
     def test_connector_identity_is_checkpointed_before_isolation(self):
         with tempfile.TemporaryDirectory() as root:
             route = self.route(root)
-            route.client = lambda _: object()
+            route.client = lambda *_: object()
             receipt = None
 
             def browser_code(_, source):
@@ -362,7 +362,7 @@ class JobTests(unittest.TestCase):
     def test_allocation_failure_does_not_keep_arbitrary_exception_details(self):
         with tempfile.TemporaryDirectory() as root:
             route = self.route(root)
-            route.client = lambda _: object()
+            route.client = lambda *_: object()
             with patch.object(b, "code", side_effect=OSError("private connector URL")):
                 row = decode(route.start("fixture"))
             self.assertEqual(
@@ -387,7 +387,7 @@ class JobTests(unittest.TestCase):
                 tempfile.TemporaryDirectory() as root,
             ):
                 route = self.route(root)
-                route.client = lambda _: object()
+                route.client = lambda *_: object()
                 projected = {
                     "sdk_page_count": count,
                     "sdk_connector_count": connectors,
@@ -3282,50 +3282,17 @@ process.__epBrowserJob={task:page};
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
     def test_chrome_generation_ignores_other_macos_users(self):
-        def run(argv, **_):
-            if argv[0] == "/usr/bin/pgrep":
-                scoped = argv == ["/usr/bin/pgrep", "-u", "501", "-x", "Google Chrome"]
-                return SimpleNamespace(stdout="92295\n" if scoped else "92295\n25055\n")
-            return SimpleNamespace(stdout="Thu Nov  5 16:16:24 2026\n")
+        current = {"pid": 92295, "started": "Thu Nov  5 16:16:24 2026"}
+        config = {"browser_selection": {"uid": 501}}
+        with patch.object(b, "selected_generation", return_value=current) as select:
+            self.assertEqual(b.chrome_generation(config), current)
+        select.assert_called_once_with(config)
 
-        with (
-            patch.object(b.os, "getuid", return_value=501),
-            patch.object(b.subprocess, "run", side_effect=run),
-            patch.object(b.time, "sleep"),
+    def test_generation_selection_refusal_remains_actionable(self):
+        with patch.object(
+            b, "selected_generation", side_effect=b.SelectionError("browser_instance_changed")
         ):
-            self.assertEqual(
-                b.chrome_generation(), {"pid": 92295, "started": "Thu Nov  5 16:16:24 2026"}
-            )
-
-    def test_transient_second_chrome_process_is_waited_out(self):
-        # Any exec of the Chrome binary (each job's window wrapper included)
-        # briefly runs a second "Google Chrome" before handing off to the
-        # running browser. A peer's preflight must not fail during that window.
-        def runner(sequence):
-            calls = iter(sequence)
-
-            def run(argv, **_):
-                if argv[0] == "/usr/bin/pgrep":
-                    return SimpleNamespace(stdout=next(calls))
-                return SimpleNamespace(stdout="Thu Nov  5 16:16:24 2026\n")
-
-            return run
-
-        with (
-            patch.object(b.subprocess, "run", side_effect=runner(["92295\n25055\n", "92295\n"])),
-            patch.object(b.time, "sleep") as pause,
-        ):
-            self.assertEqual(
-                b.chrome_generation(), {"pid": 92295, "started": "Thu Nov  5 16:16:24 2026"}
-            )
-        self.assertEqual(pause.call_count, 1)
-        with (
-            patch.object(
-                b.subprocess, "run", side_effect=runner(["92295\n25055\n"] * b.GENERATION_ATTEMPTS)
-            ),
-            patch.object(b.time, "sleep"),
-        ):
-            with self.assertRaisesRegex(Refusal, "chrome_generation_ambiguous"):
+            with self.assertRaisesRegex(Refusal, "browser_instance_changed"):
                 b.chrome_generation()
 
     CHILD = (

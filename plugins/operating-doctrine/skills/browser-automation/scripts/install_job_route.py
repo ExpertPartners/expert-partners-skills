@@ -20,6 +20,7 @@ import tempfile
 
 from chrome_job_window import existing_signed_in_profile, chrome_is_running
 from aqua_cleanup import AquaCleanup
+from chrome_identity import snapshot as selected_snapshot
 
 
 class InstallRefusal(Exception):
@@ -39,6 +40,7 @@ def verified_runtime(root):
     for name in (
         "browser_jobs.py",
         "chrome_job_window.py",
+        "chrome_identity.py",
         "job_transport.py",
         "owned_pages.js",
         "browser_lifecycle.py",
@@ -191,7 +193,14 @@ def rollback(destination):
         os.close(fd)
 
 
-def upgrade(destination, runtime, interpreter, relay_settings=None, enable_relay_v2=False):
+def upgrade(
+    destination,
+    runtime,
+    interpreter,
+    relay_settings=None,
+    enable_relay_v2=False,
+    browser_selection=None,
+):
     if enable_relay_v2 and relay_settings is None:
         raise InstallRefusal("relay_configuration_required")
     """Update future facades only, preserving the original bootstrap/rollback."""
@@ -211,6 +220,12 @@ def upgrade(destination, runtime, interpreter, relay_settings=None, enable_relay
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         config = json.loads(destination.read_text())
+        if browser_selection is not None:
+            config["browser_selection"] = browser_selection
+            identity = selected_snapshot(config)
+            existing_signed_in_profile(
+                config["profile"], config["expected_account"], identity["chrome_data"]
+            )
         rollback_path = destination.with_suffix(".rollback.json")
         record = json.loads(rollback_path.read_text())
         entry, backup = Path(record["entry"]), Path(record["backup"])
@@ -262,7 +277,7 @@ def upgrade(destination, runtime, interpreter, relay_settings=None, enable_relay
             atomic(entry, wrapper, 0o700)
             record["installed_sha256"] = digest(wrapper)
             atomic(rollback_path, (json.dumps(record, sort_keys=True) + "\n").encode(), 0o600)
-        if relay_settings is not None:
+        if relay_settings is not None or browser_selection is not None:
             atomic(destination, (json.dumps(config, sort_keys=True) + "\n").encode(), 0o600)
         return {"changed": changed, "entry": str(entry), "existing_transports_untouched": True}
     finally:
@@ -279,6 +294,7 @@ def main():
     parser.add_argument("--upgrade", action="store_true")
     parser.add_argument("--relay-v2-settings", type=Path)
     parser.add_argument("--enable-experimental-relay-v2", action="store_true")
+    parser.add_argument("--browser-selection", type=Path)
     args = parser.parse_args()
     try:
         if args.rollback:
@@ -293,6 +309,7 @@ def main():
                 args.python,
                 relay_settings,
                 args.enable_experimental_relay_v2,
+                json.loads(args.browser_selection.read_text()) if args.browser_selection else None,
             )
         else:
             if not all((args.settings, args.runtime, args.python)):

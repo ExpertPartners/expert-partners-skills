@@ -25,15 +25,17 @@ def session(value):
     return value
 
 
-def generation():
+def generation(config=None):
     from browser_jobs import chrome_generation, chrome_is_running
 
-    return chrome_generation() if chrome_is_running() else {"pid": None, "started": None}
+    return chrome_generation(config) if chrome_is_running() else {"pid": None, "started": None}
 
 
 def backend(config):
     relay = config["relay_v2"]
-    return AquaCleanup(relay["helper"], relay["helper_sha256"], Path(config["state_dir"]))
+    return AquaCleanup(
+        relay["helper"], relay["helper_sha256"], Path(config["state_dir"]), config=config
+    )
 
 
 @contextmanager
@@ -200,7 +202,7 @@ def observe(config, api=None, current=None, owner=None):
     if not config.get("relay_v2"):
         return []
     api = api or backend(config)
-    current = current or generation()
+    current = current or generation(config)
     if current.get("pid") is None:
         return []
     rows = api.inventory()
@@ -305,7 +307,7 @@ def enroll(
             "profile": profile,
             "window_id": window,
             "tab_ids": sorted(set(tabs)),
-            "generation": current or generation(),
+            "generation": current or generation(config),
             "state": old["state"] if old else "active",
             "job_id": None,
             "lease_until": time.time() + 300,
@@ -353,7 +355,7 @@ def finish(config, owner=None, api=None, current=None, scope=None, native_only=F
     if not config.get("relay_v2"):
         return []
     api = api or backend(config)
-    current = current or generation()
+    current = current or generation(config)
     observe(config, api, current)
     results = []
     with ledger(config) as value:
