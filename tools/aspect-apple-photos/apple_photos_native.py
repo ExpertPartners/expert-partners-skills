@@ -220,6 +220,28 @@ class NativeSink:
         record["native_id"] = asset["id"]
         self.checkpoint()
 
+    def verify_known(self, receipt):
+        """Read-only check that a prior import still holds these exact bytes."""
+        native_id = str(UUID(receipt["native_id"]))
+        asset = self.transport.api("GET", "/assets/" + native_id)
+        record = {"name": receipt["name"], "intent": {"bytes": receipt["bytes"]}}
+        if (
+            not isinstance(asset, dict)
+            or asset.get("id") != native_id
+            or asset.get("manifest_id") != receipt["verified_manifest_id"]
+            or not self._owned_asset(asset, record)
+        ):
+            return {"state": "unverified"}
+        metadata = self.transport.api("GET", f"/resources/{native_id}/metadata")
+        values = {v["attribute_id"]: v["value"] for v in metadata["values"]}
+        try:
+            provenance = json.loads(values.get(self.config["provenance_attribute_id"]) or "")
+        except ValueError:
+            return {"state": "unverified"}
+        if not isinstance(provenance, dict) or provenance.get("sha256") != receipt["sha256"]:
+            return {"state": "unverified"}
+        return {"state": "verified", "native_id": native_id}
+
     def recover(self, intent):
         record = self.state["native"].get(identity_key(intent))
         if not record:

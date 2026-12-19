@@ -204,6 +204,9 @@ class Sink(Protocol):
     def set_metadata(self, native_id: str, intent: Mapping) -> Mapping:
         """Read back exact capture and source metadata without resubmitting bytes."""
 
+    def verify_known(self, receipt: Mapping) -> Mapping:
+        """Return verified with native_id only for an exact, unchanged prior import."""
+
 
 def source_metadata(asset: Mapping) -> dict:
     return {k: v for k, v in asset.items() if k not in {"resources", "inventory_verified"}}
@@ -231,6 +234,7 @@ def process(
     reserve_bytes: int,
     now: float,
     free: Callable[[Path], int] | None = None,
+    known_receipts: Iterable[Mapping] = (),
 ) -> None:
     """Advance one new asset under the host's exclusive durable-ledger lock."""
     if now < entry["next_attempt"]:
@@ -356,6 +360,37 @@ def process(
                 "original_capture_date": asset["original_capture_date"],
                 "source_metadata": metadata,
             }
+            matches = [r for r in known_receipts if r.get("sha256") == digest]
+            if matches:
+                # These exact bytes were imported from another source library. Never
+                # upload a second copy; only a fresh exact native match completes it.
+                if len(matches) != 1 or matches[0].get("bytes") != size:
+                    raise PendingResource("known_receipt_ambiguous")
+                try:
+                    found = sink.verify_known(matches[0])
+                except Exception:
+                    found = {"state": "unknown"}
+                if (
+                    found.get("state") != "verified"
+                    or found.get("native_id") != matches[0]["native_id"]
+                ):
+                    raise PendingResource("known_receipt_unverified")
+                entry["resources"][key] = {
+                    "status": "imported",
+                    "intent": intent,
+                    "history": versions,
+                    "local_signature": list(local_signature),
+                    "receipt": {
+                        "state": "imported",
+                        "native_id": found["native_id"],
+                        "identity": identity,
+                        "sha256": digest,
+                        "metadata_sha256": metadata_hash(metadata),
+                        "deduplicated_known_receipt": True,
+                    },
+                }
+                checkpoint()
+                continue
             current = {
                 "status": "submitting",
                 "intent": intent,

@@ -36,6 +36,27 @@ def unchanged_import(entry):
     return True
 
 
+def known_receipts(config):
+    """Validate prior verified native imports that other sources must not repeat."""
+    receipts = config.get("known_native_receipts", [])
+    if not isinstance(receipts, list):
+        raise ValueError("known_native_receipts must be a list")
+    for receipt in receipts:
+        sha = receipt.get("sha256")
+        if (
+            not isinstance(sha, str)
+            or len(sha) != 64
+            or any(c not in "0123456789abcdef" for c in sha)
+            or not isinstance(receipt.get("bytes"), int)
+            or receipt["bytes"] <= 0
+            or not receipt.get("verified_manifest_id")
+            or not receipt.get("name")
+        ):
+            raise ValueError("Invalid known native receipt")
+        UUID(receipt["native_id"])
+    return receipts
+
+
 def run(
     store,
     catalog_reader=adapter.read_catalog,
@@ -55,6 +76,7 @@ def run(
         checkpoint = lambda: store.save(state)
         checkpoint()
         if config.get("transfer_enabled", False):
+            receipts = known_receipts(config)
             directory = store.directory / "staging"
             private_directory(directory)
             transport = transport_factory(config, credential_reader(config))
@@ -72,7 +94,15 @@ def run(
             for entry in entries:
                 if now() - started >= config.get("run_seconds", 240):
                     break
-                adapter.process(entry, sink, checkpoint, directory, config["reserve_bytes"], now())
+                adapter.process(
+                    entry,
+                    sink,
+                    checkpoint,
+                    directory,
+                    config["reserve_bytes"],
+                    now(),
+                    known_receipts=receipts,
+                )
         elif config.get("verify_team_read", False):
             team_id = str(UUID(config["team_id"]))
             workspace_id = str(UUID(config["workspace_id"]))

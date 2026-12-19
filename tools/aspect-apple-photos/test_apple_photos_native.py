@@ -94,6 +94,54 @@ class NativeTests(unittest.TestCase):
     def checkpoint(self):
         self.snapshots.append(copy.deepcopy(self.state))
 
+    def known_receipt(self):
+        return dict(
+            sha256=self.intent["sha256"],
+            bytes=4,
+            native_id="00000000-0000-4000-8000-0000000000aa",
+            verified_manifest_id="synthetic-version",
+            name="apple-photos-prior.jpg",
+        )
+
+    def prior_asset(self, provenance_sha=None):
+        receipt = self.known_receipt()
+        self.transport.asset = dict(
+            id=receipt["native_id"],
+            name=receipt["name"],
+            size_bytes=4,
+            workspace_id=self.config["workspace_id"],
+            team_id=self.config["team_id"],
+            parent_id=self.config["parent_id"],
+            is_uploaded=True,
+            manifest_id="synthetic-version",
+        )
+        self.transport.values[self.config["provenance_attribute_id"]] = adapter.canonical(
+            {"identity": ["other"], "sha256": provenance_sha or receipt["sha256"]}
+        )
+        return receipt
+
+    def test_verify_known_is_read_only_and_exact(self):
+        receipt = self.prior_asset()
+        self.assertEqual(
+            self.sink.verify_known(receipt),
+            {"state": "verified", "native_id": receipt["native_id"]},
+        )
+        self.assertEqual(self.transport.calls, [])
+        self.assertEqual(self.state["native"], {})
+
+    def test_verify_known_refuses_changed_moved_or_unprovenanced_assets(self):
+        for change in ("manifest_id", "parent_id", "size_bytes", "provenance", "missing"):
+            receipt = self.prior_asset("0" * 64 if change == "provenance" else None)
+            if change == "manifest_id":
+                self.transport.asset["manifest_id"] = "edited"
+            elif change == "parent_id":
+                self.transport.asset["parent_id"] = "elsewhere"
+            elif change == "size_bytes":
+                self.transport.asset["size_bytes"] = 5
+            elif change == "missing":
+                self.transport.asset = {}
+            self.assertEqual(self.sink.verify_known(receipt), {"state": "unverified"}, change)
+
     def test_exact_native_bytes_metadata_and_no_repeat(self):
         result = self.sink.submit(self.path, self.intent)
         self.assertEqual(result["state"], "imported")

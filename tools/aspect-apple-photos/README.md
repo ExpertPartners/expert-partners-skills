@@ -47,6 +47,24 @@ Use absolute paths. Keep configuration, source identifiers, credentials and medi
 
 The existing 1Password token is read only into the `op` child environment. Only the resolved Aspect key reaches the consuming CLI environment or REST header supplied over stdin. Neither secret is stored in state or the LaunchAgent.
 
+### Known receipts from another source
+
+When an item may already be in Aspect from an earlier run on another machine or library, list that run's verified receipts in `known_native_receipts`. Each entry needs `sha256` (64 lowercase hex), `bytes`, `native_id`, `verified_manifest_id` and `name`. The runner refuses an invalid list before it reads credentials.
+
+```json
+"known_native_receipts": [
+  {
+    "sha256": "64-lowercase-hex-of-the-original-bytes",
+    "bytes": 3945615,
+    "native_id": "existing-aspect-asset-uuid",
+    "verified_manifest_id": "manifest-id-from-the-earlier-receipt",
+    "name": "apple-photos-<sha256>.jpeg"
+  }
+]
+```
+
+A local resource whose SHA-256 and size match exactly one receipt is not uploaded. The adapter first reads the asset (`GET /assets/<id>`) and its provenance metadata. It skips the upload only when the asset is in the configured workspace, team and folder, has the same name, size and manifest, and its provenance SHA-256 matches. The saved receipt is then marked `deduplicated_known_receipt`. Edited bytes produce a different SHA-256 and upload normally. More than one matching receipt, a size mismatch, a changed or missing asset, or a failed check holds the item as pending, uploads nothing and does not advance its checkpoint.
+
 ## Run and install
 
 Use Python 3.12 with osxphotos 0.78.3 installed. The supplied interpreter must already have authorized headless access to the library. Installation does not grant access.

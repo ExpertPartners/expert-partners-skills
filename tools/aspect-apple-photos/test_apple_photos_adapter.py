@@ -45,6 +45,8 @@ class SyntheticSink:
         self.outcome = None
         self.recovery = {"state": "unknown"}
         self.metadata_updates = []
+        self.known = None
+        self.known_checks = []
 
     def submit(self, path, intent):
         self.submissions.append((path.read_bytes(), copy.deepcopy(intent)))
@@ -69,6 +71,14 @@ class SyntheticSink:
             sha256=intent["sha256"],
             metadata_sha256=adapter.metadata_hash(intent["source_metadata"]),
         )
+
+    def verify_known(self, receipt):
+        self.known_checks.append(dict(receipt))
+        if self.known == "raise":
+            raise TimeoutError("synthetic")
+        if self.known == "verified":
+            return {"state": "verified", "native_id": receipt["native_id"]}
+        return {"state": "unverified"}
 
     def recover(self, intent):
         if self.recovery == "success":
@@ -111,6 +121,80 @@ class AdapterTests(unittest.TestCase):
             Path(r["staged_path"]) for r in entry["resources"].values() if r.get("staged_path")
         }
         self.assertEqual(set(self.staging.iterdir()), retained)
+
+    def known(self, data=b"test", **kwargs):
+        receipt = dict(
+            sha256=hashlib.sha256(data).hexdigest(),
+            bytes=len(data),
+            native_id="00000000-0000-4000-8000-0000000000aa",
+            verified_manifest_id="synthetic-manifest",
+            name="apple-photos-prior.jpeg",
+        )
+        receipt.update(kwargs)
+        return receipt
+
+    def run_known(self, entry, receipts, now=0):
+        self.current = entry
+        adapter.process(
+            entry, self.sink, self.checkpoint, self.staging, 100, now, known_receipts=receipts
+        )
+        self.assertEqual(list(self.staging.iterdir()), [])
+
+    def test_verified_known_receipt_skips_upload_from_another_source(self):
+        self.sink.known = "verified"
+        entry = self.entry()
+        self.run_known(entry, [self.known()])
+        self.assertEqual(self.sink.submissions, [])
+        resource = next(iter(entry["resources"].values()))
+        self.assertEqual(resource["status"], "imported")
+        self.assertTrue(resource["receipt"]["deduplicated_known_receipt"])
+        self.assertEqual(resource["receipt"]["native_id"], self.known()["native_id"])
+        self.assertTrue(adapter.verified(resource["receipt"], resource["intent"]))
+        self.assertEqual(entry["status"], "imported")
+        self.run_known(entry, [self.known()], now=60)
+        self.assertEqual(len(self.sink.known_checks), 1)
+        self.assertEqual(self.sink.submissions, [])
+
+    def assert_held(self, entry, reason):
+        self.assertEqual(self.sink.submissions, [])
+        self.assertEqual(entry["resources"], {})
+        self.assertEqual(entry["status"], "pending_resources")
+        self.assertEqual(entry["last_source_issue"], reason)
+        self.assertGreater(entry["next_attempt"], 0)
+
+    def test_changed_or_missing_known_asset_holds_without_upload(self):
+        self.sink.known = "unverified"
+        entry = self.entry()
+        self.run_known(entry, [self.known()])
+        self.assert_held(entry, "known_receipt_unverified")
+
+    def test_known_check_failure_holds_without_checkpoint_advance(self):
+        self.sink.known = "raise"
+        entry = self.entry()
+        self.run_known(entry, [self.known()])
+        self.assert_held(entry, "known_receipt_unverified")
+        self.assertFalse(any(s["resources"] for s in self.snapshots))
+
+    def test_ambiguous_known_receipts_hold_without_upload(self):
+        self.sink.known = "verified"
+        entry = self.entry()
+        second = self.known(native_id="00000000-0000-4000-8000-0000000000bb")
+        self.run_known(entry, [self.known(), second])
+        self.assert_held(entry, "known_receipt_ambiguous")
+        self.assertEqual(self.sink.known_checks, [])
+
+    def test_known_receipt_size_mismatch_holds_without_upload(self):
+        self.sink.known = "verified"
+        entry = self.entry()
+        self.run_known(entry, [self.known(bytes=5)])
+        self.assert_held(entry, "known_receipt_ambiguous")
+
+    def test_edited_local_bytes_are_not_matched_to_known_receipt(self):
+        self.sink.known = "verified"
+        entry = self.entry()
+        self.run_known(entry, [self.known(data=b"prior")])
+        self.assertEqual(len(self.sink.submissions), 1)
+        self.assertEqual(self.sink.known_checks, [])
 
     def test_whole_existing_library_then_new_photo_and_video(self):
         old = adapter.describe(photo("historical"), SOURCE)
