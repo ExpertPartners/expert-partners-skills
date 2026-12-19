@@ -113,6 +113,25 @@ class IdleCacheTest(unittest.TestCase):
         self.assertNotIn("until=24h", prune)
         self.assertIn("--reserved-space", prune)
 
+    def test_buildx_timestamp_formats(self):
+        with patch.object(watch.time, "time", return_value=1767484800):  # 2026-01-04 UTC
+            for value in (
+                "2026-01-01T00:00:00Z",
+                "2025-12-31T18:00:00-06:00",
+                "3 days ago",
+                "1 week ago",
+            ):
+                self.assertTrue(watch.old_build_record(value), value)
+            for value in (
+                "2026-01-01T00:00:00.100000001Z",
+                "0001-01-01T00:00:00Z",
+                "2025-11-01",
+                None,
+                "2 days ago",
+                "unexpected",
+            ):
+                self.assertFalse(watch.old_build_record(value), value)
+
     def test_busy_or_healthy(self):
         for update in (dict(free_gib=36), dict(memory_pressure=2), dict(load_per_cpu=0.8)):
             with patch.dict(self.reading, update):

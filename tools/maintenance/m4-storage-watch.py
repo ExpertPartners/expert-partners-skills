@@ -2,6 +2,7 @@
 """Measure M4 resources and admit one heavy AI operation at a time."""
 
 import argparse
+from datetime import datetime
 import fcntl
 import json
 import os
@@ -258,6 +259,25 @@ def idle_builder():
     )
 
 
+def old_build_record(value):
+    """Support the installed Buildx relative ages and timestamp-format releases."""
+    if not isinstance(value, str):
+        return False
+    age = re.fullmatch(r"([1-9][0-9]{0,5}) (days?|weeks?|months?|years?) ago", value)
+    if age:
+        return not age[2].startswith("day") or int(age[1]) >= 3
+    try:
+        # Python 3.9 needs a numeric offset and microsecond precision.
+        stamp = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", value).replace("Z", "+00:00"))
+        return (
+            stamp.tzinfo is not None
+            and stamp.year >= 2000
+            and time.time() - stamp.timestamp() >= 72 * 3600
+        )
+    except (ValueError, OSError, OverflowError):
+        return False
+
+
 def expire_idle_build_cache(limits):
     """Expire old private build layers under the host lock, never image data."""
     base = [DOCKER, "--context", "colima", "buildx"]
@@ -282,10 +302,7 @@ def expire_idle_build_cache(limits):
             and re.fullmatch("[a-z0-9]{6,64}", record["ID"])
         ):
             continue
-        age = re.fullmatch(
-            r"([1-9][0-9]*) (days?|weeks?|months?|years?) ago", str(record.get("LastUsedAt"))
-        )
-        cold = age and (not age[2].startswith("day") or int(age[1]) >= 3)
+        cold = old_build_record(record.get("LastUsedAt"))
         # Only root filesystem outputs of old RUN steps can be mutable.
         # Exclude source snapshots, cache mounts and unknown mutable records.
         root_output = record.get("Mutable") is True and str(record.get("Description")).startswith(
