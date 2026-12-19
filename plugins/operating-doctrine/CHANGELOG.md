@@ -1,3 +1,6 @@
+## 3.26.1 - 2026-12-19
+
+Bind existing Chrome routes to their authorized macOS user, GUI domain, data-root singleton and process generation. Pin profile and instance through window handoff and cleanup, reject restart drift, and let the isolated private launcher explicitly choose an existing configured account route.
 ## 3.26.0 - 2026-12-17
 
 Add Learn This for reusable product knowledge, feed material product changes into existing capability refreshes and route seller video footage requests through scoped retrieval to the private brief.
