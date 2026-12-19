@@ -25,6 +25,19 @@ Local jobs that keep Codex and Claude Code on each Mac carrying every plugin in 
 
 ## Receipts
 
+After a successful operating-doctrine Factory update, `factory-update.sh` also
+refreshes an already-installed `~/.local/bin/codex-private-browser` from the new
+native plugin release. It never runs the launcher, creates a missing shortcut,
+changes `/opt/homebrew/bin/codex-private-browser`, or edits cached plugin content.
+The local executable's mode, group and extended metadata are retained. Before
+atomic replacement, the previous bytes are verified in a content-addressed backup
+under `~/maintenance/browser-shortcut-backups/`; the output records the source,
+SHA-256 and backup path. A failed plugin update or missing packaged launcher
+leaves the shortcut unchanged and reports failure. Future updates use this same
+producer. To roll back, copy the reported backup over the local executable with
+metadata preserved; the Homebrew symlink stays untouched. The next successful
+producer update rolls forward again.
+
 Each run writes small JSON receipts to `~/Library/Application Support/plugin-sync/`:
 
 - `source.json` is the source receipt: the checkout, its commit, the commit published on GitHub `main`, and whether the fast-forward worked.

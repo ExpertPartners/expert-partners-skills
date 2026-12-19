@@ -3,6 +3,7 @@ removes the old one, as the real command does, and the script must leave the old
 path resolving to the new release so running sessions keep their hooks."""
 
 import os
+import hashlib
 import subprocess
 import tempfile
 import textwrap
@@ -27,7 +28,13 @@ STUB = textwrap.dedent('''\
         mv "$plugin_dir/stage333" "$plugin_dir/new222"
         exit 0
       fi
-      mkdir -p "$plugin_dir/new222/hooks" && echo new > "$plugin_dir/new222/hooks/native_save.py"
+      release="${STUB_RELEASE:-new222}"
+      mkdir -p "$plugin_dir/$release/hooks" && echo new > "$plugin_dir/$release/hooks/native_save.py"
+      if [[ -n "${STUB_LAUNCHER_SOURCE:-}" ]]; then
+        mkdir -p "$plugin_dir/$release/skills/browser-automation/scripts"
+        cp "$STUB_LAUNCHER_SOURCE" "$plugin_dir/$release/skills/browser-automation/scripts/codex-private-browser.py"
+      fi
+      [[ "$release" == new222 ]] || rm -rf "$plugin_dir/new222"
       rm -rf "$plugin_dir/old111"
       if [[ -n "${STUB_LINGER:-}" ]]; then
         sleep "$STUB_LINGER"
@@ -41,6 +48,8 @@ class FactoryUpdateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
+        self.home = root / "home"
+        self.home.mkdir()
         self.cache = root / "cache"
         self.plugin_dir = self.cache / "expert-partners-skills-ab" / "operating-doctrine-cd"
         (self.plugin_dir / "old111" / "hooks").mkdir(parents=True)
@@ -51,6 +60,7 @@ class FactoryUpdateTests(unittest.TestCase):
         self.calls = root / "calls"
         self.env = {
             **os.environ,
+            "HOME": str(self.home),
             "DROID_BIN": str(self.droid),
             "FACTORY_PLUGIN_CACHE": str(self.cache),
             "STUB_CALLS": str(self.calls),
@@ -114,6 +124,65 @@ class FactoryUpdateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertFalse((self.plugin_dir / "old111").is_symlink())
         self.assertTrue((self.plugin_dir / "old111" / "hooks" / "native_save.py").exists())
+
+    def test_supported_shortcut_tracks_this_and_future_releases_without_execution(self):
+        entry = self.home / ".local/bin/codex-private-browser"
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b"old launcher\n")
+        entry.chmod(0o700)
+        before = entry.stat()
+        supported = self.home / "supported-bin/codex-private-browser"
+        supported.parent.mkdir()
+        supported.symlink_to(entry)
+        source = self.home / "source.py"
+        marker = self.home / "must-not-run"
+        for release, payload in (
+            ("new222", b"new launcher\n"),
+            ("future333", b"future launcher\n"),
+        ):
+            previous = entry.read_bytes()
+            source.write_bytes(b"#!/bin/sh\ntouch " + str(marker).encode() + b"\n" + payload)
+            result = self.run_script(STUB_LAUNCHER_SOURCE=str(source), STUB_RELEASE=release)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(supported.read_bytes(), source.read_bytes())
+            self.assertEqual(os.readlink(supported), str(entry))
+            self.assertEqual(entry.stat().st_mode, before.st_mode)
+            self.assertEqual(
+                (entry.stat().st_uid, entry.stat().st_gid), (before.st_uid, before.st_gid)
+            )
+            backup = (
+                self.home
+                / "maintenance/browser-shortcut-backups"
+                / hashlib.sha256(previous).hexdigest()
+            )
+            self.assertEqual(backup.read_bytes(), previous)
+            self.assertEqual(backup.stat().st_mode, before.st_mode)
+            self.assertFalse(marker.exists())
+            current = entry.stat()
+            result = self.run_script(STUB_NOOP="1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                (entry.stat().st_ino, entry.stat().st_mtime_ns),
+                (current.st_ino, current.st_mtime_ns),
+            )
+
+    def test_failed_update_does_not_replace_supported_shortcut(self):
+        entry = self.home / ".local/bin/codex-private-browser"
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b"old launcher\n")
+        entry.chmod(0o700)
+        result = self.run_script(STUB_FAIL="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(entry.read_bytes(), b"old launcher\n")
+
+    def test_missing_packaged_launcher_leaves_supported_shortcut_unchanged(self):
+        entry = self.home / ".local/bin/codex-private-browser"
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b"old launcher\n")
+        entry.chmod(0o700)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(entry.read_bytes(), b"old launcher\n")
 
 
 if __name__ == "__main__":
