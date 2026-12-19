@@ -74,6 +74,7 @@ class StateTests(unittest.TestCase):
             self.store.load()
         self.store.path.chmod(0o600)
         (self.directory / "run.lock").touch(mode=0o644)
+        (self.directory / "run.lock").chmod(0o644)
         with self.assertRaises(ValueError):
             with self.store.locked():
                 pass
