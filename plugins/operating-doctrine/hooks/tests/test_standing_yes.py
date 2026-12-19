@@ -135,6 +135,29 @@ class StandingYes(unittest.TestCase):
         )
         self.assertIn("only when a genuine one exists", doctrine)
 
+    def test_no_default_nothing_needed_statement_anywhere_in_a_reply(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        startup = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        skills = HOOK.parents[1] / "skills"
+        doctrine = (skills / "operating-doctrine" / "SKILL.md").read_text(encoding="utf-8")
+        closeout = (skills / "action-item-closeout" / "SKILL.md").read_text(encoding="utf-8")
+        teach = (skills / "teach-me" / "SKILL.md").read_text(encoding="utf-8")
+        repo = (HOOK.parents[3] / "AGENTS.md").read_text(encoding="utf-8")
+        for source in (startup, repo, doctrine, closeout):
+            for required in (
+                "Never open, close or pad a reply with a default statement that nothing needs "
+                "Allison, nothing is pending or no decision is needed, even when the request says so",
+                "Mention her only for a genuine founder step",
+            ):
+                with self.subTest(required=required):
+                    self.assertIn(required, " ".join(source.split()))
+        self.assertIn("Never open or close with a line that nothing needs her", teach)
+        self.assertIn("no decision is pending, even when the request says so", teach)
+        self.assertNotIn("and say so in one line", closeout)
+        self.assertIn("name that disposition in one line", closeout)
+
     def test_closeout_skill_carries_the_december_13_rule(self):
         skill = (HOOK.parents[1] / "skills" / "action-item-closeout" / "SKILL.md").read_text(
             encoding="utf-8"
