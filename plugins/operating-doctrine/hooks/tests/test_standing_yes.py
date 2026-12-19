@@ -135,6 +135,43 @@ class StandingYes(unittest.TestCase):
         )
         self.assertIn("only when a genuine one exists", doctrine)
 
+    def test_founder_decides_privacy_and_clearance_without_caveats(self):
+        out = subprocess.run(
+            [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
+        ).stdout
+        startup = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        skills = HOOK.parents[1] / "skills"
+        doctrine = (skills / "operating-doctrine" / "SKILL.md").read_text(encoding="utf-8")
+        repo = (HOOK.parents[3] / "AGENTS.md").read_text(encoding="utf-8")
+        coach = (
+            HOOK.parents[3]
+            / "plugins"
+            / "content-engines"
+            / "skills"
+            / "content-coach"
+            / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        for source in (startup, repo, doctrine, coach):
+            for required in (
+                "Allison decides privacy, permissions and clearance (Decision Log December 19, 2026)",
+                "When she says something is cleared, approved or authorized, it is",
+                "Work she has not directed to publish stays where it was made, unannounced",
+                "Raise one specific, verified, material rights fact once, with a recommendation, "
+                "then follow her call",
+                "Secret and credential security is unchanged",
+            ):
+                with self.subTest(required=required):
+                    self.assertIn(required, " ".join(source.split()))
+        for removed in (
+            "Use only material cleared for that use and destination",
+            "privately unless release is authorized",
+            "without turning a private draft into a release request",
+            "security, rights, spending and release boundaries",
+            "Keep the screened set private",
+        ):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, coach)
+
     def test_no_default_nothing_needed_statement_anywhere_in_a_reply(self):
         out = subprocess.run(
             [sys.executable, str(HOOK)], capture_output=True, text=True, check=True
