@@ -71,6 +71,18 @@ class IdleCacheTest(unittest.TestCase):
         self.tick(100901)
         self.assertEqual(self.calls, [])
 
+    def test_all_candidate_batches_and_late_busy_signal(self):
+        self.rows = [dict(self.rows[0], ID=f"item{i:04}") for i in range(129)]
+        with patch.object(watch, "idle_builder", side_effect=[True, False]):
+            self.tick()
+        self.assertNotIn("build_cache_retry_at", self.state)
+        self.assertNotIn("last_build_cache_at", self.state)
+        self.assertFalse(any("prune" in cmd or "fstrim" in cmd for cmd in self.calls))
+        self.tick(100900)
+        first, last = [cmd for cmd in self.calls if "prune" in cmd]
+        self.assertNotIn("item0128", " ".join(first))
+        self.assertIn("id~=^(item0128)$", last)
+
     def test_busy_or_healthy(self):
         for update in (dict(free_gib=36), dict(memory_pressure=2), dict(load_per_cpu=0.8)):
             with patch.dict(self.reading, update):

@@ -282,24 +282,25 @@ def expire_idle_build_cache(limits):
         and isinstance(record.get("ID"), str)
         and re.fullmatch("[a-z0-9]{6,64}", record["ID"])
     ]
-    if not eligible:
-        return True
-    current = host_reading()
-    if (
-        current["memory_pressure"] != 1
-        or current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
-        or not idle_builder()
-    ):
-        return False
-    ids = "id~=^(" + "|".join(eligible[:128]) + ")$"
-    result = probe(
-        base
-        + ["prune"]
-        + scope
-        + ["--filter", ids, "--reserved-space", "2GB", "--max-used-space", "2GB", "--force"],
-        timeout=90,
-    )
-    return result is not None
+    for offset in range(0, len(eligible), 128):
+        current = host_reading()
+        if (
+            current["memory_pressure"] != 1
+            or current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
+            or not idle_builder()
+        ):
+            return None  # Newly busy. Retry on the next scheduled check.
+        ids = "id~=^(" + "|".join(eligible[offset : offset + 128]) + ")$"
+        result = probe(
+            base
+            + ["prune"]
+            + scope
+            + ["--filter", ids, "--reserved-space", "2GB", "--max-used-space", "2GB", "--force"],
+            timeout=90,
+        )
+        if result is None:
+            return False
+    return True
 
 
 def trim_idle_guest(now, state, limits):
@@ -314,6 +315,8 @@ def trim_idle_guest(now, state, limits):
     if due:
         before = host_reading()["free_gib"]
         success = expire_idle_build_cache(limits)
+        if success is None:
+            return
         record_maintenance(now, state, "build_cache", success)
         if not idle_builder():
             return
