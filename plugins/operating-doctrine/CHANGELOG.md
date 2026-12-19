@@ -1,3 +1,6 @@
+## 3.27.5 - 2026-12-19
+
+Browser jobs now require the signed-in user's sole Chrome main process to match the selected data root. Chrome processes owned by other users can continue running independently.
 ## 3.27.4 - 2026-12-19
 
 The December 19 rule also names review-before-release advice and "stays here until you decide" lines as default caveats, so deliveries end with the work and its location.
