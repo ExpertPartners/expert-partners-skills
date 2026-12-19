@@ -35,9 +35,6 @@ RULE = (
 )
 
 
-# Written by the child inside the temporary run directory, removed with it.
-FINAL_MESSAGE = "final-message.txt"
-
 ROUTES = {
     "ember": "chrome-signed-in-mcp.sh",
     "allison": "chrome-allison-mcp.sh",
@@ -89,8 +86,6 @@ def command(home, cwd, account="ember"):
         "read-only",
         "-C",
         str(cwd),
-        "--output-last-message",
-        str(Path(cwd) / FINAL_MESSAGE),
     ]
     # The normal shared hooks include memory, work routing and logging. The MCP
     # server still owns access policy, profile verification and teardown on EOF.
@@ -126,23 +121,26 @@ def environment(home, cwd):
 # Fixed wording only. Nothing from the request, the page, the result or the
 # child's stderr is ever echoed, and no status claims the browser was closed.
 STATUS = {
-    "lost_final_output": "The private browser run ended without a final result.",
     "failed": "The private browser run did not complete.",
     "interrupted": "The private browser run was interrupted.",
 }
 NOT_CONFIRMED = " Browser cleanup was not confirmed. The run was not repeated."
-LOST_FINAL_OUTPUT = 3
 
 
 def report(status):
     print(
-        "Private browser status: " + status + ". " + STATUS[status] + NOT_CONFIRMED, file=sys.stderr
+        "Private browser status: " + status + ". " + STATUS[status] + NOT_CONFIRMED,
+        file=sys.stderr,
     )
 
 
 def run(cmd, cwd, env, request, runner=subprocess.run):
-    """Run the child once and map its outcome to a privacy-safe status."""
-    final = Path(cwd) / FINAL_MESSAGE
+    """Run the child once and map its exit to a privacy-safe status.
+
+    The result is never captured or copied, not even to a temporary file, so a
+    run that exits 0 without printing a result cannot be told apart from one
+    that printed it. Exit 0 is therefore passed through without any claim.
+    """
     try:
         # stdout stays inherited so the result reaches only the caller's terminal.
         result = runner(cmd, cwd=cwd, env=env, input=request, stderr=subprocess.DEVNULL)
@@ -156,17 +154,7 @@ def run(cmd, cwd, env, request, runner=subprocess.run):
         return 128 - code
     if code:
         report("failed")
-        return code
-    # Only the size is read. A missing or empty last message means the result
-    # was lost, which must not look like a clean finish.
-    try:
-        delivered = final.stat().st_size > 0
-    except OSError:
-        delivered = False
-    if not delivered:
-        report("lost_final_output")
-        return LOST_FINAL_OUTPUT
-    return 0
+    return code
 
 
 def main():

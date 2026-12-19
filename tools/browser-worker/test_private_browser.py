@@ -109,40 +109,27 @@ class FailureStatusTests(unittest.TestCase):
     """Synthetic outcomes only. No browser, network or real child process runs."""
 
     REQUEST = b"synthetic private request marker-7f3a"
-    CLOSURE_CLAIMS = ("closed", "finished", "clean", "success")
+    CLOSURE_CLAIMS = ("closed", "finished", "clean", "success", "complete.")
+    CAPTURE_FLAGS = ("--output-last-message", "-o", "--json")
 
-    def outcome(self, returncode=0, final=None, raises=None):
+    def outcome(self, returncode=0, raises=None):
         calls = []
 
         def runner(cmd, **kwargs):
             calls.append((cmd, kwargs))
             if raises:
                 raise raises
-            if final is not None:
-                (Path(kwargs["cwd"]) / launch["FINAL_MESSAGE"]).write_text(final)
             return subprocess.CompletedProcess(cmd, returncode)
 
         with tempfile.TemporaryDirectory() as cwd:
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
                 code = launch["run"](["codex", "exec", "-"], cwd, {}, self.REQUEST, runner)
-        return code, err.getvalue(), calls
+            left = list(Path(cwd).iterdir())
+        return code, err.getvalue(), calls, left
 
-    def assert_safe_failure(self, message, calls, status):
+    def assert_no_capture(self, calls, left):
         # Exactly one invocation: a failure is never replayed.
-        self.assertEqual(len(calls), 1)
-        self.assertIn("Private browser status: " + status + ".", message)
-        self.assertIn("Browser cleanup was not confirmed.", message)
-        self.assertIn("The run was not repeated.", message)
-        self.assertNotIn("marker-7f3a", message)
-        lowered = message.lower().replace("browser cleanup was not confirmed.", "")
-        for claim in self.CLOSURE_CLAIMS:
-            self.assertNotIn(claim, lowered)
-
-    def test_success_keeps_delivery_and_adds_nothing(self):
-        code, message, calls = self.outcome(final="synthetic result")
-        self.assertEqual(code, 0)
-        self.assertEqual(message, "")
         self.assertEqual(len(calls), 1)
         kwargs = calls[0][1]
         self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
@@ -150,44 +137,59 @@ class FailureStatusTests(unittest.TestCase):
         # stdout is inherited so the result reaches only the caller's terminal.
         self.assertNotIn("stdout", kwargs)
         self.assertNotIn("capture_output", kwargs)
+        # The launcher writes no copy of the result, not even transiently.
+        self.assertEqual(left, [])
 
-    def test_lost_final_output_is_not_a_clean_finish(self):
-        for final in (None, ""):
-            code, message, calls = self.outcome(returncode=0, final=final)
-            self.assertEqual(code, launch["LOST_FINAL_OUTPUT"])
-            self.assert_safe_failure(message, calls, "lost_final_output")
+    def assert_safe_failure(self, message, status):
+        self.assertIn("Private browser status: " + status + ".", message)
+        self.assertIn("Browser cleanup was not confirmed.", message)
+        self.assertIn("The run was not repeated.", message)
+        self.assertNotIn("marker-7f3a", message)
+        lowered = message.lower().replace("browser cleanup was not confirmed.", "")
+        lowered = lowered.replace("did not complete.", "")
+        for claim in self.CLOSURE_CLAIMS:
+            self.assertNotIn(claim, lowered)
+
+    def test_success_keeps_delivery_and_adds_nothing(self):
+        code, message, calls, left = self.outcome()
+        self.assertEqual(code, 0)
+        self.assertEqual(message, "")
+        self.assert_no_capture(calls, left)
+
+    def test_lost_final_output_adds_no_closure_claim(self):
+        # The child exits 0 but its result never arrives. Without a copy of the
+        # result this is indistinguishable from success, so nothing is claimed.
+        code, message, calls, left = self.outcome(returncode=0)
+        self.assertEqual(code, 0)
+        self.assertEqual(message, "")
+        self.assert_no_capture(calls, left)
 
     def test_transport_lost_after_browser_generation_change(self):
         # A restarted browser drops the route; the child exits without a result.
-        code, message, calls = self.outcome(returncode=1)
+        code, message, calls, left = self.outcome(returncode=1)
         self.assertEqual(code, 1)
-        self.assert_safe_failure(message, calls, "failed")
+        self.assert_safe_failure(message, "failed")
+        self.assert_no_capture(calls, left)
 
     def test_signal_from_logout_or_restart_is_interrupted(self):
-        code, message, calls = self.outcome(returncode=-15)
+        code, message, calls, left = self.outcome(returncode=-15)
         self.assertEqual(code, 143)
-        self.assert_safe_failure(message, calls, "interrupted")
+        self.assert_safe_failure(message, "interrupted")
+        self.assert_no_capture(calls, left)
 
     def test_keyboard_interrupt_is_interrupted(self):
-        code, message, calls = self.outcome(raises=KeyboardInterrupt())
+        code, message, calls, left = self.outcome(raises=KeyboardInterrupt())
         self.assertEqual(code, 130)
-        self.assert_safe_failure(message, calls, "interrupted")
+        self.assert_safe_failure(message, "interrupted")
+        self.assertEqual(len(calls), 1)
 
-    def test_failure_status_never_echoes_result_text(self):
-        code, message, calls = self.outcome(returncode=1, final="private result marker-7f3a")
-        self.assertEqual(code, 1)
-        self.assert_safe_failure(message, calls, "failed")
-
-    def test_last_message_stays_inside_the_temporary_run(self):
+    def test_command_requests_no_result_copy(self):
         with tempfile.TemporaryDirectory() as temp:
-            home = Path(temp) / "home"
-            home.mkdir()
+            home = Path(temp)
             PrivateBrowserTests.config(None, home)
-            cwd = Path(temp) / "run"
-            args = launch["command"](home, cwd)
-            target = Path(args[args.index("--output-last-message") + 1])
-            self.assertEqual(target.parent, cwd)
-            self.assertLess(args.index("--output-last-message"), len(args) - 1)
+            args = launch["command"](home, temp)
+            for flag in self.CAPTURE_FLAGS:
+                self.assertNotIn(flag, args)
             self.assertEqual(args[-1], "-")
 
 
