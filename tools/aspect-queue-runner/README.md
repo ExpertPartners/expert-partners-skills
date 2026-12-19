@@ -25,6 +25,28 @@ missing team tags in new cohorts before contacting a provider. Legacy ledgers
 without per-file teams resume unchanged; fresh-plan tests do not validate them.
 The isolated test is `python3 -I -B tools/aspect-queue-runner/tests/test_team_boundary.py -v`.
 
+**Frame.io-exact layout:** With the optional `frameio_layout` configuration,
+each verified original from a configured project also appears at
+`<layout root>/<project name>/<Frame.io folder path>/<displayed name>`, so
+files, file names and folders match Frame.io. Each entry is a hard link to the
+verified staged file. Nothing is copied, re-encoded or renamed, and the staging
+tree, mappings and receipts are unchanged. The displayed name is the Frame.io
+asset name exactly, with no Unicode normalization, trimming or added extension.
+Some Frame.io assets show no extension, while their original download name has
+one. For those, the layout drops that one trailing extension and records it,
+with the original basename, in the ledger's `layout` tracking record. Source IDs
+appear only in that record, never in a path. The step refuses, and records the
+reason without parking the cohort or blocking an import, when a name cannot be
+one file or folder name, when the staged name differs in any other way, when a
+different file already holds the exact name (for example, two Frame.io assets
+with the same name in one folder), or when a symbolic link is involved. It never
+overwrites. If the volume is not mounted, the step does nothing. Volume or
+permission errors are retried on the next pass. The step runs on every loop and
+is idempotent, so verified originals of earlier cohorts are also laid out. A path
+that already holds the same file counts as already linked. Laid-out names count
+toward the existing same-basename guard, because that guard scans the whole base.
+The isolated test is `python3 -I -B tools/aspect-queue-runner/tests/test_frameio_layout.py -v`.
+
 ## Boundaries
 
 `runner.py` holds a single ledger lock, screens remaining video, checks the mounted
@@ -62,6 +84,11 @@ directory for an existing queue.
   the four original entries). `held_folder` is a substring with `held_reason`.
   `priority` lists exact folder names in order. `course_prefix`, `course_basis`
   and `event_prefix` preserve routing and ordering after parent precedence.
+- Optional `frameio_layout`: `root` is a relative directory below `base`.
+  It must not contain `root`'s staging tree or sit inside it. `projects` maps
+  each private Frame.io project ID to its displayed project name, for example the
+  AGI and EP Shared projects. Census folder paths are taken as written below the
+  project.
 - Initialization only: `baseline`, `checkpoint` and `totals` each have positive
   integer `count` and `bytes`; `checkpoint` also has `brief_version`. These are
   respectively the published receipt union, filed checkpoint and technical total.
