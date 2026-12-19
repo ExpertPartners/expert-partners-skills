@@ -116,6 +116,19 @@ class Lifecycle(unittest.TestCase):
                 self.assertEqual(a.data[LOG], raw)
                 self.assertTrue(all(c["method"] == "GET" for c in a.calls))
 
+    def test_front_insertion_keeps_undated_instructions_out_of_the_new_decision(self):
+        intro = TITLE + "Read the archive. 🧭\r\nRetain earlier exceptions.\r\n"
+        last = "November 9, 2026. Earlier rule\r\n"
+        before = intro + last
+        added = HEAD + "New details.\r\n"
+        report = dl.inspect_log(added + before, before, "Rules", TODAY)
+        self.assertEqual(report["preamble_units"], dl.units(intro))
+        self.assertEqual(report["recent_units"], dl.units(added))
+        self.assertEqual(report["older_units"], dl.units(last))
+        self.assertEqual(report["source_sha256"], dl.sha(added + before))
+        self.assertEqual(report["title_offset_utf16"], dl.units(added))
+        self.assertEqual(report["retention"], dl.retention(intro + added + last, TODAY))
+
     def test_title_exception_needs_an_intact_pinned_source(self):
         for bad in (
             "Undated introduction\n" + BASE,

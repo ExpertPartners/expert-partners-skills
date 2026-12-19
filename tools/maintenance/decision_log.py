@@ -93,7 +93,15 @@ def _inspection_view(current, frozen, delta):
     offset = units(prefix)
     if delta[0]["live_range"] != [0, offset]:
         raise ValueError("ambiguous title offset")
-    return title + prefix + current[len(prefix) + len(title) :], offset
+    # Count undated instructions and archive links with the title. Keep
+    # every dated section in its original order in the diagnostic view.
+    body = current[len(prefix) :]
+    start = 0
+    for line in body.splitlines(keepends=True):
+        if day(line) is not None:
+            break
+        start += len(line)
+    return body[:start] + prefix + body[start:], offset
 
 
 def inspect_log(current, frozen, rules, today):
