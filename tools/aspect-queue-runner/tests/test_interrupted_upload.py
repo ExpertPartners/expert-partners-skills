@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import sys
 import json
 import os
 import pathlib
@@ -9,6 +10,9 @@ import time
 import unicodedata
 import unittest
 from unittest.mock import Mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import queue_policy  # noqa: E402
 
 
 class InterruptedUploadTest(unittest.TestCase):
@@ -50,7 +54,11 @@ class InterruptedUploadTest(unittest.TestCase):
             T=root,
             R=root,
             ROOT=root,
-            LEDGER={'cohorts': [self.c]},
+            LEDGER={'cohorts': [self.c], 'parked': []},
+            policy=queue_policy,
+            receipt_rows=lambda: [],
+            scratch_rows=lambda: [],
+            external_rows=lambda: [],
             MAPPING_PREFIX='test-',
             pathlib=pathlib,
             os=os,
@@ -75,7 +83,19 @@ class InterruptedUploadTest(unittest.TestCase):
             n
             for n in tree.body
             if isinstance(n, ast.FunctionDef)
-            and n.name in {'cohort_dir', 'save', 'import_', 'sha', 'norm', 'pattern', 'park'}
+            and n.name
+            in {
+                'cohort_dir',
+                'save',
+                'import_',
+                'sha',
+                'norm',
+                'pattern',
+                'park',
+                'park_source',
+                'take_file',
+                'skip_exact_copies',
+            }
         ]
         exec(compile(tree, str(path), 'exec'), self.env)
         self.d = self.env['cohort_dir'](self.c)

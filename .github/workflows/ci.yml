@@ -123,6 +123,9 @@ jobs:
       - name: Apple Photos adapter tests
         run: python3 -m unittest discover -s tools/aspect-apple-photos -p 'test_*.py' -v
 
+      - name: Aspect queue runner tests
+        run: python3 -B -m unittest discover -s tools/aspect-queue-runner/tests -v
+
       - name: Week Wrap prewrite contract tests
         run: python3 -m unittest discover -s tools/week-wrap/tests -v
 

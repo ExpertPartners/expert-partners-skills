@@ -8,6 +8,7 @@ staged or uploaded again. Per-source exceptions are parked with a reason.
 
 import datetime
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -21,6 +22,8 @@ import time
 import unicodedata
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import cold_resume
+import queue_policy as policy
 from queue_settings import CONFIG as cfg_data, T, R, PY, absolute, required, component, positive
 
 SPACE = component(cfg_data, 'space')
@@ -47,13 +50,11 @@ if (
     raise ValueError('Invalid preservation path')
 PRIMARY = required(cfg_data, 'primary_team')
 SECONDARY = required(cfg_data, 'secondary_team')
-TEAM_NAME = {
-    PRIMARY: required(cfg_data, 'primary_name'),
-    SECONDARY: required(cfg_data, 'secondary_name'),
-}
+TEAM_NAME, ROUTES = policy.team_config(cfg_data)
+TEAM_ORDER = list(TEAM_NAME)
 HELD = cfg_data['held']
 if (
-    len(TEAM_NAME) != 2
+    len(TEAM_NAME) < 2
     or not isinstance(HELD, dict)
     or len(HELD) < 4
     or not all(k and required(HELD, k) for k in HELD)
@@ -77,8 +78,20 @@ if (
     or not all(isinstance(x, str) and x for x in PRIORITY)
 ):
     raise ValueError('Missing priority folders')
+RESERVATIONS = absolute(cfg_data['reservations']) if cfg_data.get('reservations') else None
+EXTERNAL = [str(absolute(p)) for p in cfg_data.get('external_mappings', [])]
+REPIN = cfg_data.get('repin', [])
+if not isinstance(REPIN, list) or not all(isinstance(x, str) and x for x in REPIN):
+    raise ValueError('repin')
+SIDECAR_SUFFIX = cfg_data.get('resume_sidecar_suffix', '.validator.json')
 WORKER_SHA = 'a94840e628a7aa7adbfbc85ecebf0974e0e60fe6a8323317eb49eaa04dcc5ddf'
-TERMINAL = ('published', 'parked', 'publish_blocked')
+TERMINAL = (
+    'published',
+    'parked',
+    'publish_blocked',
+    'reconciled_external',
+    'exact_copy_skipped',
+)
 MAX_FILES, MAX_BYTES = 12, 40_000_000_000
 LEDGER = {}
 CHILD = []
@@ -129,9 +142,13 @@ def write_status(phase, c=None):
                 'published',
                 'parked',
                 'publish_blocked',
+                'reconciled_external',
+                'exact_copy_skipped',
             )
         },
         'parked_sources': len(LEDGER['parked']),
+        'external_sources': len(LEDGER.get('external', {})),
+        'skipped_exact_copy': len(LEDGER.get('skipped_exact_copy', [])),
     }
     tmp = R / 'status.tmp'
     tmp.write_text(json.dumps(s, ensure_ascii=False))
@@ -203,6 +220,199 @@ def scratch_rows():
             r for r in json.loads(f.read_bytes()) if isinstance(r, dict) and r.get('source_id')
         ]
     return rows
+
+
+def external_rows():
+    """Exact-mapping rows written by the owner's disjoint lane; read only, never written here."""
+    rows = []
+    for pat in EXTERNAL:
+        for f in sorted(glob.glob(pat)):
+            rows += policy.mapping_rows(f)
+    return rows
+
+
+def take_file(c, f):
+    c['files'] = [x for x in c['files'] if x['id'] != f['id']]
+    c['bytes'] -= f['bytes']
+
+
+def reconcile():
+    """Queue-tail reservation, exact external reconciliation and re-pins, before pinning.
+
+    Only pending cohorts change; a cohort already staging belongs to this runner.
+    The ledger stays the single record and this runner its single writer.
+    """
+    if not (EXTERNAL or RESERVATIONS or REPIN):
+        return
+    ext = LEDGER.setdefault('external', {})
+    pending = {
+        f['id']: (c, f) for c in LEDGER['cohorts'] if c['state'] == 'pending' for f in c['files']
+    }
+    waiting = {sid: e for sid, e in ext.items() if e['state'] == 'reserved'}
+    files = {sid: f for sid, (c, f) in pending.items()}
+    files.update({sid: e['file'] for sid, e in waiting.items()})
+    accepted, conflicts = policy.exact_external(external_rows(), files, ROOT)
+    changed = False
+    for sid, row in accepted.items():
+        if sid in pending:
+            c, f = pending.pop(sid)
+            take_file(c, f)
+            folder, cohort = c['folder'], c['cohort']
+        else:
+            folder, cohort = waiting[sid]['folder'], waiting[sid]['cohort']
+        ext[sid] = {
+            'source_id': sid,
+            'state': 'imported_external',
+            'folder': folder,
+            'cohort': cohort,
+            'team_id': row['team_id'],
+            'aspect_id': row['aspect_id'],
+            'bytes': row['bytes'],
+            'local_sha256': row['local_sha256'],
+            'path': str(ROOT / sid / files[sid]['name']),
+            'mapping_file': row['mapping_file'],
+            'at': utc(),
+        }
+        log('external_reconciled', source_id=sid, cohort=cohort)
+        changed = True
+    for sid, reason in conflicts.items():
+        if sid in pending:
+            c, f = pending.pop(sid)
+            park_source(c, f, reason + '; not replayed')
+            changed = True
+    for sid in sorted(policy.reserved(RESERVATIONS) & set(pending)):
+        c, f = pending.pop(sid)
+        take_file(c, f)
+        ext[sid] = {
+            'source_id': sid,
+            'state': 'reserved',
+            'folder': c['folder'],
+            'cohort': c['cohort'],
+            'file': f,
+            'at': utc(),
+        }
+        log('source_reserved_external', source_id=sid, cohort=c['cohort'])
+        changed = True
+    changed = repin() or changed
+    for c in LEDGER['cohorts']:
+        if c['state'] == 'pending' and not c['files']:
+            c['state'] = 'reconciled_external'
+            log('cohort_reconciled_external', cohort=c['cohort'])
+            changed = True
+    if changed:
+        save('reconciled')
+
+
+def repin():
+    """Return configured parked sources to a pending cohort once; pin decides import-only."""
+    done = LEDGER.setdefault('repinned', [])
+    groups = {}
+    for p in LEDGER['parked']:
+        sid = p['source_id']
+        if sid in REPIN and sid not in done and p.get('file') and p.get('team'):
+            groups.setdefault((p['folder'], p['team'], p['cohort']), []).append(p)
+    for (folder, team, cohort), rows in groups.items():
+        files = [r['file'] for r in rows]
+        LEDGER['cohorts'].append(
+            {
+                'cohort': f'{cohort}-repin{len(done) + 1:02d}',
+                'folder': folder,
+                'team': team,
+                'team_basis': 'repin of ' + cohort,
+                'routing_version': 1,
+                'files': files,
+                'bytes': sum(f['bytes'] for f in files),
+                'state': 'pending',
+                'runner': True,
+            }
+        )
+        done.extend(r['source_id'] for r in rows)
+        log('sources_repinned', cohort=cohort, sources=[r['source_id'] for r in rows])
+    return bool(groups)
+
+
+def account_external(prior):
+    """Count published external receipts once, only when that exactly closes the union gap."""
+    t = LEDGER['totals']
+    ext = LEDGER.setdefault('external', {})
+    gap = [
+        r
+        for r in prior
+        if (e := ext.get(r['source_id']))
+        and e['state'] == 'imported_external'
+        and not e.get('union_counted')
+        and (e['aspect_id'], e['bytes']) == (r['aspect_id'], r['bytes'])
+    ]
+    n, b = len(prior) - len(gap), sum(r['bytes'] for r in prior) - sum(r['bytes'] for r in gap)
+    if gap and (n, b) == (t['union_count'], t['union_bytes']):
+        t['union_count'] += len(gap)
+        t['union_bytes'] += sum(r['bytes'] for r in gap)
+        for r in gap:
+            ext[r['source_id']]['union_counted'] = True
+        log('external_union_counted', sources=len(gap))
+
+
+def staged_evidence():
+    """Verified stage rows from ledger cohorts whose import never started."""
+    out = {}
+    for c in LEDGER['cohorts']:
+        log_path = (c.get('stage') or {}).get('log')
+        if not log_path or 'import' in c or c['state'] in ('importing', 'imported', 'published'):
+            continue
+        for r in read_events(log_path):
+            if (
+                r.get('event') == 'verified'
+                and r.get('source_range_and_etag')
+                and r.get('full_audio_video_decode')
+                and isinstance(r.get('local_sha256'), str)
+            ):
+                out.setdefault(r['asset_id'], r)
+    return out
+
+
+def import_only_ok(f, r):
+    p = ROOT / f['id'] / f['name']
+    return (
+        r is not None
+        and r.get('bytes') == f['bytes']
+        and p.parent == ROOT / f['id']
+        and p.is_file()
+        and not p.is_symlink()
+        and p.stat().st_size == f['bytes']
+    )
+
+
+def cold_resume_check(c):
+    """Read-only validator check of retained partials after a writer exit."""
+    files = []
+    for f in c['files']:
+        partial = ROOT / f['id'] / (f['name'] + '.partial')
+        sidecar = partial.with_name(partial.name + SIDECAR_SUFFIX)
+        row = {'source_id': f['id']}
+        if not partial.exists():
+            row['status'] = 'no_retained_partial'
+        elif not sidecar.exists():
+            row['status'] = 'no_validator_sidecar'
+        else:
+            try:
+                plan = cold_resume.validate(
+                    sidecar,
+                    source_id=f['id'],
+                    volume_uuid=VOL_UUID,
+                    volume_uuid_of=lambda p: VOL_UUID if volume_ok() else None,
+                )
+                row.update(status='resume_ready', offset=plan['offset'], total=plan['total'])
+            except cold_resume.Refused as e:
+                row.update(status='refused', reason=str(e))
+        files.append(row)
+    ready = [r for r in files if r['status'] == 'resume_ready']
+    summary = (
+        f'{len(ready)} retained partial(s) validated for cold resume with cold_resume.py at the '
+        'queue-drain boundary; nothing restarted from zero'
+        if ready
+        else 'retained partial is not resumed (no validator-safe cold resume)'
+    )
+    return summary, files
 
 
 def precedents():
@@ -317,8 +527,7 @@ def park(c, reason, evidence=None):
 
 
 def park_source(c, f, reason):
-    c['files'] = [x for x in c['files'] if x['id'] != f['id']]
-    c['bytes'] -= f['bytes']
+    take_file(c, f)
     LEDGER['parked'].append(
         {
             'source_id': f['id'],
@@ -326,6 +535,8 @@ def park_source(c, f, reason):
             'bytes': f['bytes'],
             'folder': c['folder'],
             'cohort': c['cohort'],
+            'team': c.get('team'),
+            'file': f,
             'reason': reason,
             'at': utc(),
         }
@@ -340,6 +551,8 @@ def pin(c):
     mapped = {r['source_id'] for r in receipt_rows() + scratch_rows()}
     wb = WORKER.read_bytes()
     assert sha(wb) == WORKER_SHA
+    evidence = staged_evidence()
+    import_only = []
     for f in list(c['files']):
         x = cen.get(f['id'])
         reason = None
@@ -356,14 +569,21 @@ def pin(c):
             or not str(x.get('media_type', '')).startswith('video')
         ):
             reason = 'retained census row no longer matches its pinned identity'
+        elif f['id'] in mapped:
+            reason = 'source already has a native mapping; not replayed'
+        elif import_only_ok(f, evidence.get(f['id'])):
+            # Verified-staged original: import only, never staged again.
+            take_file(c, f)
+            import_only.append((f, evidence[f['id']]))
+            continue
         elif f['id'] in uuids:
             reason = 'source UUID already owns a directory in the preservation tree; untouched'
         elif f['name'] in names or f['name'] + '.partial' in names:
             reason = 'same basename already exists in the preservation tree; untouched under the same-basename guard'
-        elif f['id'] in mapped:
-            reason = 'source already has a native mapping; not replayed'
         if reason:
             park_source(c, f, reason)
+    if import_only:
+        add_import_only(c, import_only)
     if not c['files']:
         park(c, 'no eligible sources left in cohort')
         return
@@ -385,6 +605,32 @@ def pin(c):
         scope=c['scope'],
     )
     save('pinned', c)
+
+
+def add_import_only(c, items):
+    """Queue verified-staged originals as a staged cohort that goes straight to import."""
+    io = {
+        'cohort': c['cohort'] + '-io',
+        'folder': c['folder'],
+        'team': c['team'],
+        'team_basis': c.get('team_basis'),
+        'routing_version': c.get('routing_version'),
+        'files': [f for f, _ in items],
+        'bytes': sum(f['bytes'] for f, _ in items),
+        'state': 'staged',
+        'runner': True,
+        'import_only': True,
+    }
+    if io['routing_version'] is None:
+        io.pop('routing_version')
+    out = cohort_dir(io) / 'stage.out'
+    rows = [r for _, r in items]
+    rows.append({'event': 'batch_complete', 'files': len(rows), 'bytes': io['bytes'], 'utc': utc()})
+    out.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
+    io['stage'] = {'log': str(out), 'seconds': None, 'import_only': True}
+    LEDGER['cohorts'].insert(LEDGER['cohorts'].index(c) + 1, io)
+    log('import_only_queued', cohort=io['cohort'], sources=[f['id'] for f in io['files']])
+    save('import_only_queued', io)
 
 
 def build_cfg(c):
@@ -423,10 +669,11 @@ def stage(c):
             )
             return
         if started:
+            summary, files = cold_resume_check(c)
             park(
                 c,
-                'staging interrupted after a transfer start; retained partial is not resumed (cold-resume route unavailable)',
-                [{'stage_log': str(out)}],
+                'staging interrupted after a transfer start; ' + summary,
+                [{'stage_log': str(out), 'cold_resume': files}],
             )
             return
         if st.get('attempts', 0) >= 3:
@@ -487,17 +734,19 @@ def stage(c):
 
 
 def finish_stage(c, ev, out):
-    rows = [r for r in ev if r.get('event') == 'verified']
     last = ev[-1]
+    by_id, missing, coherent = policy.stage_split([f['id'] for f in c['files']], ev)
+    keep = [f for f in c['files'] if f['id'] not in missing]
     if (
-        {r['asset_id'] for r in rows} != {f['id'] for f in c['files']}
-        or len(rows) != len(c['files'])
-        or last.get('files') != len(c['files'])
-        or last.get('bytes') != c['bytes']
-        or sum(r['bytes'] for r in rows) != c['bytes']
+        not coherent
+        or not keep
+        or (last.get('files'), last.get('bytes')) != (len(keep), sum(f['bytes'] for f in keep))
+        or any(by_id[f['id']].get('bytes') != f['bytes'] for f in keep)
     ):
         park(c, 'stage terminal does not match the pinned cohort scope', [{'stage_log': str(out)}])
         return
+    for f in [f for f in c['files'] if f['id'] in missing]:
+        park_source(c, f, 'not verified by the stage terminal; parked alone, siblings continue')
     first = next((e for e in ev if e.get('event') == 'source_confirmed'), None)
     secs = None
     if first and first.get('utc') and last.get('utc'):
@@ -509,6 +758,40 @@ def finish_stage(c, ev, out):
     c['stage'].update({'log': str(out), 'finished': utc(), 'seconds': secs})
     log('stage_complete', cohort=c['cohort'], files=len(c['files']), bytes=c['bytes'], seconds=secs)
     save('staged', c)
+
+
+def skip_exact_copies(c, spec):
+    """Skip staged files whose staging hash and bytes equal a confirmed native mapping in the team.
+
+    Uses only the local_sha256 recorded at staging; nothing is hashed again. No credit
+    is taken and every source ID stays on record with the first mapping it equals.
+    """
+    index = policy.exact_copy_index(receipt_rows() + scratch_rows() + external_rows())
+    keep = []
+    for r, p, rx in spec:
+        f = next(x for x in c['files'] if x['id'] == r['asset_id'])
+        first = index.get((c['team'], r.get('local_sha256'), f['bytes']))
+        if first is None or first['source_id'] == f['id']:
+            keep.append((r, p, rx))
+            continue
+        take_file(c, f)
+        entry = {
+            'source_id': f['id'],
+            'name': f['name'],
+            'bytes': f['bytes'],
+            'team_id': c['team'],
+            'local_sha256': r['local_sha256'],
+            'cohort': c['cohort'],
+            'state': 'skipped_exact_copy',
+            'first_source_id': first['source_id'],
+            'first_aspect_id': first['aspect_id'],
+            'credit': False,
+            'at': utc(),
+        }
+        c.setdefault('exact_copies', []).append(entry)
+        LEDGER.setdefault('skipped_exact_copy', []).append(entry)
+        log('skipped_exact_copy', source_id=f['id'], first_source_id=first['source_id'])
+    return keep
 
 
 def import_(c):
@@ -533,6 +816,7 @@ def import_(c):
     ev = read_events(c['stage']['log'])
     rows = [r for r in ev if r.get('event') == 'verified']
     byid = {f['id']: f for f in c['files']}
+    fresh_start = c['state'] == 'staged' and not (d / 'upload-result.json').exists()
     spec = []
     for r in rows:
         f = byid[r['asset_id']]
@@ -541,18 +825,36 @@ def import_(c):
             p.parent == ROOT / f['id']
             and p.name == f['name']
             and f['bytes'] == r['bytes']
-            and p.stat().st_size == f['bytes']
+            and p.is_file()
             and not p.is_symlink()
+            and p.stat().st_size == f['bytes']
             and r.get('source_range_and_etag')
             and r.get('full_audio_video_decode')
         ):
-            park(
-                c,
-                'staged file or verification flags differ from the stage record',
-                [{'source_id': f['id']}],
+            if not fresh_start:
+                park(
+                    c,
+                    'staged file or verification flags differ from the stage record',
+                    [{'source_id': f['id']}],
+                )
+                return
+            park_source(
+                c, f, 'staged file or verification flags differ from the stage record; parked alone'
             )
-            return
+            continue
         spec.append((r, p, pattern(p)))
+    if fresh_start:
+        spec = skip_exact_copies(c, spec)
+        byid = {f['id']: f for f in c['files']}
+        if not spec:
+            if c.get('exact_copies'):
+                c['state'] = 'exact_copy_skipped'
+                log('cohort_exact_copy_skipped', cohort=c['cohort'])
+                save('exact_copy_skipped', c)
+            else:
+                park(c, 'no staged source passed its per-file checks')
+            return
+        save('import_checked', c)
     base = 'aspect://~/' + c['team']
     pre = d / 'pre-import.json'
     if not pre.exists():
@@ -644,6 +946,18 @@ def import_(c):
                 aspect_name=a['name'],
             )
         )
+    if unresolved and mapping and not interrupted:
+        # Each unresolved source parks alone; its resolved siblings continue.
+        for u in unresolved:
+            park_source(
+                c,
+                byid[u['source_id']],
+                'exact native readback unresolved for this staged source; nothing replayed; parked alone',
+            )
+        unresolved_isolated, unresolved = unresolved, []
+        spec = [x for x in spec if x[0]['asset_id'] in {m['source_id'] for m in mapping}]
+    else:
+        unresolved_isolated = []
     complete = not unresolved and len(mapping) == len(spec)
     if interrupted:
         resolved = {row['source_id'] for row in mapping}
@@ -677,13 +991,16 @@ def import_(c):
     nev = [
         {
             'event': 'start',
-            'source_ids': [x[0]['asset_id'] for x in spec],
-            'count': len(spec),
-            'bytes': c['bytes'],
+            'source_ids': [x[0]['asset_id'] for x in spec]
+            + [u['source_id'] for u in unresolved_isolated],
+            'count': len(spec) + len(unresolved_isolated),
+            'bytes': c['bytes'] + sum(byid[u['source_id']]['bytes'] for u in unresolved_isolated),
             'before_target_ids': sorted(known),
         },
         provider,
     ]
+    if unresolved_isolated:
+        nev.append({'event': 'isolated_unresolved', 'sources': unresolved_isolated})
     if pinned:
         nev.append(
             {
@@ -737,6 +1054,7 @@ def publish(c):
     m = json.loads(b)
     assert len(m) == len(c['files']) and sum(r['bytes'] for r in m) == c['bytes']
     prior = receipt_rows()
+    account_external(prior)
     t = LEDGER['totals']
     pn, pb = len(prior), sum(r['bytes'] for r in prior)
     assert (pn, pb) == (t['union_count'], t['union_bytes']), (
@@ -902,7 +1220,16 @@ def build_plan():
                     dict(p, reason='parent and project team precedents conflict', cohort=None)
                 )
                 continue
-            if len(parents) == 1:
+            routed = policy.route(f, ROUTES)
+            precedent = parents if len(parents) == 1 else projects if not parents else set()
+            if routed and len(precedent) == 1 and precedent != {routed}:
+                parked.append(
+                    dict(p, reason='folder route conflicts with a receipt precedent', cohort=None)
+                )
+                continue
+            if routed:
+                team, basis, rule = routed, 'configured folder route', 'route'
+            elif len(parents) == 1:
                 team, basis, rule = next(iter(parents)), 'parent receipt precedent', 'parent'
             elif f.startswith(COURSE_PREFIX):
                 team, basis, rule = PRIMARY, COURSE_BASIS, 'folder'
@@ -916,7 +1243,7 @@ def build_plan():
                     dict(p, reason='destination team has no unique custody precedent', cohort=None)
                 )
                 continue
-            if team not in (PRIMARY, SECONDARY):
+            if team not in TEAM_NAME:
                 parked.append(dict(p, reason='unrecognized destination team', cohort=None))
                 continue
             eligible.append((r, team, basis, rule))
@@ -941,7 +1268,7 @@ def build_plan():
         base_slug = s if s not in used else s + '-' + sha(folder.encode())[:4]
         used.add(base_slug)
         n = 0
-        for team in (PRIMARY, SECONDARY):
+        for team in TEAM_ORDER:
             seen = set()
             chunks = []
             size = 0
@@ -1122,6 +1449,7 @@ def main():
             for c in LEDGER['cohorts']:
                 if c['state'] == 'imported':
                     publish(c)
+            reconcile()
             nxt = next((c for c in LEDGER['cohorts'] if c['state'] not in TERMINAL), None)
             if nxt is None:
                 break
