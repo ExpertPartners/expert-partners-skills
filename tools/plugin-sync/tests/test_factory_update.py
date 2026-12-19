@@ -166,6 +166,45 @@ class FactoryUpdateTests(unittest.TestCase):
                 (current.st_ino, current.st_mtime_ns),
             )
 
+    def test_read_only_shortcut_is_refreshed_and_stays_read_only(self):
+        entry = self.home / ".local/bin/codex-private-browser"
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b"old launcher\n")
+        entry.chmod(0o500)
+        source = self.home / "source.py"
+        source.write_bytes(b"new launcher\n")
+        result = self.run_script(STUB_LAUNCHER_SOURCE=str(source))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(entry.read_bytes(), b"new launcher\n")
+        self.assertEqual(entry.stat().st_mode & 0o7777, 0o500)
+        backup = (
+            self.home
+            / "maintenance/browser-shortcut-backups"
+            / hashlib.sha256(b"old launcher\n").hexdigest()
+        )
+        self.assertEqual(backup.read_bytes(), b"old launcher\n")
+        self.assertEqual(backup.stat().st_mode & 0o7777, 0o500)
+
+    def test_retry_after_mode_change_refreshes_a_stale_backup(self):
+        entry = self.home / ".local/bin/codex-private-browser"
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b"old launcher\n")
+        entry.chmod(0o755)
+        backups = self.home / "maintenance/browser-shortcut-backups"
+        backups.mkdir(parents=True)
+        stale = backups / hashlib.sha256(b"old launcher\n").hexdigest()
+        stale.write_bytes(b"old launcher\n")
+        stale.chmod(0o555)
+        source = self.home / "source.py"
+        source.write_bytes(b"new launcher\n")
+        result = self.run_script(STUB_LAUNCHER_SOURCE=str(source))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(entry.read_bytes(), b"new launcher\n")
+        self.assertEqual(entry.stat().st_mode & 0o7777, 0o755)
+        self.assertEqual(stale.read_bytes(), b"old launcher\n")
+        self.assertEqual(stale.stat().st_mode & 0o7777, 0o755)
+        self.assertEqual([p.name for p in backups.iterdir()], [stale.name])
+
     def test_failed_update_does_not_replace_supported_shortcut(self):
         entry = self.home / ".local/bin/codex-private-browser"
         entry.parent.mkdir(parents=True)

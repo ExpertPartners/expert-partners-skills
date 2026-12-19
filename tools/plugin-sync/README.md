@@ -29,9 +29,10 @@ After a successful operating-doctrine Factory update, `factory-update.sh` also
 refreshes an already-installed `~/.local/bin/codex-private-browser` from the new
 native plugin release. It never runs the launcher, creates a missing shortcut,
 changes `/opt/homebrew/bin/codex-private-browser`, or edits cached plugin content.
-The local executable's mode, group and extended metadata are retained. Before
-atomic replacement, the previous bytes are verified in a content-addressed backup
-under `~/maintenance/browser-shortcut-backups/`; the output records the source,
+The local executable's mode, group and extended metadata are retained, including
+a read-only mode. Before atomic replacement, the previous bytes are verified in a
+content-addressed backup under `~/maintenance/browser-shortcut-backups/`, recopied
+on each run so it carries the executable's current metadata; the output records the source,
 SHA-256 and backup path. A failed plugin update or missing packaged launcher
 leaves the shortcut unchanged and reports failure. Future updates use this same
 producer. To roll back, copy the reported backup over the local executable with
