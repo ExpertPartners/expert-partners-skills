@@ -46,12 +46,16 @@ class ChromeIdentityTests(unittest.TestCase):
 
     def commands(self, processes, stamp="Thu Dec 17 12:49:17 2026"):
         def run(argv, **kwargs):
-            if argv[0] == "/usr/bin/pgrep":
+            if "-U" in argv:
                 self.assertEqual(
-                    argv, ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "Google Chrome"]
+                    argv, ["/bin/ps", "-ww", "-U", str(os.getuid()), "-o", "pid=,comm="]
                 )
-                pids = [str(pid) for uid, pid in processes if uid == int(argv[2])]
-                return SimpleNamespace(returncode=0 if pids else 1, stdout="\n".join(pids))
+                rows = [
+                    f"{pid} {self.selected['executable']}"
+                    for uid, pid in processes
+                    if uid == int(argv[3])
+                ]
+                return SimpleNamespace(returncode=0, stdout="\n".join(rows))
             self.assertEqual(argv, ["/bin/ps", "-p", "123", "-o", "uid=,sess=,lstart=,comm="])
             return self.ps(stamp=stamp)
 
@@ -73,9 +77,21 @@ class ChromeIdentityTests(unittest.TestCase):
             with (
                 self.subTest(local=local),
                 patch.object(identity.subprocess, "run", side_effect=self.commands(processes)),
-                self.assertRaises(browser_jobs.Refusal),
+                patch.object(identity.time, "sleep"),
+                self.assertRaisesRegex(browser_jobs.Refusal, "chrome_generation_ambiguous"),
             ):
                 browser_jobs.chrome_generation(self.config)
+
+    def test_peer_handoff_settles_for_configured_executable(self):
+        self.selected["executable"] = str(self.root / "Chrome Beta")
+        uid = os.getuid()
+        processes = [(uid, 123), (uid, 124)]
+        with (
+            patch.object(identity.subprocess, "run", side_effect=self.commands(processes)),
+            patch.object(identity.time, "sleep", side_effect=lambda _: processes.pop()) as sleep,
+        ):
+            self.assertEqual(identity.snapshot(self.config)["pid"], 123)
+        sleep.assert_called_once()
 
     def test_wrong_user_session_and_root_refuse(self):
         for field, value in (("uid", os.getuid() + 1), ("user", "other"), ("session", "gui/999")):
@@ -101,14 +117,18 @@ class ChromeIdentityTests(unittest.TestCase):
                 identity.snapshot(self.config)
 
     def test_restart_and_pid_reuse_during_selection_refuse(self):
-        with patch.object(
-            identity.subprocess,
-            "run",
-            side_effect=[self.ps(), self.ps(stamp="Fri Dec 18 12:49:17 2026")],
+        with (
+            patch.object(identity, "require_unique_main"),
+            patch.object(
+                identity.subprocess,
+                "run",
+                side_effect=[self.ps(), self.ps(stamp="Fri Dec 18 12:49:17 2026")],
+            ),
         ):
             with self.assertRaisesRegex(identity.SelectionError, "instance_changed"):
                 identity.snapshot(self.config)
         with (
+            patch.object(identity, "require_unique_main"),
             patch.object(identity, "lock_pid", side_effect=[123, 456]),
             patch.object(identity.subprocess, "run", return_value=self.ps()),
         ):
