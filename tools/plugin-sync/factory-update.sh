@@ -43,6 +43,72 @@ current_release() {
   printf '%s' "$best"
 }
 
+sync_private_launcher() {
+  python3 - "$1/skills/browser-automation/scripts/codex-private-browser.py" "$HOME" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+source = Path(sys.argv[1])
+home = Path(sys.argv[2])
+entry = home / ".local/bin/codex-private-browser"
+if not entry.exists() and not entry.is_symlink():
+    sys.exit(0)
+if entry.is_symlink() or not entry.is_file() or entry.stat().st_uid != os.getuid():
+    sys.exit("factory-update: private launcher must be a user-owned regular file")
+if source.is_symlink() or not source.is_file():
+    sys.exit("factory-update: packaged private launcher missing or invalid")
+before = entry.stat()
+previous = entry.read_bytes()
+data = source.read_bytes()
+sha = hashlib.sha256(data).hexdigest()
+if previous == data:
+    print("factory-update: private launcher current " + sha)
+    sys.exit(0)
+backups = home / "maintenance/browser-shortcut-backups"
+if backups.is_symlink():
+    sys.exit("factory-update: private launcher backup directory invalid")
+backups.mkdir(parents=True, exist_ok=True, mode=0o700)
+backup = backups / hashlib.sha256(previous).hexdigest()
+if not backup.exists() and not backup.is_symlink():
+    # macOS copy2 does not preserve ACLs or provenance metadata.
+    subprocess.run(["/bin/cp", "-p", str(entry), str(backup)], check=True)
+if backup.is_symlink() or not backup.is_file() or backup.read_bytes() != previous:
+    sys.exit("factory-update: private launcher backup verification failed")
+permissions = (before.st_mode, before.st_uid, before.st_gid)
+saved = backup.stat()
+if (saved.st_mode, saved.st_uid, saved.st_gid) != permissions:
+    sys.exit("factory-update: private launcher backup permissions differ")
+fd, temporary = tempfile.mkstemp(prefix=".private-launcher-", dir=entry.parent)
+os.close(fd)
+try:
+    subprocess.run(["/bin/cp", "-p", str(entry), temporary], check=True)
+    copied = os.stat(temporary)
+    if (copied.st_mode, copied.st_uid, copied.st_gid) != permissions:
+        sys.exit("factory-update: private launcher permissions differ")
+    with open(temporary, "wb") as output:
+        output.write(data)
+        output.flush()
+        os.fsync(output.fileno())
+    current = entry.stat()
+    if (current.st_ino, current.st_mtime_ns, current.st_size) != (
+        before.st_ino, before.st_mtime_ns, before.st_size
+    ) or entry.read_bytes() != previous:
+        sys.exit("factory-update: private launcher changed during update")
+    os.replace(temporary, entry)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+print("factory-update: private launcher " + json.dumps({
+    "entry": str(entry), "source": str(source), "sha256": sha, "backup": str(backup)
+}))
+PY
+}
+
 [[ -x "$DROID" ]] || { echo "factory-update: droid not found ($DROID)" >&2; exit 1; }
 
 declare -a before=()
@@ -115,5 +181,8 @@ heal report || status=1
 for p in "${PLUGINS[@]}"; do
   cur="$(current_release "$p")"
   echo "factory-update: $p current release $(basename "${cur:-none}")"
+  if [[ "$p" == operating-doctrine && "$status" == 0 ]]; then
+    sync_private_launcher "$cur" || status=1
+  fi
 done
 exit "$status"
