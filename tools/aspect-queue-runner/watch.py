@@ -8,9 +8,6 @@ import time
 
 from queue_settings import R, RUNNER
 
-target, limit = int(sys.argv[1]), float(sys.argv[2])
-start = time.monotonic()
-
 
 def state():
     try:
@@ -36,49 +33,55 @@ def done_count(led):
     )
 
 
-base = done_count(state()[0])
-while True:
-    led, alive = state()
-    done = done_count(led)
-    if (led and done >= base + target) or alive is False or time.monotonic() - start > limit:
-        break
-    time.sleep(30)
-print('runner_alive', alive, 'elapsed_s', round(time.monotonic() - start))
-print((R / 'status.json').read_text() if (R / 'status.json').exists() else 'no status')
-if led:
+if __name__ == '__main__':
+    target, limit = int(sys.argv[1]), float(sys.argv[2])
+    start = time.monotonic()
+
+    base = done_count(state()[0])
+    while True:
+        led, alive = state()
+        done = done_count(led)
+        if (led and done >= base + target) or alive is False or time.monotonic() - start > limit:
+            break
+        time.sleep(30)
+    print('runner_alive', alive, 'elapsed_s', round(time.monotonic() - start))
+    print((R / 'status.json').read_text() if (R / 'status.json').exists() else 'no status')
+    if led:
+        print(
+            'published_by_runner',
+            done,
+            '(+' + str(done - base) + ' since watch start)',
+            'parked_sources',
+            len(led['parked']),
+        )
+        for c in led['cohorts']:
+            if c['state'] in (
+                'staging',
+                'staged',
+                'importing',
+                'imported',
+                'parked',
+                'publish_blocked',
+            ) or (c.get('runner') and c['state'] == 'published'):
+                print(
+                    c['cohort'],
+                    c['state'],
+                    '|',
+                    c['folder'],
+                    '|',
+                    len(c['files']),
+                    c['bytes'],
+                    '|',
+                    (c.get('park') or {}).get('reason', ''),
+                    '|',
+                    json.dumps(c.get('publish', {}).get('doc_id')),
+                    c.get('publish', {}).get('version'),
+                )
+    print('--- log events')
     print(
-        'published_by_runner',
-        done,
-        '(+' + str(done - base) + ' since watch start)',
-        'parked_sources',
-        len(led['parked']),
+        '\n'.join(
+            line[:420]
+            for line in (R / 'runner.log').read_text().splitlines()
+            if line.startswith('{')
+        )[-1600:]
     )
-    for c in led['cohorts']:
-        if c['state'] in (
-            'staging',
-            'staged',
-            'importing',
-            'imported',
-            'parked',
-            'publish_blocked',
-        ) or (c.get('runner') and c['state'] == 'published'):
-            print(
-                c['cohort'],
-                c['state'],
-                '|',
-                c['folder'],
-                '|',
-                len(c['files']),
-                c['bytes'],
-                '|',
-                (c.get('park') or {}).get('reason', ''),
-                '|',
-                json.dumps(c.get('publish', {}).get('doc_id')),
-                c.get('publish', {}).get('version'),
-            )
-print('--- log events')
-print(
-    '\n'.join(
-        line[:420] for line in (R / 'runner.log').read_text().splitlines() if line.startswith('{')
-    )[-1600:]
-)

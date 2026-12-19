@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 import time
 import unicodedata
-import zipfile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from queue_settings import CONFIG as cfg_data, T, R, PY, absolute, required, component, positive
 
@@ -158,7 +158,7 @@ def receipt_rows():
     rows, seen = [], {}
     for f in sorted(DOCS.glob('*.zip')):
         try:
-            with zipfile.ZipFile(f) as z:
+            with ZipFile(f) as z:
                 for nm in z.namelist():
                     if nm == 'exact-mapping.json' or (
                         nm.startswith(
@@ -737,7 +737,7 @@ def publish(c):
         stage_seconds=c['stage'].get('seconds'),
         native_seconds=native_s,
     )
-    with zipfile.ZipFile(out, 'x', zipfile.ZIP_DEFLATED) as z:
+    with ZipFile(out, 'x', ZIP_DEFLATED) as z:
         z.writestr('exact-mapping.json', b)
         z.writestr(
             'source.json',
@@ -745,7 +745,7 @@ def publish(c):
         )
         z.writestr('native-readback.json', json.dumps(nev))
         z.writestr('summary.json', json.dumps(summary))
-    with zipfile.ZipFile(out) as z:
+    with ZipFile(out) as z:
         assert z.testzip() is None and z.read('exact-mapping.json') == b
     c['publish'] = c.get('publish') or {'attempts': 0, 'zip': name}
     c['publish']['attempts'] += 1
