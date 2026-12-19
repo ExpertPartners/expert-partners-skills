@@ -43,6 +43,7 @@ def verified_runtime(root):
         "chrome_identity.py",
         "job_transport.py",
         "owned_pages.js",
+        "identity_probe.js",
         "browser_lifecycle.py",
         "browser_window_cleanup.py",
         "install_browser_lifecycle.py",

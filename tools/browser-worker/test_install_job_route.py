@@ -35,6 +35,7 @@ class InstallerTests(unittest.TestCase):
             "chrome_identity.py",
             "job_transport.py",
             "owned_pages.js",
+            "identity_probe.js",
             "aqua_cleanup.py",
             "chrome_exact_cleanup.swift",
             "owned_pages_v2.js",
@@ -138,6 +139,23 @@ class InstallerTests(unittest.TestCase):
                     self.assertIs(json.loads(dest.read_text())["relay_v2"]["enabled"], enabled)
             with self.assertRaises(producer.InstallRefusal):
                 producer.upgrade(dest, runtime, sys.executable, enable_relay_v2=True)
+
+    def test_identity_probe_drift_stops_install_and_upgrade(self):
+        with tempfile.TemporaryDirectory() as root:
+            settings, runtime, dest, original = self.fixture(root)
+            probe = runtime / "scripts/identity_probe.js"
+            original_probe = probe.read_bytes()
+            probe.write_text("changed")
+            with self.assertRaises(producer.InstallRefusal):
+                self.apply(settings, runtime, dest)
+            self.assertEqual(Path(settings["launcher"]).read_bytes(), original)
+            probe.write_bytes(original_probe)
+            self.apply(settings, runtime, dest)
+            installed = Path(settings["launcher"]).read_bytes()
+            probe.write_text("changed")
+            with self.assertRaises(producer.InstallRefusal):
+                producer.upgrade(dest, runtime, sys.executable)
+            self.assertEqual(Path(settings["launcher"]).read_bytes(), installed)
 
     def test_unsigned_profile_stops_before_activation(self):
         with tempfile.TemporaryDirectory() as root:
