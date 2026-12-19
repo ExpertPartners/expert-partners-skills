@@ -761,6 +761,8 @@ def publish(c):
         if (
             last.get('event') != 'pinned'
             or last.get('path') != imp['mapping']['path']
+            or last.get('bytes') != len(b)
+            or imp['mapping'].get('bytes') != len(b)
             or last.get('sha256') != imp['mapping']['sha256']
         ):
             park(c, 'mismatched native evidence for recovered mapping; manual reconcile required')

@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 class RecoveryTest(unittest.TestCase):
     def test_recover_mapping_before_ledger_commit(self):
-        for case in ('valid', 'missing', 'wrong path', 'wrong digest'):
+        for case in ('valid', 'missing', 'wrong path', 'wrong digest', 'wrong bytes'):
             with self.subTest(case=case):
                 self.check_recovery(case)
 
@@ -56,6 +56,8 @@ class RecoveryTest(unittest.TestCase):
                 events.append(dict(pin, path=str(root / 'other')))
             if case == 'wrong digest':
                 events.append(dict(pin, sha256='0' * 64))
+            if case == 'wrong bytes':
+                events.append(dict(pin, bytes=len(original) + 1))
             if case != 'missing':
                 native.write_text(''.join(json.dumps(event) + '\n' for event in events))
             saved = root / 'ledger.json'
