@@ -33,6 +33,18 @@ func execute(_ source: String, ask: Bool = false) throws -> NSAppleEventDescript
     guard chrome.count == 1, let app = chrome.first, !app.isTerminated else {
         throw Refusal("chrome_process_unavailable")
     }
+    if let expected = ProcessInfo.processInfo.environment["EP_BROWSER_PID"],
+       expected != String(app.processIdentifier) {
+        throw Refusal("chrome_instance_changed")
+    }
+    if let expected = ProcessInfo.processInfo.environment["EP_BROWSER_STARTED"] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE MMM d HH:mm:ss yyyy"
+        guard let started = formatter.date(from: expected), let launched = app.launchDate,
+              Int(started.timeIntervalSince1970) == Int(launched.timeIntervalSince1970)
+        else { throw Refusal("chrome_instance_changed") }
+    }
     let target = NSAppleEventDescriptor(processIdentifier: app.processIdentifier)
     let status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, ask)
     guard status == noErr else {

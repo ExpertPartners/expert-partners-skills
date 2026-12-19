@@ -21,6 +21,22 @@ finally:
 
 
 class AquaCleanupTests(unittest.TestCase):
+    def test_restart_never_retargets_a_cleanup_client(self):
+        client = AquaCleanup("/test/helper", "0" * 64, "/test/private")
+        client.instance = {"pid": 123, "started": "old", "session": client.domain}
+        with (
+            patch.object(client, "_verify"),
+            patch.object(
+                helper,
+                "selected_snapshot",
+                return_value={"pid": 456, "started": "new", "session": client.domain},
+            ),
+            patch.object(client, "_launchctl") as launch,
+        ):
+            with self.assertRaisesRegex(AquaRefusal, "instance_changed"):
+                client._invoke("close", "14", "17", "blank")
+        launch.assert_not_called()
+
     def test_pins_helper_content(self):
         with TemporaryDirectory() as directory:
             executable = Path(directory) / "helper"

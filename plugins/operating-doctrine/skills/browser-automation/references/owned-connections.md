@@ -1,5 +1,41 @@
 # Browser job windows
 
+## Explicit existing-instance selection
+
+The route config's `browser_selection` names `uid`, `user`, `session` (`gui/<uid>`),
+`chrome_data` and `executable`. The invoking OS identity must match. A Chrome
+account such as Allison's can live in Ember's `Profile 3`; never derive the OS
+user from that account. Cross-user access requires the existing authorized
+per-user transport, not impersonation or copied credentials.
+
+The canonical selector reads the existing data root's `SingletonLock` and verifies
+that exact PID's UID, process session, start time and executable twice. Other
+users and transient handoff processes cannot change the chosen instance. A
+missing, foreign, replaced or stale lock refuses, with no arbitrary process
+fallback. The window adapter receives an immutable instance pin and a separate
+profile pin, rechecks both and hands off only to the verified existing data root.
+Cleanup stays in the same GUI domain and checks the same instance. A restarted
+Chrome invalidates old handles; it never transfers their tab IDs to the new
+process. Ambiguous native automation targets still refuse rather than guessing.
+
+For a content-free producer check, run the installed runtime's
+`scripts/browser_jobs.py --config <route.json> --inspect-selection`. It opens no
+browser and reports OS identity, instance, profile metadata verification and a
+fixed failure code. This is not website identity or independent acceptance.
+
+Upgrade every existing entry point through `install_job_route.py --upgrade
+--config <route.json> --runtime <producer-output> --python <python>
+--browser-selection <owner-only-selection.json>`. Preserve each protected
+bootstrap, extension credential and shared transport. Existing processes remain
+running; verify both new invocations, not just the lifecycle runtime.
+
+Codex, Factory and Claude Code use their configured `playwright-*` MCP entry
+points. North and Ember reuse those same supported routes through their existing
+execution connection. Private work uses `codex-private-browser --route allison`
+with task text on standard input, outside company workspaces. It retains the
+temporary HOME, no-history run, disabled company tools and exact-handle cleanup.
+Only sanitized readiness and proof go to company coordination.
+
 ## Payment popup ownership and focus
 
 A payment opened by a subframe may omit both Playwright's opener and Chrome's

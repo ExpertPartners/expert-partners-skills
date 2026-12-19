@@ -42,7 +42,7 @@ If a provider boundary genuinely prevents progress, state that limit, not a perm
 
 Codex handles authorized routine browser work directly on the M2. A browser job is a technical window handle. It creates no company assignment, project, log entry or Factory dispatch. Keep company work with its existing owner and record. For personal founder work use the isolated private browser launch outside company workspaces. Keep private details out of company records, searches, delegation, labels and titles. Preserve platform permissions, account selection, credential protection and owned-window cleanup.
 
-For a private request, use the installed `codex-private-browser` command from a personal terminal with the task on standard input. It uses the configured Ember account only. Never put the request in arguments or copy a private result into company chat. For company work use the ordinary configured browser tools. In both cases, finish the exact handle before reporting.
+For a private request, use the installed `codex-private-browser` command from a personal terminal with the task on standard input. It defaults to the existing Ember route; `--route allison` or `--route don` explicitly selects that configured Chrome account route. Chrome account selection never implies a different macOS user. Never put the request in arguments or copy a private result into company chat. For company work use the ordinary configured browser tools. In both cases, finish the exact handle before reporting.
 
 Before any browser work, check the system in this order and stop at the first step that
 applies.
@@ -296,7 +296,7 @@ differ, the SOP wins. Verified live Nov 2, 2026, after the Nov 1 M2 rebuild.
 
 | Item | Value |
 |---|---|
-| Machine | Ember's M2 only. One Mac user, `ember`. There is no `/Users/allison` on the M2 any more |
+| Machine | Ember's M2 only. Each installed route names its authorized macOS user and GUI domain independently from the Chrome profile account. Concurrent macOS users are not interchangeable |
 | Chrome profiles | Three, all in the one Chrome, each with the Playwright Extension. `Default` is Ember (ember@expertpartners.com, allison@ also added in Google). `Profile 2` is Don (don@expertpartners.com). `Profile 3` is Allison (allison@expertpartners.com). Verified Nov 21, 2026 |
 | Routes | `playwright-ember` reaches `Default` through `/Users/ember/maintenance/chrome-signed-in-mcp.sh`. `playwright-don` reaches `Profile 2` through `chrome-don-mcp.sh` and `playwright-allison` reaches `Profile 3` through `chrome-allison-mcp.sh`. All three are maintained and on in the client configs on both Macs (Decision Log, December 2, 2026) |
 | Factory on the M2 | The Factory daemon on the M2 runs as a background launchd agent, and macOS refuses its child processes reads of Chrome's `Local State` and `Preferences` (`Operation not permitted`). A route launched straight from the daemon then fails every `tools/list` with "Browser job request refused" while the UI shows it connected. So each M2 Factory route starts through SSH, which runs the route with normal file access: `playwright-ember` and `playwright-allison` over loopback SSH to `ember@::1`, each with its own key whose forced command is its route script and its own short `ControlPath`, and `playwright-don` through `droid computer ssh`. Never point two routes at the same `ControlPath`, because a shared master would run the first key's route. Verified Dec 2, 2026 |

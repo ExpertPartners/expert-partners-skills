@@ -32,6 +32,8 @@ from browser_lifecycle import atomic_json, bind, ledger_lock, owner_path, identi
 from aqua_cleanup import AquaCleanup
 from relay_facade import RelayBroker, generation_key, initialization_js
 from relay_ownership import OwnershipLedger
+from chrome_identity import generation as selected_generation, snapshot as selected_snapshot
+from chrome_identity import launch_environment, SelectionError
 
 
 EXTENSION = "chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html"
@@ -177,7 +179,6 @@ WORKING_PAGE_LOST_NOTE = (
 # simultaneous starts need minutes, not the old 90 seconds. Config may override.
 BOOTSTRAP_WAIT_SECONDS = 240
 TIMING_RECORDS = 20
-GENERATION_ATTEMPTS = 30
 # Fixed reasons the Playwright extension (0.5.0) passes when it closes a relay.
 # A reload or crash closes it without any reason, which stays unknown.
 CLOSE_REASONS = {
@@ -527,35 +528,11 @@ def code(client, body):
     )
 
 
-def chrome_generation():
-    """Read only the main Chrome process identity, never its credential-bearing argv."""
-    for attempt in range(GENERATION_ATTEMPTS):
-        ids = subprocess.run(
-            ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "Google Chrome"],
-            capture_output=True,
-            text=True,
-            timeout=3,
-            check=False,
-        ).stdout.split()
-        if len(ids) == 1 and ids[0].isdigit():
-            break
-        # Every exec of the Chrome binary, including a peer job's window
-        # wrapper, runs a short-lived second "Google Chrome" that hands off to
-        # the running browser and exits. Wait that out; persistent ambiguity
-        # still refuses.
-        if attempt == GENERATION_ATTEMPTS - 1:
-            raise Refusal("chrome_generation_ambiguous")
-        time.sleep(0.1)
-    stamp = subprocess.run(
-        ["/bin/ps", "-p", ids[0], "-o", "lstart="],
-        capture_output=True,
-        text=True,
-        timeout=3,
-        check=True,
-    ).stdout.strip()
-    if not stamp:
-        raise Refusal("chrome_generation_missing")
-    return {"pid": int(ids[0]), "started": stamp}
+def chrome_generation(config=None):
+    try:
+        return selected_generation(config)
+    except SelectionError as error:
+        raise Refusal(str(error)) from None
 
 
 PEER_SOURCE_LIMIT = 64
@@ -815,10 +792,11 @@ class Route:
     def preflight(self):
         if socket.gethostname() != self.config["host"]:
             raise Refusal("wrong_browser_host")
-        existing_signed_in_profile(self.config["profile"], self.config["expected_account"])
-        if not chrome_is_running():
-            raise Refusal("existing_chrome_not_running")
-        generation = chrome_generation()
+        identity = selected_snapshot(self.config)
+        existing_signed_in_profile(
+            self.config["profile"], self.config["expected_account"], identity["chrome_data"]
+        )
+        generation = {"pid": identity["pid"], "started": identity["started"]}
         launcher = Path(self.config["launcher"])
         if hashlib.sha256(launcher.read_bytes()).hexdigest() != self.config["launcher_sha256"]:
             raise Refusal("protected_launcher_changed")
@@ -848,8 +826,13 @@ class Route:
             fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
 
-    def client(self, name, relay_socket=None):
-        self.preflight()
+    def client(self, name, relay_socket=None, expected_generation=None):
+        generation = self.preflight()
+        if expected_generation is not None and generation != expected_generation:
+            raise Refusal("browser_instance_changed")
+        identity = selected_snapshot(self.config)
+        if generation != {k: identity[k] for k in ("pid", "started")}:
+            raise Refusal("browser_instance_changed")
         env = {k: os.environ[k] for k in SAFE_ENV if k in os.environ}
         env.update(
             npm_config_offline="true",
@@ -859,6 +842,7 @@ class Route:
             npm_config_logs_max="0",
             EP_BROWSER_EXPECTED_ACCOUNT=self.config["expected_account"],
         )
+        env.update(launch_environment(self.config, identity))
         if relay_socket:
             env["EP_BROWSER_RELAY_SOCKET"] = str(relay_socket)
         wrapper = str(Path(__file__).with_name("chrome_job_window.py"))
@@ -1243,7 +1227,7 @@ class Route:
         if relay.get("enabled") is True and self.relay_version() == (0, 6):
             return self.connect_relay(job, working)
         job["allocation_stage"] = "launcher_handshake"
-        client = self.client(job["client_name"])
+        client = self.client(job["client_name"], None, job["generation"])
         job["client"] = client
         job["allocation_stage"] = "connector_identity"
         code(client, adopt_connector_js(job["client_name"]))
@@ -1312,7 +1296,7 @@ class Route:
         return client
 
     def relay_version(self):
-        profile = Path.home() / "Library/Application Support/Google/Chrome" / self.config["profile"]
+        profile = Path(selected_snapshot(self.config)["chrome_data"]) / self.config["profile"]
         extension = EXTENSION.split("/")[2]
         try:
             prefs = json.loads((profile / "Secure Preferences").read_text())
@@ -1333,7 +1317,7 @@ class Route:
 
     def aqua_cleanup(self):
         config = self.config["relay_v2"]
-        return AquaCleanup(config["helper"], config["helper_sha256"], self.root)
+        return AquaCleanup(config["helper"], config["helper_sha256"], self.root, config=self.config)
 
     def connect_relay(self, job, working):
         # Prove the independent cleanup channel before creating a tab.
@@ -1343,7 +1327,7 @@ class Route:
         job["relay_broker"] = broker
         job["relay_pid"] = broker.proc.pid
         self.checkpoint(job)
-        client = self.client(job["client_name"], broker.socket)
+        client = self.client(job["client_name"], broker.socket, job["generation"])
         job["client"] = client
         job["allocation_stage"] = "connector_identity"
         observed = code(client, initialization_js(broker.socket))
@@ -2475,6 +2459,7 @@ def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--inspect-selection", action="store_true")
     parser.add_argument(
         "--diagnose-failed",
         metavar="JOB_ID",
@@ -2483,7 +2468,21 @@ def main():
     args = parser.parse_args()
     try:
         config = json.loads(args.config.read_text())
-        route = Route(config, control=not args.diagnose_failed)
+        route = Route(config, control=not (args.diagnose_failed or args.inspect_selection))
+        if args.inspect_selection:
+            route.preflight()
+            print(
+                json.dumps(
+                    {
+                        "selection": selected_snapshot(config),
+                        "profile": config["profile"],
+                        "profile_metadata_verified": True,
+                        "website_identity_verified": False,
+                        "browser_opened": False,
+                    }
+                )
+            )
+            return 0
         if args.diagnose_failed:
             try:
                 print(json.dumps(route.diagnose_failed(args.diagnose_failed)))
@@ -2496,7 +2495,15 @@ def main():
 
         signal.signal(signal.SIGTERM, terminate)
         serve(route)
-    except Exception:
+    except Exception as error:
+        if args.inspect_selection:
+            code = (
+                str(error)
+                if isinstance(error, (SelectionError, Refusal))
+                else "selection_check_failed"
+            )
+            print(json.dumps({"error": code, "browser_opened": False}))
+            return 2
         print(
             "Browser jobs route refused; verify its protected local configuration and signed-in browser host",
             file=sys.stderr,

@@ -16,6 +16,7 @@ import time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from relay_rpc import relay_rpc
+from chrome_identity import snapshot as selected_snapshot
 
 
 class InvalidLaunch(ValueError):
@@ -55,7 +56,7 @@ def chrome_is_running():
     try:
         return (
             subprocess.run(
-                ["/usr/bin/pgrep", "-x", "Google Chrome"],
+                ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "Google Chrome"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=3,
@@ -98,7 +99,7 @@ def chrome_has_settled(minimum=SETTLED_SECONDS):
     """
     try:
         ids = subprocess.run(
-            ["/usr/bin/pgrep", "-x", "Google Chrome"],
+            ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "Google Chrome"],
             capture_output=True,
             text=True,
             timeout=3,
@@ -209,12 +210,28 @@ def main(
     try:
         args = browser_arguments(arguments)
         directory = arguments[0].split("=", 1)[1]
+        selected = environment.get("EP_BROWSER_SELECTION")
+        instance = environment.get("EP_BROWSER_INSTANCE")
+        if (selected is None) != (instance is None):
+            raise InvalidLaunch("Incomplete browser instance pin")
+        config = {"browser_selection": json.loads(selected)} if selected is not None else None
+        pinned = json.loads(instance) if instance is not None else None
+        if selected is not None and pinned is None:
+            raise InvalidLaunch("Missing browser instance pin")
+        if pinned is not None:
+            if environment.get("EP_BROWSER_PROFILE") != directory:
+                raise InvalidLaunch("Assigned Chrome profile changed")
+            if selected_snapshot(config) != pinned:
+                raise InvalidLaunch("Assigned Chrome instance changed")
+            profile_root = pinned["chrome_data"]
         existing_signed_in_profile(
             directory, environment.get("EP_BROWSER_EXPECTED_ACCOUNT"), profile_root
         )
         binary = environment.get(
             "EP_BROWSER_EXECUTABLE", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
         )
+        if pinned is not None and binary != pinned["executable"]:
+            raise InvalidLaunch("Assigned executable changed")
         path = Path(binary)
         if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
             raise InvalidLaunch("Existing Chrome executable is unavailable")
@@ -222,7 +239,27 @@ def main(
         if broker:
             args = bridge_connector(args, broker)
         # Checked last so the gap between this check and the handoff stays minimal.
+        if pinned is not None:
+
+            def pinned_running():
+                return selected_snapshot(config) == pinned
+
+            def pinned_settled():
+                age = subprocess.run(
+                    ["/bin/ps", "-p", str(pinned["pid"]), "-o", "etime="],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=True,
+                ).stdout
+                return elapsed_seconds(age) >= SETTLED_SECONDS
+
+            running, settled = pinned_running, pinned_settled
         wait_for_settled_chrome(running, settled, settle_wait)
+        if pinned is not None:
+            if selected_snapshot(config) != pinned:
+                raise InvalidLaunch("Assigned Chrome instance changed")
+            args.insert(1, "--user-data-dir=" + pinned["chrome_data"])
         execute(str(path), [str(path), *args])
         return 0
     except (ValueError, OSError):

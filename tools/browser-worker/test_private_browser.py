@@ -76,6 +76,31 @@ args = ["-T", "ember", "/Users/ember/maintenance/chrome-signed-in-mcp.sh"]
                 with self.assertRaises(ValueError):
                     launch["command"](home, temp)
 
+    def test_explicit_allison_profile_keeps_configured_macos_transport(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            self.config(home)
+            path = home / ".codex/config.toml"
+            path.write_text(
+                path.read_text()
+                + '''
+[mcp_servers.playwright-allison]
+command = "ssh"
+args = ["-T", "ember", "/Users/ember/maintenance/chrome-allison-mcp.sh"]
+'''
+            )
+            args = launch["command"](home, temp, "allison")
+            options = dict(arg.split("=", 1) for arg in args if "=" in arg)
+            ssh = json.loads(options["mcp_servers.playwright-allison.args"])
+            self.assertEqual(ssh[-2], "ember")
+            self.assertEqual(
+                ssh[-1], "env EP_PRIVATE_BROWSER=1 /Users/ember/maintenance/chrome-allison-mcp.sh"
+            )
+            self.assertNotIn("mcp_servers.playwright-ember.command", options)
+            for name in ("unknown", "allison; echo bad"):
+                with self.assertRaises(ValueError):
+                    launch["command"](home, temp, name)
+
 
 if __name__ == "__main__":
     unittest.main()
