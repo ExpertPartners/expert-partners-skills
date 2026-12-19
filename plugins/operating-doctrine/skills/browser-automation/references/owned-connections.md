@@ -36,6 +36,40 @@ with task text on standard input, outside company workspaces. It retains the
 temporary HOME, no-history run, disabled company tools and exact-handle cleanup.
 Only sanitized readiness and proof go to company coordination.
 
+## Alexa identity capability preflight
+
+The route advertises `browser_identity_check` for `alexa_web`
+(`https://alexa.amazon.com/`) and `alexa_history`
+(`https://www.amazon.com/alexaprivacysettings`). Call it before opening a job:
+
+```json
+{"name":"browser_identity_check","arguments":{"surface":"alexa_web","expected":"owner@example.invalid"}}
+```
+
+Use the expected value only in the isolated private caller, never company
+coordination. Do not pass `job_id`, URLs, selectors, scripts or observed page
+content. The closed schema accepts only `surface` and `expected` (3–254
+characters, without control characters). The tool opens no job, performs no
+browser operation, writes no receipt and does not echo the expected value.
+
+**Current exact limitation:** Amazon's public help establishes the surface names,
+not an offline-verifiable first-party visible account-control contract. Both
+surfaces therefore return only
+`{"identity":"unavailable","code":"identity_contract_unavailable"}` with
+`isError: true`. Invalid arguments return `identity_arguments_invalid`.
+This is a supported capability preflight, not a working account check. It cannot
+return `match` or `mismatch` in this release.
+
+An exact identity string elsewhere on a page could be authored chat/history text.
+It is not account evidence. Profile metadata, display names, a retail login or a
+signed-out landing page also cannot establish the Alexa account or active Alexa
+profile. No page-wide text scan, generic evaluation, cookie read or speculative
+selector is used. Current active-profile verification and filtering the writer's
+own interaction on either surface are unsupported. Do not use this preflight to
+authorize history access or any dependent private action. A future comparison
+requires an established account-control contract and independent acceptance by
+the existing private writer; no live probe or replay is part of rollout.
+
 ## Payment popup ownership and focus
 
 A payment opened by a subframe may omit both Playwright's opener and Chrome's

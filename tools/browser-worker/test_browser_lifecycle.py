@@ -258,6 +258,38 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(json.loads(run.stdout), {})
                 self.assertFalse((hook.marker_dir() / "drive-reader").exists())
 
+    def test_identity_preflight_never_enrolls_or_cleans_native_tabs(self):
+        calls = []
+        with patch.dict(os.environ, {"EP_NATIVE_TAB_TRACKING": "1"}):
+            for name in (
+                "browser_identity_check",
+                "mcp__playwright-ember__browser_identity_check",
+                "mcp__playwright-allison__browser_identity_check",
+                "tools.mcp.playwright_ember.browser_identity_check",
+            ):
+                for existing_marker in (False, True):
+                    marker = hook.marker_dir() / "identity-reader"
+                    if existing_marker:
+                        marker.touch()
+                    for event in ("PreToolUse", "PostToolUse"):
+                        reply = hook.handle(
+                            {
+                                "session_id": "identity-reader",
+                                "hook_event_name": event,
+                                "tool_name": name,
+                                "tool_input": {
+                                    "surface": "alexa_web",
+                                    "expected": "browser_job_start",
+                                },
+                                "tool_response": {"isError": True},
+                            },
+                            calls.append,
+                        )
+                        self.assertEqual(reply, {})
+                        self.assertEqual(marker.exists(), existing_marker)
+                    marker.unlink(missing_ok=True)
+        self.assertEqual(calls, [])
+
     def test_api_data_cannot_claim_a_browser_or_peer_job(self):
         calls = []
         with patch.dict(os.environ, {"EP_NATIVE_TAB_TRACKING": "1"}):

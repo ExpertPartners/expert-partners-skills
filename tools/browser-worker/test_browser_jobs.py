@@ -3281,6 +3281,79 @@ process.__epBrowserJob={task:page};
         )
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
+    def test_identity_tool_has_closed_no_job_schema(self):
+        with tempfile.TemporaryDirectory() as root:
+            route, _, _ = self.sealed_route(root)
+            tool = next(t for t in route.tools()["tools"] if t["name"] == "browser_identity_check")
+            schema = tool["inputSchema"]
+            self.assertFalse(schema["additionalProperties"])
+            self.assertEqual(
+                schema["properties"]["surface"]["enum"], ["alexa_history", "alexa_web"]
+            )
+            self.assertEqual(sorted(schema["required"]), ["expected", "surface"])
+
+    def test_identity_unknown_contract_never_reads_or_opens_browser(self):
+        with tempfile.TemporaryDirectory() as root:
+            route, job, sent = self.sealed_route(root)
+            for status in ("ready", "failed", "finished"):
+                job["status"] = status
+                for surface in ("alexa_web", "alexa_history"):
+                    for expected in (
+                        "SYNTHETIC_CANARY@example.invalid",
+                        "other@example.invalid",
+                        "__URL__ '); throw 1; //</script>",
+                        "x" * 254,
+                    ):
+                        with (
+                            patch.object(route, "get") as get,
+                            patch.object(route, "prime") as prime,
+                            patch.object(b, "code") as run,
+                        ):
+                            reply = route.call(
+                                "browser_identity_check",
+                                {"surface": surface, "expected": expected},
+                            )
+                        self.assertEqual(
+                            decode(reply),
+                            {"identity": "unavailable", "code": "identity_contract_unavailable"},
+                        )
+                        self.assertTrue(reply["isError"])
+                        self.assertNotIn(expected, json.dumps(reply))
+                        get.assert_not_called()
+                        prime.assert_not_called()
+                        run.assert_not_called()
+            self.assertFalse(job.get("sealed"))
+            self.assertEqual(sent, [])
+            self.assertEqual(list(Path(root).glob("*.json")), [])
+
+    def test_identity_adversarial_arguments_fail_without_browser_or_echo(self):
+        with tempfile.TemporaryDirectory() as root:
+            route, _, sent = self.sealed_route(root)
+            for args in (
+                {"surface": "https://alexa.amazon.com.evil.invalid/", "expected": "abcd"},
+                {"surface": "alexa_web", "expected": "abcd", "selector": "#account"},
+                {"surface": "alexa_web", "expected": "abcd", "observed": "abcd"},
+                {"surface": "alexa_web", "expected": "abcd", "job_id": "peer"},
+                {"surface": "alexa_web", "expected": "ab"},
+                {"surface": "alexa_web", "expected": "   a  "},
+                {"surface": "alexa_web", "expected": "x" * 255},
+                {"surface": "alexa_web", "expected": "abc\n"},
+                {"surface": "alexa_web", "expected": "abc\x00def"},
+                {"surface": "alexa_web", "expected": 12345},
+                {"surface": ["alexa_web"], "expected": "abcd"},
+                {"surface": "alexa_web"},
+                {},
+            ):
+                with patch.object(route, "get") as get, patch.object(b, "code") as run:
+                    reply = route.call("browser_identity_check", args)
+                self.assertEqual(
+                    decode(reply), {"identity": "unavailable", "code": "identity_arguments_invalid"}
+                )
+                self.assertTrue(reply["isError"])
+                get.assert_not_called()
+                run.assert_not_called()
+            self.assertEqual(sent, [])
+
     def test_chrome_generation_ignores_other_macos_users(self):
         current = {"pid": 92295, "started": "Thu Nov  5 16:16:24 2026"}
         config = {"browser_selection": {"uid": 501}}

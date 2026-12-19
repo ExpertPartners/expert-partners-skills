@@ -76,12 +76,16 @@ SEAL_JS = (
     "T._downloadStarted=async()=>{};T.captureSnapshot=async function(){return {ariaSnapshot:'',modalStates:[],events:[]};};"
     "T.headerSnapshot=async function(){return {title:'',url:'',current:this.isCurrentTab(),crashed:false,console:{total:0,errors:0,warnings:0},changed:false};};"
     "const scrub=()=>{for(const t of tab.context.tabs()){t._consoleLog?.stop();t._recentEventEntries=[];if(Array.isArray(t._requests))t._requests.length=0;}};"
-    "scrub();s.sealed=true;let ok=false;"
+    "scrub();s.sealed=true;"
+    "let ok=false;"
     "try{const fn=Buffer.constructor('return ('+__SEALED_SOURCE__+')')();await fn(page);ok=true;}catch{}"
     "finally{try{await page.clearConsoleMessages();await page.clearPageErrors();}catch{}scrub();}"
     "return {sealed:ok?'ok':'error'};"
 )
 SEALED_OUTCOMES = {"ok": None, "error": "sealed_code_failed"}
+# Amazon's public help names these surfaces but provides no account-control
+# contract. Page-wide text, profile names and retail sign-in cannot prove identity.
+IDENTITY_SURFACES = frozenset({"alexa_web", "alexa_history"})
 # Static codes this route's own browser code throws; nothing else is projected.
 OWNED_ERROR_CODES = frozenset(
     re.findall(r"Error\('([a-z_]+)'\)", OWNED_SOURCE + Path(__file__).read_text())
@@ -1501,6 +1505,14 @@ class Route:
                 "Reconcile and close the failed job's exact unclaimed pages, then allocate a new connection. Task page state is lost; no business action is replayed. Refuses uncertain ownership.",
                 {"job_id": {"type": "string"}},
             ),
+            (
+                "browser_identity_check",
+                "Fixed-surface identity capability preflight. Returns only unavailable with a fixed code until a first-party account-control contract is established offline for alexa_web or alexa_history. Does not open a job, navigate, read page content or verify an account/profile. Never authorize a private action from this result.",
+                {
+                    "surface": {"type": "string", "enum": sorted(IDENTITY_SURFACES)},
+                    "expected": {"type": "string", "minLength": 3, "maxLength": 254},
+                },
+            ),
         ):
             inventory.append(
                 {
@@ -2066,6 +2078,8 @@ class Route:
             return result({**self.summary(job), "error": refused}, True)
 
     def call(self, name, arguments):
+        if name == "browser_identity_check":
+            return self.identity_check(arguments)
         if name == "browser_job_start":
             return self.start(arguments.get("name"), arguments.get("owner_session_id"))
         job = self.get(arguments.get("job_id"))
@@ -2280,6 +2294,21 @@ class Route:
                     },
                     True,
                 )
+
+    @staticmethod
+    def identity_check(args):
+        expected = args.get("expected")
+        surface = args.get("surface")
+        if (
+            set(args) != {"surface", "expected"}
+            or not isinstance(surface, str)
+            or surface not in IDENTITY_SURFACES
+            or not isinstance(expected, str)
+            or not 3 <= len(expected.strip()) <= 254
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in expected)
+        ):
+            return result({"identity": "unavailable", "code": "identity_arguments_invalid"}, True)
+        return result({"identity": "unavailable", "code": "identity_contract_unavailable"}, True)
 
     def sealed_call(self, job, source):
         """Run one secret-bearing snippet. Only fixed tokens ever leave this method."""
