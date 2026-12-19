@@ -11,11 +11,13 @@ from contextlib import contextmanager
 import copy
 import fcntl
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import select
 import signal
 import socket
@@ -23,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from urllib.parse import quote, urlsplit
 import uuid
 
@@ -86,6 +89,15 @@ SEALED_OUTCOMES = {"ok": None, "error": "sealed_code_failed"}
 # Amazon's public help names these surfaces but provides no account-control
 # contract. Page-wide text, profile names and retail sign-in cannot prove identity.
 IDENTITY_SURFACES = frozenset({"alexa_web", "alexa_history"})
+IDENTITY_PROBE = Path(__file__).with_name("identity_probe.js").read_text()
+IDENTITY_JS = (
+    STATE_JS
+    + "if(s.task!==page||!s.created.has(page)||page.isClosed())throw Error('identity_target_not_owned_task');"
+    "const before=page.url();const out=await page.evaluate("
+    + IDENTITY_PROBE
+    + ",__IDENTITY_INPUT__);"
+    "if(page.url()!==before)throw Error('identity_page_changed');return out;"
+)
 # Static codes this route's own browser code throws; nothing else is projected.
 OWNED_ERROR_CODES = frozenset(
     re.findall(r"Error\('([a-z_]+)'\)", OWNED_SOURCE + Path(__file__).read_text())
@@ -1506,6 +1518,15 @@ class Route:
                 {"job_id": {"type": "string"}},
             ),
             (
+                "browser_identity_verify",
+                "Compare a verified first-party account-control field locally with expected on this exact live owned job. Fixed Alexa surfaces only; no navigation, page snapshot, arbitrary code or selectors. Returns only match, mismatch or unavailable and a fixed code. A display-name match is not email, account ownership or active Alexa-profile proof.",
+                {
+                    "job_id": {"type": "string"},
+                    "surface": {"type": "string", "enum": sorted(IDENTITY_SURFACES)},
+                    "expected": {"type": "string", "minLength": 3, "maxLength": 254},
+                },
+            ),
+            (
                 "browser_identity_check",
                 "Fixed-surface identity capability preflight. Returns only unavailable with a fixed code until a first-party account-control contract is established offline for alexa_web or alexa_history. Does not open a job, navigate, read page content or verify an account/profile. Never authorize a private action from this result.",
                 {
@@ -2098,6 +2119,8 @@ class Route:
                 return result(self.summary(job))
             if name in ("browser_job_finish", "browser_close"):
                 return self.finish(job)
+            if name == "browser_identity_verify":
+                return self.identity_verify(job, args)
             if job.get("sealed"):
                 return result({"sealed": "error", "code": "sealed_job_finish_only"}, True)
             if sealed and (
@@ -2294,6 +2317,113 @@ class Route:
                     },
                     True,
                 )
+
+    def identity_verify(self, job, args):
+        def unavailable(reason):
+            return result({"identity": "unavailable", "code": reason}, True)
+
+        expected, surface = args.get("expected"), args.get("surface")
+        if (
+            set(args) != {"surface", "expected"}
+            or not isinstance(surface, str)
+            or surface not in IDENTITY_SURFACES
+            or not isinstance(expected, str)
+            or not 3 <= len(expected.strip()) <= 254
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in expected)
+        ):
+            return unavailable("identity_arguments_invalid")
+        expected = " ".join(unicodedata.normalize("NFKC", expected).split()).lower()
+        if not 3 <= len(expected) <= 254:
+            return unavailable("identity_arguments_invalid")
+        if job.get("sealed"):
+            return unavailable("sealed_job_finish_only")
+        if job["status"] != "ready":
+            return unavailable("job_not_ready")
+        if "chooser_task_id" in job:
+            return unavailable("identity_file_chooser_pending")
+        job.setdefault("timings", []).append(
+            {
+                "tool": "browser_identity_verify",
+                "sealed": False,
+                "stages": [["received", round(time.time(), 3)]],
+            }
+        )
+        del job["timings"][:-TIMING_RECORDS]
+        try:
+            self.prime(job)
+        except Exception:
+            self.mark(job, "failed:identity_preflight")
+            self.checkpoint(job, "failed")
+            return unavailable("browser_preflight_failed")
+        salt = secrets.token_hex(32)
+        probe = None
+        try:
+            job["ownership_pending"] = True
+            self.mark(job, "tool_start")
+            self.checkpoint(job)
+            probe = code(
+                job["client"],
+                IDENTITY_JS.replace(
+                    "__IDENTITY_INPUT__", json.dumps({"salt": salt, "surface": surface})
+                ),
+            )
+            self.mark(job, "tool_end")
+        except Exception:
+            # Vendor exceptions can contain page text. Persist only this fixed stage.
+            self.mark(job, "failed:identity_probe")
+        try:
+            job["metadata"] = self.verify_connection(job)
+            if job.get("working_page") == "closed":
+                raise Refusal("owned_page_closed")
+            job["ownership_pending"] = False
+            self.mark(job, "post_metadata")
+            self.checkpoint(job)
+        except Exception:
+            self.mark(job, "failed:identity_connection")
+            self.checkpoint(job, "failed")
+            return unavailable("identity_connection_failed")
+        if not isinstance(probe, dict):
+            return unavailable("identity_probe_failed")
+        if probe == {"pinned": False}:
+            return unavailable("origin_not_pinned")
+        if probe == {"pinned": True, "top": False}:
+            return unavailable("identity_frame_not_top")
+        if (
+            set(probe) != {"pinned", "top", "controls", "signedOut", "overflow", "candidates"}
+            or probe["pinned"] is not True
+            or probe["top"] is not True
+            or type(probe["controls"]) is not int
+            or not 0 <= probe["controls"] <= 128
+            or type(probe["signedOut"]) is not bool
+            or type(probe["overflow"]) is not bool
+            or not isinstance(probe["candidates"], list)
+            or len(probe["candidates"]) > 128
+            or any(
+                not isinstance(c, dict)
+                or set(c) != {"kind", "digest"}
+                or c["kind"] not in ("email", "display_name")
+                or not isinstance(c["digest"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", c["digest"])
+                for c in probe["candidates"]
+            )
+            or (probe["candidates"] and not probe["controls"])
+        ):
+            return unavailable("identity_probe_failed")
+        if probe["overflow"]:
+            return unavailable("identity_discovery_limit")
+        if probe["signedOut"]:
+            return unavailable("identity_signed_out")
+        kind = (
+            "email" if re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", expected) else "display_name"
+        )
+        digests = {c["digest"] for c in probe["candidates"] if c["kind"] == kind}
+        if not digests:
+            return unavailable("identity_field_not_found")
+        if len(digests) != 1:
+            return unavailable("identity_field_ambiguous")
+        wanted = hmac.new(bytes.fromhex(salt), expected.encode(), hashlib.sha256).hexdigest()
+        matches = hmac.compare_digest(wanted, next(iter(digests)))
+        return result({"identity": "match" if matches else "mismatch", "code": kind + "_field"})
 
     @staticmethod
     def identity_check(args):
