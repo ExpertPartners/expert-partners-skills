@@ -83,6 +83,70 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn("Narrow change", json.dumps(r))
         self.assertNotIn("Supersedes", json.dumps(r))
 
+    def test_dated_front_insertions_are_diagnostic_only(self):
+        # The pinned export also contains a historical title inside an entry.
+        for newline in ("\r\n", "\n"):
+            with self.subTest(newline=newline):
+                a = Drive()
+                title = "Decision Log" + newline
+                archived = title + HEAD + "Archive 🧭\n" + title + OLDER + "Older rule\n"
+                prefix = "December 14, 2026. Newer\nKeep 🧭\n" + HEAD + "Further details\n"
+                inside = "December 13, 2026. Earlier\n" + "x" * 150001 + "\n"
+                raw = prefix + title + inside + archived[len(title) :]
+                a.data[LOG], a.data[ARCHIVE] = raw, archived
+                args = (a, ARCHIVE, dl.sha(archived), TODAY, LOG, RULES, REVIEW)
+                report = dl.weekly(*args)
+                self.assertEqual(report["source_sha256"], dl.sha(raw))
+                self.assertEqual(report["title_offset_utf16"], dl.units(prefix))
+                self.assertEqual(report["preamble_units"], dl.units(title))
+                self.assertEqual(report["retention"]["date_sections"], 4)
+                self.assertEqual(
+                    report["retention"]["over_target"], dl.units(raw) - dl.ACTIVE_LIMIT
+                )
+                self.assertEqual(report["changed_ranges"], list(dl.changes(archived, raw)))
+                self.assertIn("dated_entries_before_title", report["review"])
+                self.assertIn("active_log_over_target", report["review"])
+                self.assertEqual(report["live_mutations"], 0)
+                self.assertNotIn("Further details", json.dumps(report))
+                for option in ("preview", "retire"):
+                    with self.assertRaisesRegex(ValueError, "title"):
+                        dl.weekly(*args, **{option: True})
+                with self.assertRaisesRegex(ValueError, "title"):
+                    dl.frames(raw)
+                self.assertEqual(a.data[LOG], raw)
+                self.assertTrue(all(c["method"] == "GET" for c in a.calls))
+
+    def test_front_insertion_keeps_undated_instructions_out_of_the_new_decision(self):
+        intro = TITLE + "Read the archive. 🧭\r\nRetain earlier exceptions.\r\n"
+        last = "November 9, 2026. Earlier rule\r\n"
+        before = intro + last
+        added = HEAD + "New details.\r\n"
+        report = dl.inspect_log(added + before, before, "Rules", TODAY)
+        self.assertEqual(report["preamble_units"], dl.units(intro))
+        self.assertEqual(report["recent_units"], dl.units(added))
+        self.assertEqual(report["older_units"], dl.units(last))
+        self.assertEqual(report["source_sha256"], dl.sha(added + before))
+        self.assertEqual(report["title_offset_utf16"], dl.units(added))
+        self.assertEqual(report["retention"], dl.retention(intro + added + last, TODAY))
+
+    def test_title_exception_needs_an_intact_pinned_source(self):
+        for bad in (
+            "Undated introduction\n" + BASE,
+            HEAD + BASE[len(TITLE) :],
+            HEAD + TITLE + BASE,
+            HEAD + BASE.replace("Unchanged", "Edited"),
+            HEAD + BASE.replace("First 🧭\r\n", ""),
+        ):
+            a = Drive()
+            a.data[LOG] = bad
+            with self.assertRaisesRegex(ValueError, "title"):
+                a.check()
+        a = Drive()
+        a.data[LOG] = HEAD + BASE
+        a.changed = LOG
+        with self.assertRaisesRegex(ValueError, "changed_during_read"):
+            a.check()
+
     def test_full_diff_not_prefix_only(self):
         for replacement in ("", "Replacement\n"):
             api = Drive()

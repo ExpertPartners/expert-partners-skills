@@ -125,6 +125,15 @@ class Safety(unittest.TestCase):
         self.assertEqual(dl.capture(api, "active", "v2", variant, DAY, ACTOR)["live_mutations"], 0)
         self.assertEqual(len(api.writes), 1)
 
+    def test_displaced_title_cannot_be_used_for_capture_or_retirement(self):
+        api = Adapter(NEW + TITLE + OLD)
+        with self.assertRaisesRegex(ValueError, "invalid body"):
+            dl.capture(api, "active", "v1", EVENT, DAY, ACTOR)
+        with self.assertRaisesRegex(ValueError, "invalid body"):
+            api.rotate()
+        self.assertEqual(api.body["active"], NEW + TITLE + OLD)
+        self.assertFalse(api.writes)
+
     def test_capture_preserves_intro_and_keeps_entry_separate(self):
         intro = TITLE + "Read related decisions. 🧭\nReference to the archive.\n"
         api = Adapter(intro + OLD)

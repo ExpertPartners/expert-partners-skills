@@ -68,16 +68,52 @@ def changes(frozen, current):
             )
 
 
-def inspect_log(current, frozen, rules, today):
-    if not all(t.startswith(("Decision Log\n", "Decision Log\r\n")) for t in (current, frozen)):
+def _inspection_view(current, frozen, delta):
+    """Keep a displaced archive title out of dated statistics. Never used by a writer."""
+    titles = ("Decision Log\n", "Decision Log\r\n")
+    if not frozen.startswith(titles):
+        raise ValueError("unexpected archive title")
+    if current.startswith(titles):
+        return current, 0
+
+    # Older entries can quote a standalone title too. Require a dated prefix
+    # and proof that the entire pinned source survived in order, including
+    # the original title. Do not guess from a substring or a later quotation.
+    title = frozen.splitlines(keepends=True)[0]
+    lines = current.splitlines(keepends=True)
+    if (
+        not ENTRY.match(current)
+        or not delta
+        or any(edit["kind"] != "insert" for edit in delta)
+        or delta[0]["archive_range"] != [0, 0]
+        or current.splitlines().count("Decision Log") != frozen.splitlines().count("Decision Log")
+    ):
         raise ValueError("unexpected title or incomplete export")
+    prefix = "".join(lines[: lines.index(title)])
+    offset = units(prefix)
+    if delta[0]["live_range"] != [0, offset]:
+        raise ValueError("ambiguous title offset")
+    # Count undated instructions and archive links with the title. Keep
+    # every dated section in its original order in the diagnostic view.
+    body = current[len(prefix) :]
+    start = 0
+    for line in body.splitlines(keepends=True):
+        if day(line) is not None:
+            break
+        start += len(line)
+    return body[:start] + prefix + body[start:], offset
+
+
+def inspect_log(current, frozen, rules, today):
+    delta = list(changes(frozen, current))
+    view, title_offset = _inspection_view(current, frozen, delta)
     if not rules.strip():
         raise ValueError("empty Rulebook")
     cutoff = today - timedelta(days=30)
     older = recent = unassigned = future = 0
     seen = None
     older_lines = 0
-    for line in current.splitlines(keepends=True):
+    for line in view.splitlines(keepends=True):
         when = day(line)
         if when is not None:
             seen = when
@@ -93,8 +129,9 @@ def inspect_log(current, frozen, rules, today):
             recent += units(line)
     if seen is None:
         raise ValueError("no date boundaries")
-    delta = list(changes(frozen, current))
     flags = []
+    if title_offset:
+        flags.append("dated_entries_before_title")
     if units(current) > ACTIVE_LIMIT:
         flags.append("active_log_over_target")
     if recent > ACTIVE_LIMIT:
@@ -113,6 +150,7 @@ def inspect_log(current, frozen, rules, today):
         as_of=today.isoformat(),
         older_than=cutoff.isoformat(),
         log_units=units(current),
+        title_offset_utf16=title_offset,
         rulebook_units=units(rules),
         older_date_lines=older_lines,
         older_units=older,
@@ -122,6 +160,7 @@ def inspect_log(current, frozen, rules, today):
         source_sha256=sha(current),
         archive_sha256=sha(frozen),
         changed_ranges=delta,
+        retention=retention(view, today),
         review=flags,
         live_mutations=0,
     )
@@ -541,7 +580,8 @@ def weekly(
     if sha(frozen) != expected:
         raise ValueError("archive digest mismatch")
     report = inspect_log(current, frozen, rules, today)
-    report["retention"] = retention(current, today)
+    if report["title_offset_utf16"] and (preview or retire):
+        raise ValueError("displaced title requires review")
     if report["retention"]["exact_duplicate_candidates"]:
         report["review"].append("verify_duplicate_candidates")
     report["versions"] = dict(zip(("live", "archive", "rulebook", "review"), start.values()))
