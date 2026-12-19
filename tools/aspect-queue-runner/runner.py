@@ -61,6 +61,11 @@ if LAYOUT is not None:
         or not all(k and isinstance(v, str) and v for k, v in LAYOUT_PROJECTS.items())
     ):
         raise ValueError('Invalid Frame.io layout configuration')
+    try:
+        for v in LAYOUT_PROJECTS.values():
+            frameio_layout.component(v, 'Frame.io project name')
+    except frameio_layout.LayoutRefused as e:
+        raise ValueError('Invalid Frame.io layout configuration') from e
 PRIMARY = required(cfg_data, 'primary_team')
 SECONDARY = required(cfg_data, 'secondary_team')
 TEAM_NAME = {
@@ -406,7 +411,8 @@ def pin(c):
 def staged_original(f):
     """The one staged file in the source's UUID directory, by its on-disk name."""
     d = ROOT / f['id']
-    files = [p for p in d.iterdir() if not p.name.startswith('.')] if d.is_dir() else []
+    # A missing or unreadable directory raises OSError, which the caller retries.
+    files = [p for p in d.iterdir() if not p.name.startswith('.')]
     if len(files) != 1 or files[0].is_symlink() or not files[0].is_file():
         raise frameio_layout.LayoutRefused('expected exactly one staged original')
     if files[0].stat().st_size != f['bytes']:
@@ -420,12 +426,12 @@ def lay_out():
     Runs on every loop pass and is idempotent. A refusal is recorded once per source
     and never parks the cohort, blocks an import or changes the staged original.
     """
-    if LAYOUT is None or not ROOT.is_dir():
+    if LAYOUT is None or not volume_ok():
         return
     done = LEDGER.setdefault('layout', {})
     changed = False
     for c in LEDGER['cohorts']:
-        if c['state'] not in ('staged', 'importing', 'imported', 'published'):
+        if c['state'] not in ('staged', 'importing', 'imported', 'published', 'publish_blocked'):
             continue
         for f in c['files']:
             name = LAYOUT_PROJECTS.get(f.get('project'))

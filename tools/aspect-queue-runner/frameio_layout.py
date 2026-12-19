@@ -6,9 +6,13 @@ link shares the verified bytes, so nothing is copied, re-encoded or renamed in t
 staging tree. Source IDs stay in the ledger's tracking records, never in a path.
 """
 
+import errno
 import os
 import pathlib
 import re
+
+# The volume cannot hold a second name for the file; retrying will not help.
+NO_HARD_LINKS = {errno.ENOTSUP, errno.EOPNOTSUPP, errno.EXDEV, errno.EMLINK}
 
 # A dot-extension of 1 to 8 letters or digits, as written by staging tools.
 EXTENSION = re.compile(r'\.[A-Za-z0-9]{1,8}')
@@ -73,5 +77,12 @@ def place(root, rel, staged):
             return 'already_linked'
         raise LayoutRefused('a different file already holds the exact layout name')
     dest.parent.mkdir(parents=True, exist_ok=True)
-    os.link(staged, dest, follow_symlinks=False)
+    try:
+        os.link(staged, dest, follow_symlinks=False)
+    except OSError as e:
+        if e.errno in NO_HARD_LINKS:
+            raise LayoutRefused(
+                'the volume cannot hard-link this file: ' + errno.errorcode[e.errno]
+            )
+        raise
     return 'linked'

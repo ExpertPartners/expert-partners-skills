@@ -1,4 +1,5 @@
 import ast
+import errno
 import os
 import pathlib
 import sys
@@ -78,6 +79,18 @@ class PlaceTest(unittest.TestCase):
             fl.place(self.root, rel, self.staged)
         self.assertEqual((self.root / rel).read_bytes(), b'other')
 
+    def test_volume_without_hard_links_is_a_permanent_refusal(self):
+        real = os.link
+        os.link = Mock(side_effect=OSError(errno.ENOTSUP, 'not supported'))
+        try:
+            with self.assertRaises(fl.LayoutRefused):
+                fl.place(self.root, pathlib.PurePosixPath('AGI/Ep 1'), self.staged)
+            os.link = Mock(side_effect=PermissionError(errno.EACCES, 'denied'))
+            with self.assertRaises(PermissionError):
+                fl.place(self.root, pathlib.PurePosixPath('AGI/Ep 2'), self.staged)
+        finally:
+            os.link = real
+
     def test_symlinks_are_refused(self):
         (self.root).mkdir()
         (self.root / 'AGI').symlink_to(self.base)
@@ -107,6 +120,7 @@ class RunnerLayoutStepTest(unittest.TestCase):
             LAYOUT_ROOT=self.layout_root,
             LAYOUT_PROJECTS={'proj-agi': 'AGI', 'proj-ep': 'EP Shared'},
             ROOT=self.stage_root,
+            volume_ok=lambda: True,
             LEDGER=self.ledger,
             utc=lambda: 'now',
             log=lambda e, **kw: self.events.append((e, kw)),
@@ -154,6 +168,12 @@ class RunnerLayoutStepTest(unittest.TestCase):
         self.env['lay_out']()
         self.assertEqual(len(self.saves), 1)
 
+    def test_publish_blocked_cohort_is_laid_out(self):
+        self.stage('uuid-a', 'A.mov')
+        self.cohort('publish_blocked', 'F', ('uuid-a', 'A.mov', 'proj-agi'))
+        self.env['lay_out']()
+        self.assertEqual(self.ledger['layout']['uuid-a']['state'], 'linked')
+
     def test_pending_and_parked_cohorts_are_not_laid_out(self):
         self.stage('uuid-a', 'A.mov')
         self.cohort('pending', 'F', ('uuid-a', 'A.mov', 'proj-agi'))
@@ -186,9 +206,13 @@ class RunnerLayoutStepTest(unittest.TestCase):
     def test_unmounted_volume_does_nothing_and_os_errors_retry(self):
         self.stage('uuid-a', 'A.mov')
         self.cohort('staged', 'F', ('uuid-a', 'A.mov', 'proj-agi'))
-        self.env['ROOT'] = self.stage_root / 'missing'
+        self.env['volume_ok'] = lambda: False
         self.env['lay_out']()
         self.assertNotIn('layout', self.ledger)
+        self.env['volume_ok'] = lambda: True
+        self.env['ROOT'] = self.stage_root / 'missing'
+        self.env['lay_out']()
+        self.assertEqual(self.ledger['layout'], {})
         self.env['ROOT'] = self.stage_root
         real = fl.place
         fl.place = Mock(side_effect=PermissionError('denied'))

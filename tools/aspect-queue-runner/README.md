@@ -40,8 +40,11 @@ reason without parking the cohort or blocking an import, when a name cannot be
 one file or folder name, when the staged name differs in any other way, when a
 different file already holds the exact name (for example, two Frame.io assets
 with the same name in one folder), or when a symbolic link is involved. It never
-overwrites. If the volume is not mounted, the step does nothing. Volume or
-permission errors are retried on the next pass. The step runs on every loop and
+overwrites. A volume that cannot make hard links is also a refusal. The step
+runs only when the existing volume check passes (mount, device and volume UUID).
+A missing staged directory, or a volume or permission error, is retried on the
+next pass. Publish-blocked cohorts are laid out too. Project names are checked
+when the configuration loads. The step runs on every loop and
 is idempotent, so verified originals of earlier cohorts are also laid out. A path
 that already holds the same file counts as already linked. Laid-out names count
 toward the existing same-basename guard, because that guard scans the whole base.
