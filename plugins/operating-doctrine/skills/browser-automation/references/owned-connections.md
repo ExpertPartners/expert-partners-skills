@@ -70,6 +70,43 @@ authorize history access or any dependent private action. A future comparison
 requires an established account-control contract and independent acceptance by
 the existing private writer; no live probe or replay is part of rollout.
 
+### Separate job-bound account-field comparison
+
+`browser_identity_verify` is separate from the unchanged no-job preflight. Pass
+only `job_id` (this caller's exact live owned handle), `surface` and `expected`.
+The existing OS-user, Chrome-generation, saved-profile and connection-ownership
+checks run before discovery and ownership is checked again afterward. No new
+job, navigation, click or retry is performed.
+
+The fixed probe discovers visible account links inside top-level header or
+navigation chrome. It requires a first-party HTTPS account/settings destination
+from a closed path list, then recognizes a whole-leaf email or a greeting-bound
+display-name field within that control. Main content, chat/history, forms,
+editable/hidden ancestors, frames, unrelated links and lookalike origins are
+excluded before reading text. Discovery is capped at 16 chrome roots, 128 links,
+128 nodes per control and eight descendant levels; overflow is unavailable, not
+a partial match. No caller-supplied code, selectors, URLs, storage or raw DOM
+output is accepted.
+
+`alexa_web` pins `https://alexa.amazon.com`. `alexa_history` pins
+`https://www.amazon.com` under `/alexa-privacy` or `/alexaprivacysettings`.
+Comparison normalizes NFKC, collapsed whitespace and case. Expected stays in the
+facade; only per-call salted HMAC digests leave the page. Digests, salt, expected
+and observed values are not included in receipts or responses. Results contain
+only `identity` (`match`, `mismatch`, `unavailable`) and a fixed `code`.
+Conflicting fields, missing fields, signed-out controls, wrong origins,
+discovery limits or failed ownership checks return unavailable.
+
+This is structural discovery, not a claim that the live Amazon DOM has been
+observed or accepted. A display-name result is display identity only. Supply an
+email to require an email field; even that proves neither account ownership nor
+the active Alexa household/profile. A retail login alone never yields a match.
+The first-party page's scripts are trusted because evaluation runs in its main
+world. Synthetic fixtures verify the boundary, not the live application.
+Only the existing private writer may perform live acceptance in its authorized
+isolated caller. Never put expected values, handles or private results in
+company coordination, and never authorize a dependent action from unavailable.
+
 ## Payment popup ownership and focus
 
 A payment opened by a subframe may omit both Playwright's opener and Chrome's
