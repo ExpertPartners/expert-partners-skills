@@ -252,19 +252,80 @@ def record_maintenance(now, state, task, succeeded):
         state[retry] = now + 900 * 2 ** (state[failures] - 1)
 
 
-def trim_idle_guest(now, state):
-    # Reclaim blocks already discarded by the guest, even when new builds
-    # cannot be admitted. Never boot the VM from scheduled maintenance.
-    if not maintenance_due(now, state, "guest_trim"):
+def idle_builder():
+    return (
+        not legacy_build_running() and probe([DOCKER, "--context", "colima", "ps", "--quiet"]) == ""
+    )
+
+
+def expire_idle_build_cache(limits):
+    """Expire old private build layers under the host lock, never image data."""
+    base = [DOCKER, "--context", "colima", "buildx"]
+    scope = ["--builder", "colima", "--filter", "until=24h", "--filter", "type=regular"]
+    output = probe(base + ["du"] + scope + ["--format", "json"], timeout=30)
+    if output is None:
+        return False
+    try:
+        records = [json.loads(line) for line in output.splitlines() if line.strip()]
+    except ValueError:
+        return False
+    # Buildx shows shared image layers and mutable records as reclaimable too.
+    # Pin the IDs and repeat the age filter when pruning in case a layer was reused.
+    eligible = [
+        record["ID"]
+        for record in records
+        if isinstance(record, dict)
+        and record.get("Type") == "regular"
+        and record.get("Reclaimable") is True
+        and record.get("Mutable") is False
+        and record.get("Shared") is False
+        and isinstance(record.get("ID"), str)
+        and re.fullmatch("[a-z0-9]{6,64}", record["ID"])
+    ]
+    if not eligible:
+        return True
+    current = host_reading()
+    if (
+        current["memory_pressure"] != 1
+        or current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
+        or not idle_builder()
+    ):
+        return False
+    ids = "id~=^(" + "|".join(eligible[:128]) + ")$"
+    result = probe(
+        base
+        + ["prune"]
+        + scope
+        + ["--filter", ids, "--reserved-space", "2GB", "--max-used-space", "2GB", "--force"],
+        timeout=90,
+    )
+    return result is not None
+
+
+def trim_idle_guest(now, state, limits):
+    # APFS can run out while the guest is healthy. Reclaim private layers first,
+    # then return discarded blocks even if a heavy job could not be admitted.
+    due = maintenance_due(now, state, "build_cache")
+    trim_due = maintenance_due(now, state, "guest_trim")
+    if not (due or trim_due):
         return
-    if probe([COLIMA, "status"]) is None:
+    if probe([COLIMA, "status"]) is None or not idle_builder():
         return
-    if probe([DOCKER, "--context", "colima", "ps", "--quiet"]) != "":
-        return
-    if legacy_build_running():
-        return
-    trim = [COLIMA, "ssh", "--", "sudo", "-n", "fstrim", "/var/lib/docker"]
-    record_maintenance(now, state, "guest_trim", probe(trim, timeout=90) is not None)
+    if due:
+        before = host_reading()["free_gib"]
+        success = expire_idle_build_cache(limits)
+        record_maintenance(now, state, "build_cache", success)
+        if not idle_builder():
+            return
+        if success and now >= state.get("guest_trim_retry_at", 0):
+            trim_due = True
+    if trim_due:
+        trim = [COLIMA, "ssh", "--", "sudo", "-n", "fstrim", "/var/lib/docker"]
+        trimmed = probe(trim, timeout=90) is not None
+        record_maintenance(now, state, "guest_trim", trimmed)
+        if due and success and trimmed:
+            after = host_reading()["free_gib"]
+            print(f"Idle build cache maintenance. M4 free space {before:.2f} to {after:.2f} GiB.")
 
 
 def maintain_idle_space(now, state, reading, warning, limits):
@@ -281,7 +342,7 @@ def maintain_idle_space(now, state, reading, warning, limits):
             return
         if legacy_build_running():
             return
-        trim_idle_guest(now, state)
+        trim_idle_guest(now, state, limits)
         if not maintenance_due(now, state, "cache_maintenance"):
             return
         current = host_reading()

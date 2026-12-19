@@ -1,0 +1,99 @@
+"""Regression coverage for TASK-49 under host-only disk pressure."""
+
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location(
+    "watch", Path(__file__).resolve().parents[1] / "m4-storage-watch.py"
+)
+watch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(watch)
+
+
+class IdleCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.reading = dict(free_gib=22, memory_pressure=1, load_per_cpu=0.2)
+        self.limits = dict(host_gib=24, guest_gib=12, load_per_cpu=0.75)
+        self.state = {"last_cache_maintenance_at": 99999}
+        self.active = ""
+        self.busy = False
+        self.fail = False
+        self.rows = [
+            dict(ID="valid123", Reclaimable=True, Shared=False, Mutable=False, Type="regular")
+        ]
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for key, value in dict(
+            BASE=Path(directory.name),
+            probe=self.probe,
+            host_reading=lambda: self.reading,
+            legacy_build_running=lambda: self.busy,
+        ).items():
+            change = patch.object(watch, key, value)
+            change.start()
+            self.addCleanup(change.stop)
+
+    def probe(self, args, timeout=8):
+        self.calls.append(args)
+        if "ps" in args:
+            return self.active
+        if "du" in args:
+            return "\n".join(json.dumps(row) for row in self.rows)
+        if "prune" in args and self.fail:
+            return None
+        return ""
+
+    def tick(self, now=100000):
+        self.calls.clear()
+        watch.maintain_idle_space(now, self.state, self.reading, 35, self.limits)
+
+    def test_host_only_pressure(self):
+        self.rows.extend(
+            dict(self.rows[0], ID="skip", **bad)
+            for bad in [
+                {"Reclaimable": False},
+                {"Shared": True},
+                {"Mutable": True},
+                {"Type": "exec.cachemount"},
+            ]
+        )
+        self.tick()
+        (prune,) = [cmd for cmd in self.calls if "prune" in cmd]
+        for arg in ["until=24h", "type=regular", "id~=^(valid123)$", "--reserved-space"]:
+            self.assertIn(arg, prune)
+        self.assertNotIn("--all", prune)
+        self.assertIn("fstrim", self.calls[-1])
+        self.tick(100901)
+        self.assertEqual(self.calls, [])
+
+    def test_busy_or_healthy(self):
+        for update in (dict(free_gib=36), dict(memory_pressure=2), dict(load_per_cpu=0.8)):
+            with patch.dict(self.reading, update):
+                self.tick()
+                self.assertFalse(self.calls)
+        self.busy = True
+        self.tick()
+        self.assertFalse(self.calls)
+        self.busy = False
+        self.active = "container"
+        self.tick()
+        self.assertFalse(any("du" in cmd or "fstrim" in cmd for cmd in self.calls))
+
+    def test_no_candidates_and_failed_prune(self):
+        self.fail = True
+        self.tick()
+        self.assertEqual(self.state["build_cache_retry_at"], 100900)
+        self.tick(100600)
+        self.assertFalse(any("prune" in cmd for cmd in self.calls))
+        self.rows = [{"ID": "incomplete"}]
+        self.tick(100901)
+        self.assertFalse(any("prune" in cmd for cmd in self.calls))
+
+
+if __name__ == "__main__":
+    unittest.main()
