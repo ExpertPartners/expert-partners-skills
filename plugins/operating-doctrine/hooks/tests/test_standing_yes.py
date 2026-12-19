@@ -162,7 +162,7 @@ class StandingYes(unittest.TestCase):
             ):
                 with self.subTest(required=required):
                     self.assertIn(required, " ".join(source.split()))
-        for source in (startup, repo, doctrine):
+        for source in (startup, repo, doctrine, coach):
             with self.subTest(source="delivery caveats"):
                 self.assertIn(
                     "that she should check work before it goes anywhere, "
