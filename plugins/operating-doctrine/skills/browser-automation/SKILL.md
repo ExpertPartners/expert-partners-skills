@@ -44,6 +44,10 @@ Codex handles authorized routine browser work directly on the M2. A browser job 
 
 For a private request, use the installed `codex-private-browser` command from a personal terminal with the task on standard input. It defaults to the existing Ember route; `--route allison` or `--route don` explicitly selects that configured Chrome account route. Chrome account selection never implies a different macOS user. Never put the request in arguments or copy a private result into company chat. When a run fails or is interrupted, the launcher prints one fixed status line (`failed` or `interrupted`) that says cleanup was not confirmed; it never reruns the task and never copies the result. For company work use the ordinary configured browser tools. In both cases, finish the exact handle before reporting.
 
+For Alexa+ Web identity capability and its current fail-closed limitation, see
+[the narrow identity preflight](references/owned-connections.md#alexa-identity-capability-preflight).
+It requires no browser job. An `unavailable` result is not account verification.
+
 Before any browser work, check the system in this order and stop at the first step that
 applies.
 
