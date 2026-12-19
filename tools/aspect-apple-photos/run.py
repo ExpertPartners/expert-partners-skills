@@ -53,7 +53,8 @@ def known_receipts(config):
             or not receipt.get("name")
         ):
             raise ValueError("Invalid known native receipt")
-        UUID(receipt["native_id"])
+        if str(UUID(receipt["native_id"])) != receipt["native_id"]:
+            raise ValueError("Known native receipt id must be a lowercase hyphenated UUID")
     return receipts
 
 

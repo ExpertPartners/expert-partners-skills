@@ -48,6 +48,7 @@ class RunnerTests(unittest.TestCase):
             {**valid, "sha256": "A" * 64},
             {**valid, "bytes": 0},
             {**valid, "native_id": "x"},
+            {**valid, "native_id": valid["native_id"].upper()},
         ):
             with self.assertRaises(ValueError):
                 run.known_receipts({"known_native_receipts": [bad]})
