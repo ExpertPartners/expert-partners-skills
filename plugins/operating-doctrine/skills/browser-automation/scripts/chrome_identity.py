@@ -7,6 +7,7 @@ import pwd
 import re
 import socket
 import subprocess
+import time
 
 
 class SelectionError(ValueError):
@@ -74,10 +75,36 @@ def process(pid, selected):
     return {**selected, "pid": pid, "started": stamp, "process_session": session}
 
 
+def require_unique_main(selected, pid):
+    # A peer window handoff briefly starts the same executable. Allow it to
+    # settle, but never choose another PID or inspect process arguments.
+    for attempt in range(30):
+        census = subprocess.run(
+            ["/bin/ps", "-ww", "-U", str(selected["uid"]), "-o", "pid=,comm="],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        if census.returncode:
+            raise SelectionError("chrome_generation_unavailable")
+        mains = []
+        for row in census.stdout.splitlines():
+            fields = row.split(None, 1)
+            if len(fields) == 2 and fields[1] == selected["executable"]:
+                mains.append(fields[0])
+        if mains == [str(pid)]:
+            return
+        if str(pid) not in mains or attempt == 29:
+            raise SelectionError("chrome_generation_ambiguous")
+        time.sleep(0.1)
+
+
 def snapshot(config=None):
     selected = selection(config)
     pid = lock_pid(selected)
     first = process(pid, selected)
+    require_unique_main(selected, pid)
     # A restart or replaced singleton between reads must never rebind an old handle.
     if lock_pid(selected) != pid or process(pid, selected) != first:
         raise SelectionError("browser_instance_changed")
