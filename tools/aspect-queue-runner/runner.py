@@ -730,7 +730,7 @@ def import_(c):
 
 
 def publish(c):
-    cohort_dir(c)
+    d = cohort_dir(c)
     imp = c['import']
     b = pathlib.Path(imp['mapping']['path']).read_bytes()
     assert sha(b) == imp['mapping']['sha256'], 'mapping pin digest changed'
@@ -748,7 +748,24 @@ def publish(c):
     for k in ('source_id', 'aspect_id'):
         assert not {r[k] for r in prior} & {r[k] for r in m}, 'mapping overlaps an existing receipt'
     sev = read_events(c['stage']['log'])
-    nev = read_events(imp['log'])
+    if imp.get('log'):
+        nev = read_events(imp['log'])
+    else:
+        # A recovered mapping can outlive the ledger commit that recorded its log.
+        native = d / 'native.out'
+        nev = read_events(native)
+        if not nev:
+            park(c, 'missing native evidence for recovered mapping; manual reconcile required')
+            return
+        last = nev[-1]
+        if (
+            last.get('event') != 'pinned'
+            or last.get('path') != imp['mapping']['path']
+            or last.get('sha256') != imp['mapping']['sha256']
+        ):
+            park(c, 'mismatched native evidence for recovered mapping; manual reconcile required')
+            return
+        imp['log'] = str(native)
     rec = dict(nev[-1]) if nev and nev[-1].get('event') == 'pinned' else {}
     rec.pop('path', None)
     native_s = rec.get('elapsed_s')
