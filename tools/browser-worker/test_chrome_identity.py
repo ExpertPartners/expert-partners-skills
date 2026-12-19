@@ -1,6 +1,7 @@
 """Concurrent-user and restart regressions for existing Chrome selection."""
 
 import json
+import importlib
 import os
 from pathlib import Path
 import pwd
@@ -16,9 +17,9 @@ SCRIPTS = (
     / "plugins/operating-doctrine/skills/browser-automation/scripts"
 )
 sys.path.insert(0, str(SCRIPTS))
-import chrome_identity as identity
-import browser_jobs
-import chrome_job_window
+identity = importlib.import_module("chrome_identity")
+browser_jobs = importlib.import_module("browser_jobs")
+chrome_job_window = importlib.import_module("chrome_job_window")
 
 
 class ChromeIdentityTests(unittest.TestCase):
