@@ -58,12 +58,31 @@ class OwnedWorkTest(unittest.TestCase):
                 self.assertFalse(janitor["in_use"](alias, {str(root / "active-other" / "open")}))
                 self.assertTrue(janitor["in_use"](alias, None))
 
+    def test_owned_scratch_alias(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            scratch = root / "scratch"
+            scratch.mkdir()
+            link = root / "link"
+            link.symlink_to(scratch, target_is_directory=True)
+            self.assertEqual(watch.run_owned(["/usr/bin/true"], link), 0)
+            self.assertEqual(list(scratch.iterdir()), [])
+
     def test_compare_distinct_stable_regular_files_only(self):
         with tempfile.TemporaryDirectory() as d:
             a, b, c = (Path(d) / i for i in ("a", "b", "c"))
             a.write_bytes(b"a" * 1048581)
             b.write_bytes(a.read_bytes())
             self.assertEqual(watch.compare_copies(a, b), 0)
+            original = os.fdopen
+
+            def partial(fd, mode):
+                f = original(fd, mode)
+                f.read = lambda count: None
+                return f
+
+            with patch.object(watch.os, "fdopen", side_effect=partial):
+                self.assertEqual(watch.compare_copies(a, b), 2)
             b.write_bytes(b"a" * 1048580 + b"b")
             self.assertEqual(watch.compare_copies(a, b), 1)
             self.assertEqual(watch.compare_copies(a, a), 2)

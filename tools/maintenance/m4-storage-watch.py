@@ -225,6 +225,7 @@ def compare_copies(first, second):
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError("not an independent regular file")
+            os.set_blocking(fd, True)
             return os.fdopen(fd, "rb")
         except BaseException:
             os.close(fd)
@@ -239,11 +240,16 @@ def compare_copies(first, second):
             if left[:2] == right[:2]:
                 return 2
             equal = left[2] == right[2]
-            while equal:
-                chunk = a.read(1024 * 1024)
-                equal = chunk == b.read(1024 * 1024)
-                if not chunk:
-                    break
+            remaining = left[2]
+            while equal and remaining:
+                size = min(1024 * 1024, remaining)
+                one, other = a.read(size), b.read(size)
+                if one is None or other is None or len(one) != size or len(other) != size:
+                    return 2
+                equal = one == other
+                remaining -= size
+            if equal and (a.read(1) != b"" or b.read(1) != b""):
+                return 2
             if (left, right) != (identity(os.lstat(first)), identity(os.lstat(second))):
                 return 2
             return 0 if equal else 1
@@ -253,7 +259,8 @@ def compare_copies(first, second):
 
 def run_owned(command, scratch):
     """Own only this invocation's temporary folder and foreground process group."""
-    if not command or not scratch.is_dir() or scratch.resolve() != scratch:
+    scratch = scratch.resolve()
+    if not command or not scratch.is_dir() or scratch.stat().st_uid != os.getuid():
         raise SystemExit("Require a command and the existing local Scratch directory")
     with tempfile.TemporaryDirectory(prefix="heavy-job-", dir=scratch) as temp:
         env = {**os.environ, "TMPDIR": temp, "TMP": temp, "TEMP": temp}
