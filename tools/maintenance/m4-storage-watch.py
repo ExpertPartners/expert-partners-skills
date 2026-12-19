@@ -261,7 +261,7 @@ def idle_builder():
 def expire_idle_build_cache(limits):
     """Expire old private build layers under the host lock, never image data."""
     base = [DOCKER, "--context", "colima", "buildx"]
-    scope = ["--builder", "colima", "--filter", "until=24h", "--filter", "type=regular"]
+    scope = ["--builder", "colima", "--filter", "type=regular"]
     output = probe(base + ["du"] + scope + ["--format", "json"], timeout=30)
     if output is None:
         return False
@@ -269,37 +269,62 @@ def expire_idle_build_cache(limits):
         records = [json.loads(line) for line in output.splitlines() if line.strip()]
     except ValueError:
         return False
-    # Buildx shows shared image layers and mutable records as reclaimable too.
-    # Pin the IDs and repeat the age filter when pruning in case a layer was reused.
-    eligible = [
-        record["ID"]
-        for record in records
-        if isinstance(record, dict)
-        and record.get("Type") == "regular"
-        and record.get("Reclaimable") is True
-        and record.get("Mutable") is False
-        and record.get("Shared") is False
-        and isinstance(record.get("ID"), str)
-        and re.fullmatch("[a-z0-9]{6,64}", record["ID"])
-    ]
-    for offset in range(0, len(eligible), 128):
-        current = host_reading()
-        if (
-            current["memory_pressure"] != 1
-            or current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
-            or not idle_builder()
+    # BuildKit refreshes the parent's last use as each dependent is evicted.
+    # Freeze old IDs from the idle inventory so a single prune can walk the chain.
+    old, regular = [], []
+    for record in records:
+        if not (
+            isinstance(record, dict)
+            and record.get("Type") == "regular"
+            and record.get("Reclaimable") is True
+            and record.get("Shared") is False
+            and isinstance(record.get("ID"), str)
+            and re.fullmatch("[a-z0-9]{6,64}", record["ID"])
         ):
-            return None  # Newly busy. Retry on the next scheduled check.
-        ids = "id~=^(" + "|".join(eligible[offset : offset + 128]) + ")$"
-        result = probe(
-            base
-            + ["prune"]
-            + scope
-            + ["--filter", ids, "--reserved-space", "2GB", "--max-used-space", "2GB", "--force"],
-            timeout=90,
+            continue
+        age = re.fullmatch(
+            r"([1-9][0-9]*) (days?|weeks?|months?|years?) ago", str(record.get("LastUsedAt"))
         )
-        if result is None:
-            return False
+        cold = age and (not age[2].startswith("day") or int(age[1]) >= 3)
+        # Only root filesystem outputs of old RUN steps can be mutable.
+        # Exclude source snapshots, cache mounts and unknown mutable records.
+        root_output = record.get("Mutable") is True and str(record.get("Description")).startswith(
+            "mount / from exec /bin/sh -c "
+        )
+        if cold and (record.get("Mutable") is False or root_output):
+            old.append(record["ID"])
+        elif record.get("Mutable") is False:
+            regular.append(record["ID"])
+    for eligible, age_filter in [(old, []), (regular, ["--filter", "until=24h"])]:
+        if not eligible:
+            continue
+        for offset in range(0, len(eligible), 128):
+            current = host_reading()
+            if (
+                current["memory_pressure"] != 1
+                or current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
+                or not idle_builder()
+            ):
+                return None  # Newly busy. Retry on the next scheduled check.
+            ids = "id~=^(" + "|".join(eligible[offset : offset + 128]) + ")$"
+            result = probe(
+                base
+                + ["prune"]
+                + scope
+                + age_filter
+                + [
+                    "--filter",
+                    ids,
+                    "--reserved-space",
+                    "2GB",
+                    "--max-used-space",
+                    "2GB",
+                    "--force",
+                ],
+                timeout=90,
+            )
+            if result is None:
+                return False
     return True
 
 
