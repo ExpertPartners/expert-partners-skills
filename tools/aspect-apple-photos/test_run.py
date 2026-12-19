@@ -34,6 +34,34 @@ class RunnerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_invalid_known_receipts_fail_closed_before_credentials(self):
+        valid = dict(
+            sha256="a" * 64,
+            bytes=4,
+            native_id="00000000-0000-4000-8000-0000000000aa",
+            verified_manifest_id="manifest",
+            name="prior.jpeg",
+        )
+        self.assertEqual(run.known_receipts({"known_native_receipts": [valid]}), [valid])
+        self.assertEqual(run.known_receipts({}), [])
+        for bad in (
+            {**valid, "sha256": "A" * 64},
+            {**valid, "bytes": 0},
+            {**valid, "native_id": "x"},
+            {**valid, "native_id": valid["native_id"].upper()},
+        ):
+            with self.assertRaises(ValueError):
+                run.known_receipts({"known_native_receipts": [bad]})
+        state = self.store.load()
+        state["config"].update(transfer_enabled=True, known_native_receipts=[{**valid, "bytes": 0}])
+        self.store.save(state)
+        with self.assertRaises(ValueError):
+            run.run(
+                self.store,
+                catalog_reader=lambda *_: [],
+                credential_reader=lambda *_: self.fail("credential read"),
+            )
+
     def test_scan_only_discovers_whole_library_without_credentials(self):
         catalog = [adapter.describe(photo("old"), SOURCE)]
         result = run.run(
@@ -169,9 +197,9 @@ class RunnerTests(unittest.TestCase):
         elapsed = 0
         real_process = adapter.process
 
-        def slow_process(*args):
+        def slow_process(*args, **kwargs):
             nonlocal elapsed
-            real_process(*args)
+            real_process(*args, **kwargs)
             elapsed += 2
 
         with patch.object(adapter, "process", side_effect=slow_process):

@@ -204,6 +204,9 @@ class Sink(Protocol):
     def set_metadata(self, native_id: str, intent: Mapping) -> Mapping:
         """Read back exact capture and source metadata without resubmitting bytes."""
 
+    def adopt_known(self, receipt: Mapping, intent: Mapping) -> Mapping:
+        """Record this source on an exact, unchanged prior import and read it back."""
+
 
 def source_metadata(asset: Mapping) -> dict:
     return {k: v for k, v in asset.items() if k not in {"resources", "inventory_verified"}}
@@ -231,6 +234,7 @@ def process(
     reserve_bytes: int,
     now: float,
     free: Callable[[Path], int] | None = None,
+    known_receipts: Iterable[Mapping] = (),
 ) -> None:
     """Advance one new asset under the host's exclusive durable-ledger lock."""
     if now < entry["next_attempt"]:
@@ -356,6 +360,30 @@ def process(
                 "original_capture_date": asset["original_capture_date"],
                 "source_metadata": metadata,
             }
+            matches = [r for r in known_receipts if r.get("sha256") == digest]
+            if matches:
+                # These exact bytes were imported from another source library. Never
+                # upload a second copy; only a fresh exact native match with this
+                # source's provenance written and read back completes it.
+                if len(matches) != 1 or matches[0].get("bytes") != size:
+                    raise PendingResource("known_receipt_ambiguous")
+                try:
+                    outcome = sink.adopt_known(matches[0], intent)
+                except Exception:
+                    outcome = {"state": "unknown"}
+                if outcome.get("native_id") != matches[0]["native_id"] or not verified(
+                    outcome, intent
+                ):
+                    raise PendingResource("known_receipt_unverified")
+                entry["resources"][key] = {
+                    "status": "imported",
+                    "intent": intent,
+                    "history": versions,
+                    "local_signature": list(local_signature),
+                    "receipt": dict(outcome),
+                }
+                checkpoint()
+                continue
             current = {
                 "status": "submitting",
                 "intent": intent,
