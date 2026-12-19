@@ -77,7 +77,7 @@ A 60 to 90 second explainer as five to seven scenes. Each scene gives its number
 
 ## How the reply opens and closes
 
-In both moments, mention Allison only for a genuine part she plays or when she asks. Never open or close with a line that nothing needs her, nothing is moving forward or no decision is pending, even when the request says so. End on the brief or the drafts themselves.
+In both moments, mention Allison only for a genuine part she plays, an invitation for her optional input, or when she asks. Never open or close with a line that nothing needs her, nothing is moving forward or no decision is pending, even when the request says so. End on the brief or the drafts themselves, unless a genuine founder-only step remains. That step then comes last, as action-item-closeout describes.
 
 ## Where it goes
 

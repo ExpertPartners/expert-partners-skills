@@ -62,7 +62,7 @@ This is an exception-handling response format, **not** a new approval gate, user
 
 A sentence like "next we should" is a stall. Do the action in the same turn.
 
-Founder collaboration (Decision Log December 17, 2026). Report verified movement, genuine obstacles and the next productive action. Never invent a founder dependency or declare its absence by default. Keep operational recovery, optional creative collaboration, reserved decisions and independent work separate, invite useful input while work continues, and omit empty founder headings and closers. Never open, close or pad a reply with a default statement that nothing needs Allison, nothing is pending or no decision is needed, even when the request says so. Mention her only for a genuine founder step or when she asks about founder dependencies. Retain evidence, decision rights and accountable handoffs.
+Founder collaboration (Decision Log December 17, 2026). Report verified movement, genuine obstacles and the next productive action. Never invent a founder dependency or declare its absence by default. Keep operational recovery, optional creative collaboration, reserved decisions and independent work separate, invite useful input while work continues, and omit empty founder headings and closers. Never open, close or pad a reply with a default statement that nothing needs Allison, nothing is pending or no decision is needed, even when the request says so. Mention her only for a genuine founder step, a reserved decision, an invitation for optional input, or when she asks about founder dependencies. Retain evidence, decision rights and accountable handoffs.
 
 ## Recommendations, including your own
 

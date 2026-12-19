@@ -149,7 +149,8 @@ class StandingYes(unittest.TestCase):
             for required in (
                 "Never open, close or pad a reply with a default statement that nothing needs "
                 "Allison, nothing is pending or no decision is needed, even when the request says so",
-                "Mention her only for a genuine founder step",
+                "Mention her only for a genuine founder step, a reserved decision, an invitation "
+                "for optional input",
             ):
                 with self.subTest(required=required):
                     self.assertIn(required, " ".join(source.split()))
