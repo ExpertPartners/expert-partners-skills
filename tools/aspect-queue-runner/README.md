@@ -7,11 +7,13 @@ configuration, entry points share settings and locate the adjacent runner, and t
 Python was formatted and linted. No live configuration, worker, media, receipts,
 credentials or ledger ship here. Publication does not establish runtime acceptance.
 
-**Recovery caveat (static observation only):** In `runner.py`, the existing
-`import_` branch for a previously written mapping stores a `Path` from `glob`
-in the ledger before `save` calls `json.dumps` without a path serializer.
-That branch may fail to persist the recovered mapping. This snapshot preserves
-the original logic. The scenario has not been reproduced or independently tested.
+**Recovery correction:** If a mapping was written before the ledger commit,
+the original `import_` stored a `Path` from `glob`, which failed JSON serialization
+in an isolated fixture. This snapshot stores `str(hits[0])`, matching the normal
+path without changing the mapping, digest or state transition. The regression
+test uses a temporary ledger and blocks external calls. From the repository root:
+`python3 -I -B tools/aspect-queue-runner/tests/test_recovery.py -v`.
+This is not evidence of a live failure or independent acceptance.
 
 ## Boundaries
 

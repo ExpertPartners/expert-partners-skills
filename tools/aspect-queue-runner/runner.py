@@ -521,7 +521,7 @@ def import_(c):
     hits = sorted(T.glob(MAPPING_PREFIX + c['cohort'] + '-*/exact-mapping.json'))
     if hits:
         b = pathlib.Path(hits[0]).read_bytes()
-        imp['mapping'] = {'path': hits[0], 'sha256': sha(b), 'bytes': len(b)}
+        imp['mapping'] = {'path': str(hits[0]), 'sha256': sha(b), 'bytes': len(b)}
         c['state'] = 'imported'
         save('imported', c)
         return
