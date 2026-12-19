@@ -680,7 +680,13 @@ def claude_migrate(
 
 
 def codex_migrate(
-    repo_root: str, state_dir: str, head: str, log: Log, codex: str, skip: Set[str]
+    repo_root: str,
+    state_dir: str,
+    head: str,
+    log: Log,
+    codex: str,
+    skip: Set[str],
+    qualified: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     home = os.path.expanduser("~")
     codex_home = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex")
@@ -718,13 +724,35 @@ def codex_migrate(
                 why = ""
                 replacement_paths = []
                 for skill in replacements(name):
+                    key = f"{PLUGIN}:{skill}"
+                    owner = key if qualified is None else qualified.get(key)
+                    if not owner or owner.split(":", 1)[-1] != skill:
+                        why = f"no verified owner for {skill}"
+                        break
+                    plugin = owner.split(":", 1)[0]
                     candidates = [
                         s
                         for s in listed
-                        if s.get("pluginId") == PLUGIN_ID
+                        if s.get("pluginId") == f"{plugin}@{MK}"
                         and os.path.basename(os.path.dirname(s["path"])) == skill
                     ]
-                    why = f"{PLUGIN} does not list {skill}" if not candidates else ""
+                    if qualified is not None:
+                        active = [
+                            s
+                            for s in listed
+                            if s.get("enabled") is not False
+                            and s.get("pluginId")
+                            and os.path.basename(os.path.dirname(s["path"])) == skill
+                        ]
+                        if (
+                            plugin in skip
+                            or len(candidates) != 1
+                            or active != candidates
+                            or candidates[0].get("name") != owner
+                        ):
+                            why = f"ambiguous or missing qualified replacement {owner}"
+                            break
+                    why = f"{plugin} does not list {skill}" if not candidates else ""
                     replacement = ""
                     for candidate in candidates:
                         if candidate.get("enabled") is not True:
