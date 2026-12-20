@@ -21,6 +21,7 @@ import time
 import unicodedata
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import frameio_layout
 from queue_settings import CONFIG as cfg_data, T, R, PY, absolute, required, component, positive
 
 SPACE = component(cfg_data, 'space')
@@ -45,6 +46,26 @@ if (
     or ROOT == BASE
 ):
     raise ValueError('Invalid preservation path')
+LAYOUT = cfg_data.get('frameio_layout')
+if LAYOUT is not None:
+    LAYOUT_ROOT = BASE / required(LAYOUT, 'root')
+    LAYOUT_PROJECTS = LAYOUT.get('projects')
+    if (
+        '..' in LAYOUT_ROOT.parts
+        or not LAYOUT_ROOT.is_relative_to(BASE)
+        or LAYOUT_ROOT == BASE
+        or LAYOUT_ROOT.is_relative_to(ROOT)
+        or ROOT.is_relative_to(LAYOUT_ROOT)
+        or not isinstance(LAYOUT_PROJECTS, dict)
+        or not LAYOUT_PROJECTS
+        or not all(k and isinstance(v, str) and v for k, v in LAYOUT_PROJECTS.items())
+    ):
+        raise ValueError('Invalid Frame.io layout configuration')
+    try:
+        for v in LAYOUT_PROJECTS.values():
+            frameio_layout.component(v, 'Frame.io project name')
+    except frameio_layout.LayoutRefused as e:
+        raise ValueError('Invalid Frame.io layout configuration') from e
 PRIMARY = required(cfg_data, 'primary_team')
 SECONDARY = required(cfg_data, 'secondary_team')
 TEAM_NAME = {
@@ -385,6 +406,60 @@ def pin(c):
         scope=c['scope'],
     )
     save('pinned', c)
+
+
+def staged_original(f):
+    """The one staged file in the source's UUID directory, by its on-disk name."""
+    d = ROOT / f['id']
+    # A missing or unreadable directory raises OSError, which the caller retries.
+    files = [p for p in d.iterdir() if not p.name.startswith('.')]
+    if len(files) != 1 or files[0].is_symlink() or not files[0].is_file():
+        raise frameio_layout.LayoutRefused('expected exactly one staged original')
+    if files[0].stat().st_size != f['bytes']:
+        raise frameio_layout.LayoutRefused('staged original size differs from the pinned size')
+    return files[0]
+
+
+def lay_out():
+    """Place verified staged originals of the configured projects in the Frame.io layout.
+
+    Runs on every loop pass and is idempotent. A refusal is recorded once per source
+    and never parks the cohort, blocks an import or changes the staged original.
+    """
+    if LAYOUT is None or not volume_ok():
+        return
+    done = LEDGER.setdefault('layout', {})
+    changed = False
+    for c in LEDGER['cohorts']:
+        if c['state'] not in ('staged', 'importing', 'imported', 'published', 'publish_blocked'):
+            continue
+        for f in c['files']:
+            name = LAYOUT_PROJECTS.get(f.get('project'))
+            if name is None or f['id'] in done:
+                continue
+            rec = {'cohort': c['cohort'], 'at': utc()}
+            try:
+                staged = staged_original(f)
+                rel, hidden = frameio_layout.relative_path(
+                    name, c['folder'], f['name'], staged.name
+                )
+                rec.update(
+                    state=frameio_layout.place(LAYOUT_ROOT, rel, staged),
+                    path=str(rel),
+                    original_basename=staged.name,
+                    hidden_extension=hidden,
+                )
+            except frameio_layout.LayoutRefused as e:
+                rec.update(state='refused', reason=str(e)[:300])
+            except OSError as e:
+                # A volume or permission problem is transient; retry on the next pass.
+                log('layout_deferred', source_id=f['id'], error_type=type(e).__name__)
+                continue
+            done[f['id']] = rec
+            log('layout_' + rec['state'], source_id=f['id'], cohort=c['cohort'])
+            changed = True
+    if changed:
+        save('layout')
 
 
 def build_cfg(c):
@@ -1119,6 +1194,7 @@ def main():
     save('started')
     try:
         while True:
+            lay_out()
             for c in LEDGER['cohorts']:
                 if c['state'] == 'imported':
                     publish(c)
