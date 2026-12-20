@@ -162,7 +162,7 @@ class IdleCacheTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         for key, value in dict(
-            BASE=Path(directory.name),
+            BASE=Path(directory.name).resolve(),
             probe=self.probe,
             host_reading=lambda: self.reading,
             legacy_build_running=lambda: self.busy,
@@ -171,8 +171,14 @@ class IdleCacheTest(unittest.TestCase):
             change.start()
             self.addCleanup(change.stop)
 
+        home = patch.object(Path, "home", return_value=watch.BASE)
+        home.start()
+        self.addCleanup(home.stop)
+
     def probe(self, args, timeout=8):
         self.calls.append(args)
+        if "--version" in args:
+            return getattr(self, "uv_version", "uv 0.11.8 (Homebrew)")
         if "ps" in args:
             return self.active
         if "du" in args:
@@ -264,6 +270,56 @@ class IdleCacheTest(unittest.TestCase):
                 "unexpected",
             ):
                 self.assertFalse(watch.old_build_record(value), value)
+
+    def test_second_uv_cache_independent_and_only_prunes_tagged_directories(self):
+        home = watch.BASE
+        target = home / "Library/Application Support/Claude/uv-runtime/cache"
+        target.mkdir(parents=True)
+        (target / "wheels-v6").mkdir()
+        marker = target / "CACHEDIR.TAG"
+        with patch.object(Path, "home", return_value=home):
+            marker.write_bytes(b"other")
+            self.tick()
+            self.assertFalse(any(str(target) in cmd for cmd in self.calls))
+            marker.write_bytes(b"Signature: 8a477f597d28d172789f06886806bc55")
+            self.tick()
+            (command,) = [c for c in self.calls if str(target) in c]
+            self.assertIn("--ci", command)
+            self.assertIn("--offline", command)
+            self.assertEqual(self.state["last_claude_uv_cache_at"], 100000)
+            self.assertEqual(self.state["last_cache_maintenance_at"], 99999)
+            self.tick(100900)
+            self.assertFalse(any(str(target) in c for c in self.calls))
+            self.reading["free_gib"] = 29
+            self.tick(122000)
+            (command,) = [c for c in self.calls if str(target) in c]
+            self.assertNotIn("--ci", command)
+
+    def test_claude_prune_skips_version_and_layout_drift(self):
+        cache = watch.BASE / "Library/Application Support/Claude/uv-runtime/cache"
+        cache.mkdir(parents=True)
+        (cache / "CACHEDIR.TAG").write_bytes(b"Signature: 8a477f597d28d172789f06886806bc55")
+        (cache / "wheels-v6").mkdir()
+        for self.uv_version in (None, "uv 0.11.80 (Homebrew)", "uv 0.12.0 (Homebrew)"):
+            self.tick()
+            self.assertFalse(any(str(cache) in cmd for cmd in self.calls))
+        self.uv_version = "uv 0.11.8 (Homebrew)"
+        (cache / "wheels-v7").mkdir()
+        self.tick()
+        self.assertFalse(any(str(cache) in cmd for cmd in self.calls))
+        self.assertNotIn("last_claude_uv_cache_at", self.state)
+
+    def test_no_uv_prune_through_symlinks(self):
+        home = watch.BASE
+        target = home / "elsewhere"
+        target.mkdir()
+        (target / "CACHEDIR.TAG").write_bytes(b"Signature: 8a477f597d28d172789f06886806bc55")
+        (home / ".cache").symlink_to(home)
+        (home / "uv").symlink_to(target)
+        with patch.object(Path, "home", return_value=home):
+            self.state.clear()
+            self.tick()
+            self.assertFalse(any("--cache-dir" in cmd for cmd in self.calls))
 
     def test_busy_or_healthy(self):
         for update in (dict(free_gib=36), dict(memory_pressure=2), dict(load_per_cpu=0.8)):
