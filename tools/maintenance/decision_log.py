@@ -13,6 +13,7 @@ import re
 import runpy
 import sys
 import unicodedata
+from collections import Counter
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -445,13 +446,19 @@ def _request(api, method, url, body=None):
     return json.loads(r["response"])
 
 
-def _native(api, doc_id, *, require_title=True):
+def _native(api, doc_id, *, require_title=True, guard_index=False, include_document=False):
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", doc_id):
         raise ValueError("invalid source")
     url = "https://docs.googleapis.com/v1/documents/" + doc_id
     d = _request(api, "GET", url + "?includeTabsContent=true")
     tab, current = native_body(d, doc_id, require_title=require_title)
-    return url, d["revisionId"], tab, current
+    if guard_index and any(
+        day(line) and any("#heading=" in x.get("url", "") for x in links)
+        for line, _, links in _paragraphs(d["tabs"][0])
+    ):
+        raise ValueError("linked entries require owner index binding")
+    result = (url, d["revisionId"], tab, current)
+    return (*result, d) if include_document else result
 
 
 class Unconfirmed(RuntimeError):
@@ -611,7 +618,9 @@ def capture(
         record("pending")
     guarded = previous not in (None, "pending", "local_hold", "authorized_retry")
     try:
-        snapshot = _native(api, doc_id, require_title=False)
+        snapshot = _native(
+            api, doc_id, require_title=False, guard_index=not getattr(owner, "index_pin", None)
+        )
         _, rev, tab, body = snapshot
         if tab != binding["tab"]:
             raise ValueError("changed tab")
@@ -623,6 +632,16 @@ def capture(
             raise ValueError("changed_during_read")
         if not body.startswith("Decision Log\n"):
             raise ValueError("invalid body")
+        if getattr(owner, "index_pin", None) is not None:
+            proposal = _index_capture(api, doc_id, snapshot, owner, entry, today)
+            if not guarded or (
+                previous == "needs_reconciliation"
+                and item.get("index", {}).get("action") == "preserve_original_with_owner"
+            ):
+                record("needs_reconciliation", index=proposal)
+            return dict(
+                outcome="held_for_owner", index=proposal, live_mutations=0, capacity=measured
+            )
         # Existing entries still need verification even if the log is full.
         plan = capture_plan(body, event, today, actor)
         if plan is None:
@@ -748,6 +767,299 @@ def retire_preserved(api, doc_id, archive_id, rules_id, pins, today, *, apply=Fa
     return _commit(api, doc_id, snapshot, edits)
 
 
+def _doc(api, fid):
+    return _request(
+        api, "GET", "https://docs.googleapis.com/v1/documents/" + fid + "?includeTabsContent=true"
+    )
+
+
+def _link_spans(tab):
+    # Equal text and equal URLs can still conceal a moved link.
+    spans = []
+    cursor = 1
+    for part in tab["documentTab"]["body"]["content"]:
+        for element in part.get("paragraph", {}).get("elements", []):
+            run = element["textRun"]
+            end = cursor + units(run["content"])
+            link = run.get("textStyle", {}).get("link")
+            if link is not None:
+                if spans and spans[-1][1:] == [cursor, link]:
+                    spans[-1][1] = end
+                else:
+                    spans.append([cursor, end, link])
+            cursor = end
+    return spans
+
+
+def _paragraphs(tab):
+    """Keep native links separate from visible text. Coalesce adjacent styled runs only."""
+    for part in tab["documentTab"]["body"]["content"]:
+        if "paragraph" not in part:
+            continue
+        p = part["paragraph"]
+        pieces = []
+        links = []
+        previous = None
+        for element in p["elements"]:
+            run = element["textRun"]
+            link = run.get("textStyle", {}).get("link")
+            pieces.append(run["content"])
+            if link is not None and run["content"].strip() and link != previous:
+                links.append(link)
+            previous = link
+        yield "".join(pieces), p.get("paragraphStyle", {}).get("headingId"), links
+
+
+def _locked_index_source(api, pin):
+    fid, version, digest = pin
+    if (
+        not re.fullmatch(r"[a-zA-Z0-9_-]+", fid)
+        or not version.isdecimal()
+        or not re.fullmatch(r"[a-f0-9]{64}", digest)
+    ):
+        raise ValueError("bad index pin")
+
+    def check():
+        data = _request(
+            api,
+            "GET",
+            DRIVE
+            + fid
+            + "?supportsAllDrives=true&fields=id,version,trashed,mimeType,contentRestrictions(readOnly)",
+        )
+        if (
+            data.get("id") != fid
+            or data.get("version") != version
+            or data.get("trashed") is not False
+            or data.get("mimeType") != "application/vnd.google-apps.document"
+            or not any(x.get("readOnly") is True for x in data.get("contentRestrictions", []))
+        ):
+            raise ValueError("archive version or lock changed")
+
+    check()
+    doc = _doc(api, fid)
+    tab_id, body = native_body(doc, fid, editable=False)
+    exported = _export(api, fid)
+    check()
+    if sha(exported) != digest or not _same_body(body, exported):
+        raise ValueError("unverified searchable archive")
+    if not re.fullmatch(r"[\w.-]+", tab_id):
+        raise ValueError("bad archive tab")
+    return doc["tabs"][0], exported
+
+
+def _source_sections(tab, fid):
+    # Include even noncanonical dated paragraphs as review candidates. A day
+    # boundary supplies an address only, never a retirement or authority decision.
+    rows = list(_paragraphs(tab))
+    headings = [h for _, h, _ in rows if h]
+    if len(set(headings)) != len(headings):
+        raise ValueError("ambiguous archive headings")
+    offsets = boundaries([t for t, _, _ in rows])
+    exported = boundaries([t.replace("\n", "\r\n") for t, _, _ in rows])
+    exported[-1] -= 2
+    dates = [i for i, (t, _, _) in enumerate(rows) if day(t)]
+    if not dates:
+        raise ValueError("no dated source")
+    base = f"https://docs.google.com/document/d/{fid}/edit"
+    for i, end in zip(dates, dates[1:] + [len(rows)]):
+        title, h, _ = rows[i]
+        body = "".join(t for t, _, _ in rows[i:end])
+        if h and not re.fullmatch(r"[\w.-]+", h):
+            raise ValueError("bad archive heading")
+        yield dict(
+            date=day(title).isoformat(),
+            heading=h,
+            url=f"{base}?tab={tab['tabProperties']['tabId']}#heading={h}" if h else None,
+            native_range=[offsets[i] + 1, offsets[end] + 1],
+            export_range=[exported[i], exported[end]],
+            digest=sha(body),
+            review_boundary=not bool(ENTRY.match(title)),
+            supersession_review=bool(
+                re.search(r"\b(?:supersed\w*|replac\w*|overrid\w*|rescind\w*)\b", body, re.I)
+            ),
+        )
+
+
+def _review_tab(doc, fid, tab_id):
+    # Do not concatenate sibling tabs or silently use tab zero.
+    def walk(tabs):
+        for node in tabs:
+            yield node
+            yield from walk(node.get("childTabs", []))
+
+    selected = [t for t in walk(doc["tabs"]) if t["tabProperties"]["tabId"] == tab_id]
+    if len(selected) != 1:
+        raise ValueError("index tab missing or ambiguous")
+    tab = selected[0]
+    _, body = native_body(
+        dict(documentId=doc["documentId"], tabs=[tab]), fid, editable=False, require_title=False
+    )
+    return tab, body
+
+
+def _target(link, fid, tab):
+    base = f"https://docs.google.com/document/d/{fid}/edit"
+    url = link.get("url", "")
+    if not isinstance(url, str):
+        return None
+    prefix, _, h = url.partition("#heading=")
+    if prefix not in (base, base + "?tab=" + tab) or not re.fullmatch(r"[\w.-]+", h):
+        return None
+    return h
+
+
+def _index_report(source, pin, draft, today, current, *, details=False):
+    archive, frozen = source
+    tab, body = draft
+    fid, version, digest = pin
+    archive_tab = archive["tabProperties"]["tabId"]
+    floor = today - timedelta(days=30)
+    entries = list(_source_sections(archive, fid))
+    recent = [s for s in entries if floor <= date.fromisoformat(s["date"]) <= today]
+    known = {s["heading"]: s for s in entries if s["heading"]}
+    refs = {}
+    flags = []
+    rows = list(_paragraphs(tab))
+    for n, (line, _, links) in enumerate(rows, 1):
+        if not line.strip():
+            continue
+        when = day(line)
+        targets = [_target(x, fid, archive_tab) for x in links]
+        if not when and not links:
+            if refs:
+                flags.append([n, "unclassified_index_text"])
+            continue
+        if len(targets) != 1 or targets[0] not in known:
+            flags.append([n, "missing_or_invalid_target" if len(targets) < 2 else "multiple_links"])
+            continue
+        h = targets[0]
+        date_value = known[h]["date"]
+        if (
+            not when
+            or when.isoformat() != date_value
+            or not line[DATE.match(line).end() :].strip(" .,:-•\n")
+        ):
+            flags.append([n, "verify_date_and_decision"])
+            continue
+        if not floor <= when <= today:
+            flags.append([n, "preserve_authority_before_window_change"])
+        refs.setdefault(h, []).append(n)
+    counts = Counter(s["digest"] for s in entries)
+    for s in recent:
+        matches = refs.get(s["heading"], [])
+        s["rows"] = matches
+        s["row_digests"] = [sha(rows[n - 1][0]) for n in matches]
+        s["repeat_source"] = counts[s["digest"]] > 1
+        s["action"] = (
+            "restore_anchor"
+            if not s["heading"]
+            else "review_missing"
+            if not matches
+            else "review_duplicate"
+            if len(matches) > 1
+            else "keep_link"
+        )
+    missing = [s for s in recent if not s["rows"]]
+    duplicates = [s for s in recent if len(s["rows"]) > 1]
+    delta = list(changes(frozen, current))
+    # Compare in the coordinate system of the pinned export. An insertion
+    # exactly between clauses marks both neighbors for review.
+    edits = [edit["archive_range"] for edit in delta]
+    for s in entries:
+        a, b = s["export_range"]
+        s["source_changed"] = any(
+            left < b and right > a or left == right and a <= left <= b for left, right in edits
+        )
+        if s["source_changed"] and s.get("action") == "keep_link":
+            s["action"] = "review_changed_source"
+    index_units = units(body[:-1].replace("\n", "\r\n"))
+    result = dict(
+        archive_version=version,
+        archive_sha256=digest,
+        first_retained_day=floor.isoformat(),
+        recent_candidates=len(recent),
+        older_review=sum(date.fromisoformat(s["date"]) < floor for s in entries),
+        future_review=sum(date.fromisoformat(s["date"]) > today for s in entries),
+        boundary_review=sum(s["review_boundary"] for s in recent),
+        supersession_review=sum(s["supersession_review"] for s in recent),
+        repeat_source_review=sum(s["repeat_source"] for s in recent),
+        missing=len(missing),
+        duplicate_targets=len(duplicates),
+        matched_once=len(recent) - len(missing) - len(duplicates),
+        row_exceptions=len(flags),
+        examples=flags[:8],
+        index_native_units=units(body),
+        index_export_estimate=index_units,
+        index_over_target=index_units > ACTIVE_LIMIT,
+        source_export_units=units(frozen),
+        source_delta_count=len(delta),
+        changed_sections=sum(s["source_changed"] for s in entries),
+        changed_recent=sum(s["source_changed"] for s in recent),
+        source_delta=delta if details else delta[:8],
+        index_sha256=sha(json.dumps(rows, sort_keys=True)),
+        coverage_sha256=sha(json.dumps(recent, sort_keys=True)),
+        next_action="review_delta_with_source_owner" if delta else "review_links_and_authority",
+        cutover_authorized=False,
+        live_mutations=0,
+    )
+    if details:
+        result.update(
+            candidates=recent,
+            row_findings=flags,
+            older_changes=[
+                s for s in entries if s["source_changed"] and date.fromisoformat(s["date"]) < floor
+            ],
+        )
+    return result
+
+
+def _index_capture(api, doc_id, snapshot, owner, entry, today):
+    """Return a proposal to the same receipt. Never write either document or settle by link."""
+    pin = owner.index_pin
+    if pin[0] == doc_id:
+        raise ValueError("cannot self-archive")
+    archive, _ = _locked_index_source(api, pin)
+    native = "".join(t for t, _, _ in _paragraphs(archive))
+    matches = [s for s in _source_sections(archive, pin[0]) if s["digest"] == sha(entry)]
+    if not matches:
+        source_line = normalize(entry.splitlines()[3])
+        action = (
+            "reconcile_existing"
+            if any(normalize(line) == source_line for line in native.splitlines())
+            else "preserve_original_with_owner"
+        )
+        return dict(action=action)
+    if len(matches) != 1 or not matches[0]["url"] or not _exact_once(native, entry):
+        raise ValueError("ambiguous preserved source")
+    original = matches[0]
+    d = _doc(api, doc_id)
+    tab, body = native_body(d, doc_id)
+    if (d["revisionId"], tab, body) != snapshot[1:]:
+        raise ValueError("changed_during_read")
+    references = [
+        line
+        for line, _, links in _paragraphs(d["tabs"][0])
+        for link in links
+        if _target(link, pin[0], archive["tabProperties"]["tabId"]) == original["heading"]
+    ]
+    held = bool(references or entry in body or normalize(entry.splitlines()[3]) in normalize(body))
+    return dict(
+        action="reconcile_existing" if held else "review_link",
+        url=original["url"],
+        source_sha256=original["digest"],
+        archive_version=pin[1],
+        link_count=len(references),
+        as_of=today.isoformat(),
+    )
+
+
+class VersionDrift(ValueError):
+    def __init__(self, labels):
+        super().__init__("changed_during_read")
+        self.labels = labels
+
+
 def weekly(
     api,
     archive_id,
@@ -760,8 +1072,20 @@ def weekly(
     retire=False,
     preview=False,
     held_sources=(),
+    index_pin=None,
+    index_tab=None,
+    index_details=False,
 ):
     """Read each complete export between two matching source-version sets."""
+    if (index_pin is not None or index_tab is not None or index_details) and (
+        not index_pin
+        or len(index_pin) != 3
+        or not index_tab
+        or preview
+        or retire
+        or index_pin[0] in (log_id, archive_id, rulebook_id, review_id)
+    ):
+        raise ValueError("index check requires independent pinned read-only sources")
     if held_sources and (retire or preview):
         raise ValueError("held source inspection is read-only")
     if preview and retire:
@@ -807,7 +1131,7 @@ def weekly(
     # Native indices and Drive exports use different line endings. Do not
     # infer one from the other or allow the inspection view to become a writer.
     try:
-        _, _, _, live = _native(api, log_id, require_title=False)
+        _, _, _, live, live_doc = _native(api, log_id, require_title=False, include_document=True)
     except Exception as exc:
         # A version-stable Drive export still supplies an independent signal.
         # Never substitute its size for native indices or allow retirement.
@@ -815,8 +1139,36 @@ def weekly(
             "list_paragraph" if isinstance(exc, UnsupportedList) else "native_unavailable"
         )
         live = None
-    if versions() != start:
-        raise ValueError("changed_during_read")
+    index_result = None
+    if index_pin and live is not None:
+        try:
+            source = _locked_index_source(api, index_pin)
+            draft = _review_tab(_doc(api, review_id), review_id, index_tab)
+            index_result = _index_report(
+                source, index_pin, draft, today, current, details=index_details
+            )
+
+            preserved = _link_spans(source[0])
+            index_result["original_link_count"] = len(preserved)
+            index_result["original_links_match"] = preserved == _link_spans(live_doc["tabs"][0])
+            if not index_result["original_links_match"]:
+                index_result["next_action"] = "review_original_link_changes"
+        except Exception:
+            # Never print provider text or drop the independent capacity warning.
+            index_result = {
+                "error": "verify_locked_source_and_index_tab",
+                "cutover_authorized": False,
+                "live_mutations": 0,
+            }
+    end = versions()
+    if end != start:
+        raise VersionDrift(
+            [
+                label
+                for label, fid in zip(("live", "archive", "rulebook", "review"), targets)
+                if start[fid] != end[fid]
+            ]
+        )
     versions_read = dict(zip(("live", "archive", "rulebook", "review"), start.values()))
     if live is None:
         measured = dict(
@@ -850,8 +1202,15 @@ def weekly(
         report = inspect_log(current, frozen, rules, today)
     except ValueError as exc:
         held = UnsafeInspection(str(exc), measured, versions_read)
+        if index_result is not None:
+            held.report["index"] = index_result
         held.report["held_sources"] = references
         raise held from None
+    if index_result is not None:
+        report["index"] = index_result
+        report["review"].append("verify_index_and_authority")
+        if "error" in index_result:
+            report.update(complete=False, error="index_held")
     report["capacity"] = measured
     report["held_sources"] = references
     if not measured["export_matches_body"]:
@@ -922,6 +1281,18 @@ def main():
         default=[],
         help="Existing receipt reference only. Count mentions without replay.",
     )
+    parser.add_argument(
+        "--index-source",
+        nargs=3,
+        metavar=("ID", "VERSION", "SHA256"),
+        help="Pinned, locked searchable original",
+    )
+    parser.add_argument("--index-tab", help="Exact review tab, read only")
+    parser.add_argument(
+        "--index-details",
+        action="store_true",
+        help="Include heading URLs, ranges and fingerprints without source text",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--preview-retirement",
@@ -947,7 +1318,23 @@ def main():
             retire=args.retire_preserved,
             preview=args.preview_retirement,
             held_sources=args.held_source,
+            index_pin=args.index_source,
+            index_tab=args.index_tab,
+            index_details=args.index_details,
         )
+    except VersionDrift as exc:
+        print(
+            json.dumps(
+                dict(
+                    error="changed_during_read",
+                    changed=exc.labels,
+                    next_action="discard_and_refresh_reads",
+                    complete=False,
+                    live_mutations=0,
+                )
+            )
+        )
+        return 1
     except UnsafeInspection as exc:
         print(json.dumps(exc.report, sort_keys=True))
         return 1
@@ -959,7 +1346,7 @@ def main():
         print(json.dumps(dict(error=type(exc).__name__, complete=False, live_mutations=0)))
         return 1
     print(json.dumps(report, sort_keys=True))
-    return 0
+    return 1 if report.get("complete") is False else 0
 
 
 if __name__ == "__main__":
