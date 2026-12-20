@@ -452,10 +452,7 @@ def _native(api, doc_id, *, require_title=True, guard_index=False, include_docum
     url = "https://docs.googleapis.com/v1/documents/" + doc_id
     d = _request(api, "GET", url + "?includeTabsContent=true")
     tab, current = native_body(d, doc_id, require_title=require_title)
-    if guard_index and any(
-        day(line) and any("#heading=" in x.get("url", "") for x in links)
-        for line, _, links in _paragraphs(d["tabs"][0])
-    ):
+    if guard_index and _linked_rows(d["tabs"][0], doc_id):
         raise ValueError("linked entries require owner index binding")
     result = (url, d["revisionId"], tab, current)
     return (*result, d) if include_document else result
@@ -618,9 +615,14 @@ def capture(
         record("pending")
     guarded = previous not in (None, "pending", "local_hold", "authorized_retry")
     try:
-        snapshot = _native(
-            api, doc_id, require_title=False, guard_index=not getattr(owner, "index_pin", None)
-        )
+        pin = getattr(owner, "index_pin", None)
+        if pin is not None and (
+            not isinstance(pin, (tuple, list))
+            or len(pin) != 3
+            or not all(isinstance(v, str) and v for v in pin)
+        ):
+            raise ValueError("invalid owner index pin")
+        snapshot = _native(api, doc_id, require_title=False, guard_index=pin is None)
         _, rev, tab, body = snapshot
         if tab != binding["tab"]:
             raise ValueError("changed tab")
@@ -632,8 +634,8 @@ def capture(
             raise ValueError("changed_during_read")
         if not body.startswith("Decision Log\n"):
             raise ValueError("invalid body")
-        if getattr(owner, "index_pin", None) is not None:
-            proposal = _index_capture(api, doc_id, snapshot, owner, entry, today)
+        if pin is not None:
+            proposal = _index_capture(api, doc_id, snapshot, tuple(pin), entry, today)
             if not guarded or (
                 previous == "needs_reconciliation"
                 and item.get("index", {}).get("action") == "preserve_original_with_owner"
@@ -773,13 +775,46 @@ def _doc(api, fid):
     )
 
 
+def _linked_rows(tab, doc_id):
+    # A policy citation inside a full entry is not an index. Require a
+    # self-contained dated row linked throughout to a different document.
+    rows = [p["paragraph"] for p in tab["documentTab"]["body"]["content"] if "paragraph" in p]
+    following = ""
+    for p in reversed(rows):
+        runs = [e["textRun"] for e in p["elements"]]
+        text = "".join(t["content"] for t in runs).strip()
+        if not text:
+            continue
+        if day(text) and (not following or day(following) or _GROUP.fullmatch(following)):
+            urls = {
+                r.get("textStyle", {}).get("link", {}).get("url", "")
+                for r in runs
+                if r["content"].strip()
+            }
+            if len(urls) == 1:
+                match = re.fullmatch(
+                    r"https://docs\.google\.com/document/d/([\w-]+)/edit(?:\?tab=[\w.-]+)?#heading=[\w.-]+",
+                    urls.pop(),
+                )
+                if match and match[1] != doc_id:
+                    return True
+        following = text
+    return False
+
+
 def _link_spans(tab):
-    # Equal text and equal URLs can still conceal a moved link.
-    spans = []
-    cursor = 1
+    # Compare relative UTF-16 positions in identical, aligned paragraphs.
+    lines = []
+    links = {}
     for part in tab["documentTab"]["body"]["content"]:
-        for element in part.get("paragraph", {}).get("elements", []):
+        if "paragraph" not in part:
+            continue
+        cursor = 0
+        spans = []
+        text = []
+        for element in part["paragraph"]["elements"]:
             run = element["textRun"]
+            text.append(run["content"])
             end = cursor + units(run["content"])
             link = run.get("textStyle", {}).get("link")
             if link is not None:
@@ -788,7 +823,21 @@ def _link_spans(tab):
                 else:
                     spans.append([cursor, end, link])
             cursor = end
-    return spans
+        if spans:
+            links[len(lines)] = spans
+        lines.append("".join(text))
+    return lines, links
+
+
+def _compare_links(before, after):
+    a, old = _link_spans(before)
+    b, new = _link_spans(after)
+    mapped = {}
+    for i, j, size in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+        for n in range(size):
+            if i + n in old:
+                mapped[j + n] = old[i + n]
+    return sum(map(len, old.values())), len(mapped) == len(old) and mapped == new
 
 
 def _paragraphs(tab):
@@ -848,6 +897,14 @@ def _locked_index_source(api, pin):
     return doc["tabs"][0], exported
 
 
+_EMBEDDED = re.compile(r"(?<=\w)(?:" + "|".join(MONTHS) + r") \d{1,2}, 20\d\d\. \S")
+_GROUP = re.compile(
+    r"^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (?:"
+    + "|".join(MONTHS)
+    + r") \d{1,2}$"
+)
+
+
 def _source_sections(tab, fid):
     # Include even noncanonical dated paragraphs as review candidates. A day
     # boundary supplies an address only, never a retirement or authority decision.
@@ -862,13 +919,14 @@ def _source_sections(tab, fid):
     if not dates:
         raise ValueError("no dated source")
     base = f"https://docs.google.com/document/d/{fid}/edit"
-    for i, end in zip(dates, dates[1:] + [len(rows)]):
+
+    def section(i, end, when):
         title, h, _ = rows[i]
         body = "".join(t for t, _, _ in rows[i:end])
         if h and not re.fullmatch(r"[\w.-]+", h):
             raise ValueError("bad archive heading")
-        yield dict(
-            date=day(title).isoformat(),
+        return dict(
+            date=when.isoformat(),
             heading=h,
             url=f"{base}?tab={tab['tabProperties']['tabId']}#heading={h}" if h else None,
             native_range=[offsets[i] + 1, offsets[end] + 1],
@@ -879,6 +937,27 @@ def _source_sections(tab, fid):
                 re.search(r"\b(?:supersed\w*|replac\w*|overrid\w*|rescind\w*)\b", body, re.I)
             ),
         )
+
+    for i, end in zip(dates, dates[1:] + [len(rows)]):
+        when = day(rows[i][0])
+        parent = section(i, end, when)
+        yield parent
+        # An inserted heading may interrupt a sentence. Keep the entire
+        # enclosing span intact. Its marker points into that same context.
+        for j in range(i + 1, end):
+            text, heading, _ = rows[j]
+            match = _EMBEDDED.search(text)
+            short = text.startswith(f"{MONTHS[when.month - 1]} {when.day} clarification")
+            if not (match or short):
+                continue
+            start = match.start() if match else 0
+            point = section(j, end, day(text[start:]) if match else when)
+            point.update(
+                marker_index=offsets[j] + 1 + units(text[:start]),
+                context_range=parent["native_range"],
+                review_boundary=True,
+            )
+            yield point
 
 
 def _review_tab(doc, fid, tab_id):
@@ -921,12 +1000,31 @@ def _index_report(source, pin, draft, today, current, *, details=False):
     refs = {}
     flags = []
     rows = list(_paragraphs(tab))
-    for n, (line, _, links) in enumerate(rows, 1):
+    for n, (line, label, links) in enumerate(rows, 1):
         if not line.strip():
             continue
         when = day(line)
         targets = [_target(x, fid, archive_tab) for x in links]
+        if not refs and not any(targets):
+            # A cover count and document navigation are not decisions.
+            if (
+                when
+                and re.fullmatch(r".+?\s+•\s+Review copy\s+•\s+\d+ linked entries", line.strip())
+                and not links
+            ):
+                continue
+            if (
+                not when
+                and len(links) == 1
+                and re.fullmatch(
+                    r"https://docs\.google\.com/document/d/[\w-]+/edit(?:\?tab=[\w.-]+)?",
+                    links[0].get("url", ""),
+                )
+            ):
+                continue
         if not when and not links:
+            if label and _GROUP.fullmatch(line.strip()):
+                continue
             if refs:
                 flags.append([n, "unclassified_index_text"])
             continue
@@ -958,6 +1056,8 @@ def _index_report(source, pin, draft, today, current, *, details=False):
             if not matches
             else "review_duplicate"
             if len(matches) > 1
+            else "review_boundary"
+            if s["review_boundary"]
             else "keep_link"
         )
     missing = [s for s in recent if not s["rows"]]
@@ -982,6 +1082,7 @@ def _index_report(source, pin, draft, today, current, *, details=False):
         older_review=sum(date.fromisoformat(s["date"]) < floor for s in entries),
         future_review=sum(date.fromisoformat(s["date"]) > today for s in entries),
         boundary_review=sum(s["review_boundary"] for s in recent),
+        interleaved_review=sum("context_range" in s for s in recent),
         supersession_review=sum(s["supersession_review"] for s in recent),
         repeat_source_review=sum(s["repeat_source"] for s in recent),
         missing=len(missing),
@@ -1014,40 +1115,44 @@ def _index_report(source, pin, draft, today, current, *, details=False):
     return result
 
 
-def _index_capture(api, doc_id, snapshot, owner, entry, today):
+def _index_capture(api, doc_id, snapshot, pin, entry, today):
     """Return a proposal to the same receipt. Never write either document or settle by link."""
-    pin = owner.index_pin
     if pin[0] == doc_id:
         raise ValueError("cannot self-archive")
     archive, _ = _locked_index_source(api, pin)
     native = "".join(t for t, _, _ in _paragraphs(archive))
     matches = [s for s in _source_sections(archive, pin[0]) if s["digest"] == sha(entry)]
-    if not matches:
-        source_line = normalize(entry.splitlines()[3])
-        action = (
-            "reconcile_existing"
-            if any(normalize(line) == source_line for line in native.splitlines())
-            else "preserve_original_with_owner"
-        )
-        return dict(action=action)
-    if len(matches) != 1 or not matches[0]["url"] or not _exact_once(native, entry):
-        raise ValueError("ambiguous preserved source")
-    original = matches[0]
     d = _doc(api, doc_id)
     tab, body = native_body(d, doc_id)
     if (d["revisionId"], tab, body) != snapshot[1:]:
         raise ValueError("changed_during_read")
+    source_line = normalize(entry.splitlines()[3])
+
+    def has_source(text):
+        return any(normalize(line) == source_line for line in text.splitlines())
+
+    if not matches:
+        return dict(
+            action="reconcile_existing"
+            if has_source(native) or has_source(body)
+            else "preserve_original_with_owner"
+        )
+    if len(matches) != 1 or not matches[0]["url"] or not _exact_once(native, entry):
+        raise ValueError("ambiguous preserved source")
+    original = matches[0]
     references = [
         line
         for line, _, links in _paragraphs(d["tabs"][0])
         for link in links
         if _target(link, pin[0], archive["tabProperties"]["tabId"]) == original["heading"]
     ]
-    held = bool(references or entry in body or normalize(entry.splitlines()[3]) in normalize(body))
+    held = bool(references or has_source(body))
     return dict(
         action="reconcile_existing" if held else "review_link",
         url=original["url"],
         source_sha256=original["digest"],
+        native_range=original["native_range"],
+        export_range=original["export_range"],
         archive_version=pin[1],
         link_count=len(references),
         as_of=today.isoformat(),
@@ -1148,10 +1253,10 @@ def weekly(
                 source, index_pin, draft, today, current, details=index_details
             )
 
-            preserved = _link_spans(source[0])
-            index_result["original_link_count"] = len(preserved)
-            index_result["original_links_match"] = preserved == _link_spans(live_doc["tabs"][0])
-            if not index_result["original_links_match"]:
+            count, same = _compare_links(source[0], live_doc["tabs"][0])
+            index_result["original_link_count"] = count
+            index_result["original_links_match"] = same
+            if not same and not index_result["source_delta_count"]:
                 index_result["next_action"] = "review_original_link_changes"
         except Exception:
             # Never print provider text or drop the independent capacity warning.

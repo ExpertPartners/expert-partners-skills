@@ -291,3 +291,81 @@ class IndexTests(unittest.TestCase):
             api.check()
         self.assertIn("live", conflict.exception.labels)
         self.assertNotIn("preserved", conflict.exception.labels)
+
+    def test_embedded_source_and_same_day_clarification_are_additional_pointers(self):
+        api = Job()
+        text = (
+            TITLE + "December 14, 2026. Preserve all clauses\n"
+            "December 14 clarification. Preserve this, too\n"
+            "A reference to December 14, 2026. Background only\n"
+            "Before 🧭insertionDecember 14, 2026. An independent decision\n"
+            "Keep the original continuation.\n"
+        )
+        api.original = styled(DOC, text, {1: "h.one", 2: "h.two", 3: "h.ref", 4: "h.three"})
+        api.body[DOC] = api.body["active"] = text
+        api.pin[2] = dl.sha(exported(text))
+        api.draft = styled(
+            "review",
+            "December 14, 2026  •  Review copy  •  3 linked entries\nOriginal\nMonday, December 14\n"
+            + ROW * 3,
+            {2: "h.group"},
+            {1: BASE.split("#")[0], 3: LINK, 4: SECOND, 5: BASE + "h.three"},
+        )
+        r = api.check(index_details=True)["index"]
+        self.assertEqual((r["matched_once"], r["row_exceptions"]), (3, 0))
+        self.assertEqual(r["interleaved_review"], 2)
+        parent, short, embedded = r["candidates"]
+        self.assertEqual(parent["digest"], dl.sha(text[len(TITLE) :]))
+        self.assertEqual(short["context_range"], parent["native_range"])
+        self.assertEqual(
+            embedded["marker_index"], 1 + dl.units(text[: text.index("December 14, 2026. An")])
+        )
+        self.assertEqual(embedded["action"], "review_boundary")
+        api.draft = styled("review", ROW, links={0: LINK})
+        self.assertEqual(api.check()["index"]["missing"], 2)
+
+    def test_live_receipt_without_frozen_original_is_never_reproposed(self):
+        api = Job()
+        api.recovery.index_pin = api.pin
+        event = {**EVENT, "source": "Another team item"}
+        api.body["active"] = TITLE + dl.entry_text(event, DAY, EVENT["founder"])
+        result = submit(api, event)
+        self.assertEqual(result["index"], {"action": "reconcile_existing"})
+        self.assertEqual(result["live_mutations"], 0)
+        self.assertFalse(api.writes)
+
+    def test_multiline_policy_citation_does_not_block_capture(self):
+        class Policy(Adapter):
+            def __call__(self, q):
+                reply = super().__call__(q)
+                if "/documents/active?" in q["url"]:
+                    d = json.loads(reply["response"])
+                    rows = d["tabs"][0]["documentTab"]["body"]["content"]
+                    rows[-2]["paragraph"]["elements"][0]["textRun"]["textStyle"] = {
+                        "link": {"url": LINK}
+                    }
+                    reply["response"] = json.dumps(d)
+                return reply
+
+        api = Policy(TITLE + NEXT + "Supporting policy text.\n")
+        self.assertEqual(submit(api)["outcome"], "readback")
+        self.assertEqual(len(api.writes), 1)
+
+    def test_link_projection_survives_front_insert_but_detects_a_changed_target(self):
+        before = styled(DOC, BODY, links={2: LINK})["tabs"][0]
+        after = styled("active", TITLE + ROW + BODY[len(TITLE) :], links={3: LINK})["tabs"][0]
+        self.assertEqual(dl._compare_links(before, after), (1, True))
+        after["documentTab"]["body"]["content"][4]["paragraph"]["elements"][0]["textRun"][
+            "textStyle"
+        ]["link"]["url"] = SECOND
+        self.assertEqual(dl._compare_links(before, after), (1, False))
+
+    def test_malformed_owner_binding_holds_original(self):
+        for pin in ([], (), "", ["x", "2", None], "abc"):
+            api = Job()
+            api.recovery.index_pin = pin
+            with self.assertRaisesRegex(ValueError, "owner index pin"):
+                submit(api)
+            item = api.recovery.read(dl.sha(dl.normalize(EVENT["source"])))
+            self.assertEqual((item["entry"], item["state"]), (NEW, "local_hold"))
+            self.assertFalse(api.writes)
