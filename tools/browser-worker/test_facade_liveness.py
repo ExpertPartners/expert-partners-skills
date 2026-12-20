@@ -39,16 +39,24 @@ def call(name, arguments):
 r.call=call
 # No real allocation occurs. Shutdown still closes its own control listener.
 r.finish=lambda job: None
-idle = None if sys.argv[4] == 'default' else float(sys.argv[4])
+r.tools=lambda: {"tools":[{"name":"fixture"}]}
+park = sys.argv[4] == "standby"
+if park:
+    from pathlib import Path
+    with (Path(sys.argv[2]) / "starts").open("a") as f:
+        f.write("x")
+idle = 30 if park else None if sys.argv[4] == 'default' else float(sys.argv[4])
 if idle is None:
     # Run the facade clock 1000x fast so the real default limit, whatever it is, passes.
     import time as _time, types
     b.time = types.SimpleNamespace(**{k: getattr(_time, k) for k in dir(_time) if not k.startswith('_')})
     b.time.monotonic = lambda: _time.monotonic() * 1000
-b.serve(r, **({} if idle is None else {'idle_seconds': idle}), poll_seconds=0.02)
+b.serve(r, **({} if idle is None else {'idle_seconds': idle}), poll_seconds=0.02, standby=(0.15, sys.argv) if park else None)
 """
+        fixture = Path(root.name) / "fixture.py"
+        fixture.write_text(script)
         proc = subprocess.Popen(
-            [sys.executable, "-c", script, str(SCRIPTS), root.name, str(hook), str(idle)],
+            [sys.executable, str(fixture), str(SCRIPTS), root.name, str(hook), str(idle)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -82,6 +90,41 @@ b.serve(r, **({} if idle is None else {'idle_seconds': idle}), poll_seconds=0.02
         ready, _, _ = select.select([proc.stdout], [], [], 2)
         self.assertTrue(ready, "facade did not answer")
         self.assertIn("result", json.loads(proc.stdout.readline()))
+
+    def test_discovery_standby_keeps_pipes_and_never_parks_an_allocated_job(self):
+        proc, root = self.launch("standby")
+        self.send(proc, "initialize")
+        self.send(proc, "tools/list")
+        time.sleep(0.5)
+        self.assertEqual((root / "starts").read_text(), "x")
+        self.send(proc, "tools/list")
+        self.assertEqual((root / "starts").read_text(), "xx")
+        self.send(proc, "tools/call", "start")
+        time.sleep(0.5)
+        self.send(proc, "ping")
+        self.assertTrue(list(root.glob("*.sock")))
+        self.send(proc, "tools/call", "finish")
+        time.sleep(0.5)
+        self.send(proc, "ping")
+        self.assertEqual((root / "starts").read_text(), "xx")
+        proc.stdin.close()
+        self.assertEqual(proc.wait(timeout=3), 0)
+
+    def test_standby_preserves_partial_request_and_handles_eof(self):
+        proc, root = self.launch("standby")
+        self.send(proc, "initialize")
+        proc.stdin.write(b'{"jsonrpc":"2.0",')
+        proc.stdin.flush()
+        time.sleep(0.5)
+        proc.stdin.write(b'"id":7,"method":"ping"}\n')
+        proc.stdin.flush()
+        self.assertTrue(select.select([proc.stdout], [], [], 3)[0])
+        self.assertEqual(json.loads(proc.stdout.readline())["id"], 7)
+        self.assertEqual((root / "starts").read_text(), "x")
+        time.sleep(0.5)
+        proc.stdin.close()
+        self.assertEqual(proc.wait(timeout=3), 0)
+        self.assertEqual((root / "starts").read_text(), "xx")
 
     def test_stdio_eof_exits_without_waiting_for_idle_timeout(self):
         proc, root = self.launch(idle=30)

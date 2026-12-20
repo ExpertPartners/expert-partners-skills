@@ -2491,7 +2491,20 @@ class Route:
 FACADE_IDLE_SECONDS = None
 
 
-def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
+# The waiting interpreter never reads a byte. Keep the same PID and stdio,
+# then enter the original route on input (including EOF) with full validation.
+# No inventory, browser state or requests are passed in argv or written to disk.
+_WAIT_INPUT = """import os, select, sys
+select.select([0], [], [])
+os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
+"""
+
+
+def wait_for_input(argv):
+    os.execv(sys.executable, [sys.executable, "-I", "-S", "-c", _WAIT_INPUT, *argv])
+
+
+def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1, standby=None):
     output_lock = threading.Lock()
     workers = set()
     workers_lock = threading.Lock()
@@ -2578,7 +2591,23 @@ def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
             if b"\n" not in buffer:
                 readable, _, _ = select.select([fd], [], [], poll_seconds)
                 if not readable:
+                    if (
+                        standby is not None
+                        and not busy
+                        and not buffer
+                        and not disconnected.is_set()
+                        and time.monotonic() - idle_since >= standby[0]
+                        and not route.jobs
+                        and route.idle_without_jobs()
+                    ):
+                        try:
+                            wait_for_input(standby[1])
+                        except OSError:
+                            # Keep serving if the optional memory saving path is unavailable.
+                            standby = None
                     continue
+                if standby is not None:
+                    idle_since = time.monotonic()
                 chunk = os.read(fd, 65536)
                 if not chunk:
                     break
@@ -2603,6 +2632,10 @@ def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
                     }
                 )
                 continue
+            # Even a failed or pending job can own lifecycle state. Once any
+            # tool call arrives, this process keeps its normal lifetime.
+            if message.get("method") == "tools/call":
+                standby = None
             worker = threading.Thread(target=handle, args=(message,))
             with workers_lock:
                 workers.add(worker)
@@ -2618,6 +2651,7 @@ def serve(route, idle_seconds=FACADE_IDLE_SECONDS, poll_seconds=1):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--idle-standby", action="store_true")
     parser.add_argument("--inspect-selection", action="store_true")
     parser.add_argument(
         "--diagnose-failed",
@@ -2653,7 +2687,7 @@ def main():
             raise SystemExit(0)
 
         signal.signal(signal.SIGTERM, terminate)
-        serve(route)
+        serve(route, standby=(60, sys.argv) if args.idle_standby else None)
     except Exception as error:
         if args.inspect_selection:
             code = (
