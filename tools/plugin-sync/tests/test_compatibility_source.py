@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest import mock
+from test_local_sync import Machine
 
 
 HERE = Path(__file__).resolve().parents[1]
@@ -23,6 +24,7 @@ class CompatibilitySource(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
+        self.fixture = Machine(temporary.name)
         self.home = Path(temporary.name).resolve()
         self.root = self.home / ".claude/plugins/marketplaces/expert-partners"
         self.old = self.home / ".agents/skills/expert-partners-skills"
@@ -66,7 +68,10 @@ class CompatibilitySource(unittest.TestCase):
 
     def git(self, root, *args):
         return subprocess.check_output(
-            ["git", "-C", str(root), *args], stderr=subprocess.PIPE, text=True
+            ["git", "-C", str(root), *args],
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.fixture.git_env,
         ).strip()
 
     def commit(self, message):
@@ -107,6 +112,16 @@ class CompatibilitySource(unittest.TestCase):
         self.assertEqual(personal.read_text(), "personal")
         self.assertEqual(settings.read_text(), "unchanged")
         self.assertEqual(self.reconcile()["checkout"]["before"], self.head)
+
+    def test_existing_configured_source_location_is_supported(self):
+        configured = self.home / "Developer/company skills"
+        configured.parent.mkdir()
+        self.root.rename(configured)
+        self.root = configured
+        self.assertEqual(self.reconcile()["checkout"]["after"], self.head)
+        self.assertEqual(
+            (self.old / self.doctrine).read_bytes(), (self.root / self.doctrine).read_bytes()
+        )
 
     def test_dirty_untracked_wrong_branch_origin_symlink_and_divergence_refuse(self):
         cases = ("dirty", "untracked", "branch", "origin", "divergence", "symlink")

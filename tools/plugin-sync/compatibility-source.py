@@ -36,9 +36,9 @@ def clean(root: Path) -> None:
         raise ValueError(f"local work in {root}; left unchanged")
 
 
-def validate_source(root: Path, home: Path, commit: str) -> None:
-    if root != home / ".claude/plugins/marketplaces/expert-partners" or root.resolve() != root:
-        raise ValueError("expected the existing marketplace source checkout")
+def validate_source(root: Path, commit: str) -> None:
+    if root.resolve() != root or not (root / ".git").is_dir():
+        raise ValueError("expected a regular marketplace source checkout")
     if git(root, "remote", "get-url", "origin") not in ORIGINS:
         raise ValueError("unexpected source origin")
     if git(root, "rev-parse", "HEAD") != commit or git(root, "rev-parse", "origin/main") != commit:
@@ -75,7 +75,7 @@ def reconcile(root: Path, home: Path, commit: str) -> dict[str, Any]:
     candidates = sorted(trash.glob("*/canon-sync-protocol/SKILL.md"))
     if not os.path.lexists(old) and not candidates:
         return {"state": "not_present", "commit": commit}
-    validate_source(root, home, commit)
+    validate_source(root, commit)
     result: dict[str, Any] = {
         "state": "current",
         "commit": commit,
