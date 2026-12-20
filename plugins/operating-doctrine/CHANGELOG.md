@@ -1,3 +1,6 @@
+## 3.27.6 - 2026-12-20
+
+Allow the M2 to release unused browser worker memory while preserving connected clients and active jobs.
 ## 3.27.5 - 2026-12-19
 
 Browser jobs now require the signed-in user's sole Chrome main process to match the selected data root. Chrome processes owned by other users can continue running independently.
