@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+from typing import Any
 
 
 ORIGINS = {
@@ -18,7 +19,7 @@ ORIGINS = {
 RETIRED_CANON_SHA256 = "a53fa14958c4a9aef994c78e96eff42601e776ca14153cb44535ce5bcb2f8f25"
 
 
-def git(root, *args):
+def git(root: Path, *args: str) -> str:
     return (
         subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.PIPE, timeout=90)
         .decode()
@@ -26,16 +27,16 @@ def git(root, *args):
     )
 
 
-def regular_path(path):
+def regular_path(path: Path) -> bool:
     return path.resolve() == path and path.is_file()
 
 
-def clean(root):
+def clean(root: Path) -> None:
     if git(root, "status", "--porcelain", "--untracked-files=all"):
         raise ValueError(f"local work in {root}; left unchanged")
 
 
-def validate_source(root, home, commit):
+def validate_source(root: Path, home: Path, commit: str) -> None:
     if root != home / ".claude/plugins/marketplaces/expert-partners" or root.resolve() != root:
         raise ValueError("expected the existing marketplace source checkout")
     if git(root, "remote", "get-url", "origin") not in ORIGINS:
@@ -68,14 +69,20 @@ def validate_source(root, home, commit):
         raise ValueError("doctrine release manifests disagree")
 
 
-def reconcile(root, home, commit):
+def reconcile(root: Path, home: Path, commit: str) -> dict[str, Any]:
     old = home / ".agents/skills/expert-partners-skills"
     trash = home / ".agents/skills/.trash"
     candidates = sorted(trash.glob("*/canon-sync-protocol/SKILL.md"))
     if not os.path.lexists(old) and not candidates:
         return {"state": "not_present", "commit": commit}
     validate_source(root, home, commit)
-    result = {"state": "current", "commit": commit, "retired": [], "attention": [], "backups": []}
+    result: dict[str, Any] = {
+        "state": "current",
+        "commit": commit,
+        "retired": [],
+        "attention": [],
+        "backups": [],
+    }
     if os.path.lexists(old):
         if old.resolve() != old or not (old / ".git").is_dir():
             raise ValueError("compatibility root is not the original regular checkout")
@@ -123,7 +130,7 @@ def reconcile(root, home, commit):
     return result
 
 
-def main(root, home, commit):
+def main(root: Path, home: Path, commit: str) -> int:
     state = home / "Library/Application Support/plugin-sync"
     state.mkdir(parents=True, exist_ok=True)
     with (state / "compatibility-source.lock").open("a") as lock:
