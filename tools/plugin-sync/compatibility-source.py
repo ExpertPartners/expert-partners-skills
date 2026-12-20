@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -12,10 +13,11 @@ import tempfile
 from typing import Any
 
 
-ORIGINS = {
-    "https://github.com/ExpertPartners/expert-partners-skills.git",
-    "git@github.com:ExpertPartners/expert-partners-skills.git",
-}
+ORIGIN = re.compile(
+    r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+    r"ExpertPartners/expert-partners-skills(?:\.git)?/?",
+    re.IGNORECASE,
+)
 RETIRED_CANON_SHA256 = "a53fa14958c4a9aef994c78e96eff42601e776ca14153cb44535ce5bcb2f8f25"
 
 
@@ -39,7 +41,7 @@ def clean(root: Path) -> None:
 def validate_source(root: Path, commit: str) -> None:
     if root.resolve() != root or not (root / ".git").is_dir():
         raise ValueError("expected a regular marketplace source checkout")
-    if git(root, "remote", "get-url", "origin") not in ORIGINS:
+    if not ORIGIN.fullmatch(git(root, "remote", "get-url", "origin")):
         raise ValueError("unexpected source origin")
     if git(root, "rev-parse", "HEAD") != commit or git(root, "rev-parse", "origin/main") != commit:
         raise ValueError("source is not the pinned published commit")
@@ -86,15 +88,15 @@ def reconcile(root: Path, home: Path, commit: str) -> dict[str, Any]:
     if os.path.lexists(old):
         if old.resolve() != old or not (old / ".git").is_dir():
             raise ValueError("compatibility root is not the original regular checkout")
-        if git(old, "remote", "get-url", "origin") not in ORIGINS:
+        if not ORIGIN.fullmatch(git(old, "remote", "get-url", "origin")):
             raise ValueError("unexpected compatibility origin")
         if git(old, "symbolic-ref", "--short", "HEAD") != "main":
             raise ValueError("compatibility checkout is not on main")
         clean(old)
         before = git(old, "rev-parse", "HEAD")
         if before != commit:
-            git(root, "merge-base", "--is-ancestor", before, commit)
             git(old, "fetch", "--quiet", "--no-tags", "origin", commit)
+            git(old, "merge-base", "--is-ancestor", before, commit)
             clean(old)
             if git(old, "rev-parse", "HEAD") != before:
                 raise ValueError("compatibility checkout moved during validation")

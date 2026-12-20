@@ -312,7 +312,7 @@ class Machine:
     def take_calls(self):
         if not self.calls.exists():
             return []
-        rows = [json.loads(l) for l in self.calls.read_text().splitlines()]
+        rows = [json.loads(line) for line in self.calls.read_text().splitlines()]
         self.calls.unlink()
         return rows
 
@@ -541,6 +541,18 @@ class Discovery(Base):
 
 
 class Delivery(Base):
+    def test_compatibility_failure_does_not_stop_native_delivery(self):
+        trash = self.m.home / ".agents/skills/.trash/personal/canon-sync-protocol/SKILL.md"
+        trash.parent.mkdir(parents=True)
+        trash.write_text("personal procedure")
+        for surface in ("claude-code", "codex"):
+            result = self.m.sync(surface)
+            self.assertEqual(result.returncode, 0, self.m.log(surface))
+            self.assertEqual(self.m.receipt(f"{surface}-delivery.json")["status"], "ok")
+            self.assertEqual(self.m.receipt("compatibility-source.json")["state"], "failed")
+            self.assertIn("native delivery continues", self.m.log(surface))
+            self.assertEqual(trash.read_text(), "personal procedure")
+
     def test_compatibility_reconciliation_runs_before_both_quiet_returns(self):
         for surface in ("claude-code", "codex"):
             self.assertEqual(self.m.sync(surface).returncode, 0, self.m.log(surface))

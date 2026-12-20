@@ -183,7 +183,7 @@ else
 fi
 
 "$PY" "$HERE/compatibility-source.py" "$REPO" "$SOURCE_SHA" >>"$LOG" 2>&1 ||
-  { log "FAILED: compatibility skill source reconciliation"; exit 1; }
+  log "ATTENTION: compatibility skill source reconciliation, native delivery continues"
 
 # Reuse the existing source refresh. An unrelated Gemini repair must never stop Claude.
 if [[ -d "$HOME/.gemini/skills" ]]; then

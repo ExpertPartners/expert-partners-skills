@@ -199,8 +199,13 @@ for p in "${PLUGINS[@]}"; do
   fi
 done
 if [[ "$status" == 0 ]]; then
-  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  repo="$(cd "$here/../.." && pwd)"
-  python3 "$here/compatibility-source.py" "$repo" "$(git -C "$repo" rev-parse HEAD)" || status=1
+  here="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)' "${BASH_SOURCE[0]}")"
+  if [[ -f "$here/compatibility-source.py" ]]; then
+    repo="$(cd "$here/../.." && pwd)"
+    python3 "$here/compatibility-source.py" "$repo" "$(git -C "$repo" rev-parse HEAD)" ||
+      echo "factory-update: ATTENTION compatibility skill source reconciliation; native update completed" >&2
+  else
+    echo "factory-update: compatibility helper unavailable outside its checkout; native update completed" >&2
+  fi
 fi
 exit "$status"

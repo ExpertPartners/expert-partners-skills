@@ -185,7 +185,7 @@ else
 fi
 
 "$PY" "$HERE/compatibility-source.py" "$REPO" "$SOURCE_SHA" >>"$LOG" 2>&1 ||
-  { log "FAILED: compatibility skill source reconciliation"; exit 1; }
+  log "ATTENTION: compatibility skill source reconciliation, native delivery continues"
 
 CODEX="$(find_codex || true)"
 # An nvm install is a node script, so its own bin directory has to be on PATH.

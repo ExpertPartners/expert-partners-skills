@@ -64,8 +64,12 @@ and report `attention`; this is not a general trash sweep. Durable `restore.json
 records remain beside each archive even after later no-work runs. The shared
 `compatibility-source.json` receipt records source, old/new commits, archives and
 failures, serialized by an existing-state-directory file lock. A failure or
-attention result fails the invoking update rather than claiming current delivery.
-Actual effective loading still requires native runtime readback.
+attention result remains visible in that receipt and the invoking sync/update
+log, without stopping ordinary native plugin delivery. A standalone copy of
+`factory-update.sh` without its helper skips compatibility reconciliation with a
+note; symlink invocations resolve the packaged helper. Native delivery success
+does not imply compatibility reconciliation or effective loading, which still
+requires native runtime readback.
 
 `intake`, `new-project`, `session-home` and `verify-docs` were once deployed by hand into `~/.claude/skills` and `~/.agents/skills`. The same mounts also held `handoff`, `park`, `resume-work`, `session-audit`, `session-closeout` and `implement`. Their useful behavior now belongs to existing operating-doctrine owners rather than new standalone skills (`verify-docs` as part of `research-before-guessing`). The bounded `REQUIRES` table in the helper lists every required owner for each continuity helper. Plugin delivery cannot reach those old folders, so `legacy-skills.py` retires recognized old copies during the normal five-minute catch-up:
 

@@ -1,7 +1,6 @@
 import hashlib
 import importlib.util
 import json
-import os
 from pathlib import Path
 import runpy
 import shutil
@@ -122,6 +121,45 @@ class CompatibilitySource(unittest.TestCase):
         self.assertEqual(
             (self.old / self.doctrine).read_bytes(), (self.root / self.doctrine).read_bytes()
         )
+
+    def test_company_origin_spellings_are_supported(self):
+        for origin in (
+            "https://github.com/ExpertPartners/expert-partners-skills",
+            "https://github.com/ExpertPartners/expert-partners-skills.git/",
+            "ssh://git@github.com/ExpertPartners/expert-partners-skills.git",
+            "git@github.com:ExpertPartners/expert-partners-skills",
+        ):
+            with self.subTest(origin=origin):
+                self.git(self.root, "remote", "set-url", "origin", origin)
+                self.git(self.old, "remote", "set-url", "origin", origin)
+                self.assertEqual(self.reconcile()["checkout"]["after"], self.head)
+
+    def test_shallow_source_does_not_need_compatibility_history(self):
+        original = self.home / "history"
+        self.root.rename(original)
+        self.git(self.home, "clone", "-q", "--depth=1", original.as_uri(), str(self.root))
+        self.git(
+            self.root,
+            "remote",
+            "set-url",
+            "origin",
+            "https://github.com/ExpertPartners/expert-partners-skills.git",
+        )
+        with self.assertRaises(subprocess.SubprocessError):
+            self.git(self.root, "cat-file", "-e", self.before)
+        self.assertEqual(self.reconcile()["checkout"]["after"], self.head)
+
+    def test_company_origin_lookalikes_are_rejected(self):
+        for origin in (
+            "https://github.com.evil.example/ExpertPartners/expert-partners-skills.git",
+            "https://example.com/ExpertPartners/expert-partners-skills.git",
+            "https://github.com/Other/expert-partners-skills.git",
+        ):
+            with self.subTest(origin=origin):
+                self.git(self.root, "remote", "set-url", "origin", origin)
+                with self.assertRaisesRegex(ValueError, "unexpected source origin"):
+                    self.reconcile()
+                self.assertEqual(self.git(self.old, "rev-parse", "HEAD"), self.before)
 
     def test_dirty_untracked_wrong_branch_origin_symlink_and_divergence_refuse(self):
         cases = ("dirty", "untracked", "branch", "origin", "divergence", "symlink")

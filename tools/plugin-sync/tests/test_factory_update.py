@@ -92,6 +92,20 @@ class FactoryUpdateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("current release new222", result.stdout)
 
+    def test_symlink_and_standalone_copy_preserve_successful_native_update(self):
+        for copied in (False, True):
+            with self.subTest(copied=copied):
+                entry = self.home / ("copied-update.sh" if copied else "linked-update.sh")
+                if copied:
+                    entry.write_bytes(SCRIPT.read_bytes())
+                else:
+                    entry.symlink_to(SCRIPT)
+                result = subprocess.run(
+                    ["bash", str(entry)], env=self.env, capture_output=True, text=True
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("current release new222", result.stdout)
+
     def test_a_no_op_update_after_a_run_keeps_the_existing_alias(self):
         self.run_script()
         result = self.run_script(STUB_NOOP="1")
