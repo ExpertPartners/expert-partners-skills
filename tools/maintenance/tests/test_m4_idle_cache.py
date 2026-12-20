@@ -177,6 +177,8 @@ class IdleCacheTest(unittest.TestCase):
 
     def probe(self, args, timeout=8):
         self.calls.append(args)
+        if "--version" in args:
+            return getattr(self, "uv_version", "uv 0.11.8 (Homebrew)")
         if "ps" in args:
             return self.active
         if "du" in args:
@@ -273,6 +275,7 @@ class IdleCacheTest(unittest.TestCase):
         home = watch.BASE
         target = home / "Library/Application Support/Claude/uv-runtime/cache"
         target.mkdir(parents=True)
+        (target / "wheels-v6").mkdir()
         marker = target / "CACHEDIR.TAG"
         with patch.object(Path, "home", return_value=home):
             marker.write_bytes(b"other")
@@ -291,6 +294,20 @@ class IdleCacheTest(unittest.TestCase):
             self.tick(122000)
             (command,) = [c for c in self.calls if str(target) in c]
             self.assertNotIn("--ci", command)
+
+    def test_claude_prune_skips_version_and_layout_drift(self):
+        cache = watch.BASE / "Library/Application Support/Claude/uv-runtime/cache"
+        cache.mkdir(parents=True)
+        (cache / "CACHEDIR.TAG").write_bytes(b"Signature: 8a477f597d28d172789f06886806bc55")
+        (cache / "wheels-v6").mkdir()
+        for self.uv_version in (None, "uv 0.11.80 (Homebrew)", "uv 0.12.0 (Homebrew)"):
+            self.tick()
+            self.assertFalse(any(str(cache) in cmd for cmd in self.calls))
+        self.uv_version = "uv 0.11.8 (Homebrew)"
+        (cache / "wheels-v7").mkdir()
+        self.tick()
+        self.assertFalse(any(str(cache) in cmd for cmd in self.calls))
+        self.assertNotIn("last_claude_uv_cache_at", self.state)
 
     def test_no_uv_prune_through_symlinks(self):
         home = watch.BASE

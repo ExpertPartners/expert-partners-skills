@@ -448,6 +448,30 @@ def trim_idle_guest(now, state, limits):
             print(f"Idle build cache maintenance. M4 free space {before:.2f} to {after:.2f} GiB.")
 
 
+def claude_cache_matches(cache):
+    # Claude on this host uses Homebrew uv 0.11.8. An incompatible prune can
+    # treat another version's buckets as obsolete. Skip unfamiliar layouts.
+    if not (probe(["/opt/homebrew/bin/uv", "--version"]) or "").startswith("uv 0.11.8 "):
+        return False
+    known = {
+        ".gitignore",
+        ".lock",
+        "CACHEDIR.TAG",
+        "archive-v0",
+        "builds-v0",
+        "environments-v2",
+        "interpreter-v4",
+        "sdists-v9",
+        "simple-v21",
+        "wheels-v6",
+    }
+    entries = list(cache.iterdir())
+    return (
+        all(e.name in known and not e.is_symlink() for e in entries)
+        and (cache / "wheels-v6").is_dir()
+    )
+
+
 def maintain_idle_space(now, state, reading, warning, limits):
     if (
         reading["free_gib"] >= warning
@@ -475,6 +499,8 @@ def maintain_idle_space(now, state, reading, warning, limits):
                 if cache.resolve() != cache or marker.is_symlink() or not marker.is_file():
                     continue
                 if cache.stat().st_uid != os.getuid():
+                    continue
+                if key == "claude_uv_cache" and not claude_cache_matches(cache):
                     continue
                 with marker.open("rb") as handle:
                     if handle.read(43) != b"Signature: 8a477f597d28d172789f06886806bc55":
