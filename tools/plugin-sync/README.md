@@ -48,6 +48,29 @@ A delivery receipt shows what is installed on this Mac. Runtime use stays unveri
 
 ## Old user-tier copies
 
+The same normal sync/update entry points also run `compatibility-source.py`, before
+the Codex/Claude same-commit quiet return. It fast-forwards only the existing
+`~/.agents/skills/expert-partners-skills` company-origin checkout on clean `main`
+to the pinned published marketplace commit. It never creates or moves that
+checkout, resets it, changes its remote, or touches linked worktrees and branches.
+Local changes, untracked work, ignored-path collisions, divergence, symlinks, an unexpected origin,
+or unpublished source refuse reconciliation. Its existing Git history preserves
+the previous commit. No personal instructions, settings, hooks or trust are edited.
+
+One separately audited obsolete `canon-sync-protocol/SKILL.md` fingerprint under
+`.agents/skills/.trash/*` is archived with the existing verified private
+backup/restore primitive. All other bytes and symlink targets remain untouched
+and report `attention`; this is not a general trash sweep. Durable `restore.json`
+records remain beside each archive even after later no-work runs. The shared
+`compatibility-source.json` receipt records source, old/new commits, archives and
+failures, serialized by an existing-state-directory file lock. A failure or
+attention result remains visible in that receipt and the invoking sync/update
+log, without stopping ordinary native plugin delivery. A standalone copy of
+`factory-update.sh` without its helper skips compatibility reconciliation with a
+note; symlink invocations resolve the packaged helper. Native delivery success
+does not imply compatibility reconciliation or effective loading, which still
+requires native runtime readback.
+
 `intake`, `new-project`, `session-home` and `verify-docs` were once deployed by hand into `~/.claude/skills` and `~/.agents/skills`. The same mounts also held `handoff`, `park`, `resume-work`, `session-audit`, `session-closeout` and `implement`. Their useful behavior now belongs to existing operating-doctrine owners rather than new standalone skills (`verify-docs` as part of `research-before-guessing`). The bounded `REQUIRES` table in the helper lists every required owner for each continuity helper. Plugin delivery cannot reach those old folders, so `legacy-skills.py` retires recognized old copies during the normal five-minute catch-up:
 
 - **Only known copies.** An exact whole-file SHA256 from the twenty audited historical deployment variants works even in a shallow or recloned checkout. For the original four helpers only, a `SKILL.md` minus the verified skill-deploy DEPLOYED COPY header naming `skills/<name>/SKILL.md` may instead equal a version in this checkout's first-parent history. The six continuity helpers require an exact audited fingerprint; other platform variants remain unrecognized until audited. Names and headers alone never establish ownership. Unknown bytes and symlinks are left alone and reported as `attention`, never fully retired.
