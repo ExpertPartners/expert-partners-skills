@@ -169,6 +169,53 @@ def inspect_log(current, frozen, rules, today):
 # Shared by the weekly check and the existing native writer. Authority and the
 # initiating founder are established by the caller, never inferred from prose.
 ACTIVE_LIMIT = 150_000
+# Operational warning from observed native indexing, never a provider diagnosis.
+OBSERVED_END = 1_536_000
+
+
+def capacity(native, exported, insertion=""):
+    end = 1 + units(native)
+    projected = end + units(insertion)
+    projected_export = exported + units(insertion) + insertion.count("\n")
+    hold = projected_export > ACTIVE_LIMIT or projected >= OBSERVED_END
+    warn = projected_export >= ACTIVE_LIMIT * 9 // 10 or projected >= OBSERVED_END * 9 // 10
+    return dict(
+        native_units=end - 1,
+        native_end_index=end,
+        export_units=exported,
+        projected_end_index=projected,
+        projected_export_units=projected_export,
+        high_water=warn,
+        capacity_hold=hold,
+        next_action=(
+            "retain_source_and_review_preserved_authority"
+            if hold
+            else "review_capacity"
+            if warn
+            else "continue_checks"
+        ),
+    )
+
+
+class UnsafeInspection(ValueError):
+    def __init__(self, reason, measurements, versions):
+        super().__init__(reason)
+        self.report = dict(
+            error="inspection_held",
+            complete=False,
+            live_mutations=0,
+            capacity=measurements,
+            versions=versions,
+            next_action="preserve_source_and_reconcile_before_retry",
+        )
+
+
+class ProviderFailure(ValueError):
+    def __init__(self, status):
+        super().__init__("incomplete provider response")
+        self.status = status if type(status) is int and 100 <= status <= 599 else None
+
+
 ENTRY = re.compile(
     r"^(?:(?:" + "|".join(MONTHS) + r") \d{1,2}, 20\d{2}|20\d{2}-\d\d-\d\d)(?:[.,:]|\s[-–—|])\s*\S"
 )
@@ -308,6 +355,10 @@ def capture_plan(current, event, today, actor):
     return start, start, text
 
 
+class UnsupportedList(ValueError):
+    """Exported numbering is not part of a native text run."""
+
+
 def native_body(doc, expected_id, *, editable=True, require_title=True):
     """Refuse unsupported containers before creating a write request."""
     if doc.get("documentId") != expected_id or (editable and not doc.get("revisionId")):
@@ -317,6 +368,8 @@ def native_body(doc, expected_id, *, editable=True, require_title=True):
         raise ValueError("expected one leaf tab")
     tab = tabs[0]
     tab_id = tab["tabProperties"]["tabId"]
+    if not isinstance(tab_id, str) or not tab_id.strip():
+        raise ValueError("missing tab identity")
     parts = []
     offset = 1
     for part in tab["documentTab"]["body"]["content"]:
@@ -324,6 +377,8 @@ def native_body(doc, expected_id, *, editable=True, require_title=True):
             continue
         if "paragraph" not in part or part.get("startIndex") != offset:
             raise ValueError("non-contiguous native body")
+        if "bullet" in part["paragraph"]:
+            raise UnsupportedList("list paragraph requires review")
         for el in part["paragraph"]["elements"]:
             if "textRun" not in el or any(k.startswith("suggested") for k in el):
                 raise ValueError("unsupported content or pending suggestions")
@@ -386,17 +441,23 @@ def _request(api, method, url, body=None):
         payload["body"] = body
     r = api(payload)
     if r.get("status") != 200 or r.get("truncated") or not isinstance(r.get("response"), str):
-        raise ValueError("incomplete provider response")
+        raise ProviderFailure(r.get("status"))
     return json.loads(r["response"])
 
 
-def _native(api, doc_id):
+def _native(api, doc_id, *, require_title=True):
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", doc_id):
         raise ValueError("invalid source")
     url = "https://docs.googleapis.com/v1/documents/" + doc_id
     d = _request(api, "GET", url + "?includeTabsContent=true")
-    tab, current = native_body(d, doc_id)
+    tab, current = native_body(d, doc_id, require_title=require_title)
     return url, d["revisionId"], tab, current
+
+
+class Unconfirmed(RuntimeError):
+    def __init__(self, reason, status):
+        super().__init__(reason)
+        self.status = status
 
 
 def _commit(api, doc_id, snapshot, changes):
@@ -434,6 +495,7 @@ def _commit(api, doc_id, snapshot, changes):
     if not requests or after == before:
         return {"outcome": "unchanged", "live_mutations": 0, "digest": sha(before)}
     result = None
+    provider_status = None
     try:
         result = _request(
             api,
@@ -441,13 +503,17 @@ def _commit(api, doc_id, snapshot, changes):
             url + ":batchUpdate",
             {"requests": requests, "writeControl": {"requiredRevisionId": rev}},
         )
+    except ProviderFailure as exc:
+        provider_status = exc.status
     except Exception:
         # A lost reply can follow a successful write. Never replay it.
         pass
     try:
         _, new_rev, new_tab, observed = _native(api, doc_id)
     except Exception:
-        raise RuntimeError("unknown write outcome: reconcile before retry") from None
+        raise Unconfirmed(
+            "unknown write outcome: reconcile before retry", provider_status
+        ) from None
     if (
         observed != after
         or new_tab != tab
@@ -457,7 +523,7 @@ def _commit(api, doc_id, snapshot, changes):
             and result.get("writeControl", {}).get("requiredRevisionId") != new_rev
         )
     ):
-        raise RuntimeError("write not confirmed: reconcile before retry")
+        raise Unconfirmed("write not confirmed: reconcile before retry", provider_status)
     return {
         "outcome": "readback" if result is not None else "reconciled",
         "live_mutations": 1,
@@ -465,13 +531,164 @@ def _commit(api, doc_id, snapshot, changes):
     }
 
 
-def capture(api, doc_id, expected_revision, event, today, actor):
-    """Called only by the already authorized founder-facing writer."""
-    snapshot = _native(api, doc_id)
-    if snapshot[1] != expected_revision:
-        raise ValueError("changed_during_read")
-    plan = capture_plan(snapshot[3], event, today, actor)
-    return _commit(api, doc_id, snapshot, [plan] if plan else [])
+def _export(api, doc_id):
+    response = api({"method": "GET", "url": DRIVE + doc_id + "/export?mimeType=text%2Fplain"})
+    if (
+        response.get("status") != 200
+        or response.get("truncated")
+        or not isinstance(response.get("response"), str)
+    ):
+        raise ProviderFailure(response.get("status"))
+    return response["response"].removeprefix("\ufeff")
+
+
+def _same_body(body, export):
+    return export.replace("\r\n", "\n") == body[:-1]
+
+
+def _exact_once(body, entry):
+    # A quoted, partial or interleaved entry is not a standalone decision.
+    source = normalize(entry.splitlines()[3])
+    return (
+        body.count(entry) == 1
+        and sum(normalize(line) == source for line in body.splitlines()) == 1
+        and sum(body[a:b] == entry for _, a, b in frames(body)) == 1
+    )
+
+
+def capture(
+    api, doc_id, expected_revision, event, today, actor, *, recovery=None, check_only=False
+):
+    """Use the authorized writer's existing source receipt. No secondary queue.
+
+    read(key) returns the current item or None. replace(key, old, new) must
+    compare-and-set that same owner's durable item. Read after every transition.
+    A missing adapter or unavailable receipt stops the write. Only a new owner
+    authorization can release an uncertain attempt that is absent on readback.
+    """
+    entry = entry_text(event, today, actor)
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", doc_id):
+        raise ValueError("invalid source")
+    owner = recovery if recovery is not None else getattr(api, "recovery", None)
+    if owner is None:
+        raise ValueError("retain source with existing owner before capture")
+    if owner.document_id != doc_id:
+        raise ValueError("wrong owner document")
+    key = sha(normalize(event["source"]))
+    item = owner.read(key)
+    binding = dict(document=doc_id, entry=entry, tab=field(owner.tab_id))
+    if item is not None and (
+        not isinstance(item, dict) or any(item.get(k) != v for k, v in binding.items())
+    ):
+        raise ValueError("existing source requires reconciliation")
+    previous = item.get("state") if item is not None else None
+    if item is not None and previous not in {
+        "pending",
+        "authorized_retry",
+        "local_hold",
+        "attempting",
+        "unconfirmed",
+        "verified",
+        "needs_reconciliation",
+    }:
+        raise ValueError("unknown recovery state")
+    measured = None
+
+    def record(state, **evidence):
+        nonlocal item
+        if check_only:
+            return
+        updated = dict(item or {}, **binding, state=state, capacity=measured, **evidence)
+        if updated != item:
+            owner.replace(key, item, updated)
+            if owner.read(key) != updated:
+                raise RuntimeError("owner receipt unconfirmed: reconcile before retry")
+            item = updated
+
+    if item is None:
+        if check_only:
+            raise ValueError("missing owner receipt")
+        record("pending")
+    guarded = previous not in (None, "pending", "local_hold", "authorized_retry")
+    try:
+        snapshot = _native(api, doc_id, require_title=False)
+        _, rev, tab, body = snapshot
+        if tab != binding["tab"]:
+            raise ValueError("changed tab")
+        export = _export(api, doc_id)
+        measured = capacity(body, units(export), entry)
+        if not _same_body(body, export):
+            raise ValueError("native/export difference")
+        if rev != expected_revision:
+            raise ValueError("changed_during_read")
+        if not body.startswith("Decision Log\n"):
+            raise ValueError("invalid body")
+        # Existing entries still need verification even if the log is full.
+        plan = capture_plan(body, event, today, actor)
+        if plan is None:
+            if _exact_once(body, entry):
+                if _native(api, doc_id) != snapshot:
+                    raise ValueError("changed_during_read")
+                record("verified", digest=sha(body))
+                return dict(
+                    outcome="verified_existing",
+                    digest=sha(body),
+                    live_mutations=0,
+                    capacity=measured,
+                )
+            if not guarded:
+                record("needs_reconciliation")
+            return dict(outcome="needs_reconciliation", live_mutations=0, capacity=measured)
+        if previous == "verified":
+            raise ValueError("verified entry no longer present")
+        if check_only or guarded:
+            return dict(outcome="held_for_owner", live_mutations=0, capacity=measured)
+        if measured["capacity_hold"]:
+            raise ValueError("archive before capture")
+        a, b, _ = plan
+        if not _exact_once(body[:a] + entry + body[b:], entry):
+            raise ValueError("ambiguous entry")
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        if not guarded:
+            record(
+                "local_hold",
+                provider_status=getattr(exc, "status", None),
+                reason="list_paragraph"
+                if isinstance(exc, UnsupportedList)
+                else "provider_read"
+                if isinstance(exc, ProviderFailure)
+                else "capacity"
+                if measured and measured["capacity_hold"]
+                else "local_validation",
+            )
+        raise
+
+    # If killed between the POST and its reply, the next call is read-only.
+    record("attempting", preimage=sha(body))
+    try:
+        result = _commit(api, doc_id, snapshot, [plan])
+        export = _export(api, doc_id)
+        verified = _native(api, doc_id)
+        _, new_rev, new_tab, observed = verified
+        if not _same_body(observed, export) and sha(observed) == result["digest"]:
+            # Exports can lag the committed revision. Refresh only the reads.
+            export = _export(api, doc_id)
+            if _native(api, doc_id) != verified:
+                raise Unconfirmed("changed_during_read", None)
+        if (
+            new_tab != tab
+            or new_rev == rev
+            or sha(observed) != result["digest"]
+            or not _same_body(observed, export)
+            or not _exact_once(observed, entry)
+        ):
+            raise Unconfirmed("reconcile before retry", None)
+    except Exception as exc:
+        status = getattr(exc, "status", None)
+        record("unconfirmed", provider_status=status, preimage=sha(body))
+        raise Unconfirmed("write not confirmed: reconcile before retry", status) from None
+    record("verified", digest=result["digest"])
+    return dict(result, capacity=measured)
 
 
 def retire_preserved(api, doc_id, archive_id, rules_id, pins, today, *, apply=False):
@@ -532,9 +749,21 @@ def retire_preserved(api, doc_id, archive_id, rules_id, pins, today, *, apply=Fa
 
 
 def weekly(
-    api, archive_id, expected, today, log_id, rulebook_id, review_id, *, retire=False, preview=False
+    api,
+    archive_id,
+    expected,
+    today,
+    log_id,
+    rulebook_id,
+    review_id,
+    *,
+    retire=False,
+    preview=False,
+    held_sources=(),
 ):
     """Read each complete export between two matching source-version sets."""
+    if held_sources and (retire or preview):
+        raise ValueError("held source inspection is read-only")
     if preview and retire:
         raise ValueError("preview is read-only")
     targets = (log_id, archive_id, rulebook_id, review_id)
@@ -575,16 +804,65 @@ def weekly(
     current, frozen, rules, review = [
         read(fid, "/export?mimeType=text%2Fplain").removeprefix("\ufeff") for fid in targets
     ]
+    # Native indices and Drive exports use different line endings. Do not
+    # infer one from the other or allow the inspection view to become a writer.
+    try:
+        _, _, _, live = _native(api, log_id, require_title=False)
+    except Exception as exc:
+        # A version-stable Drive export still supplies an independent signal.
+        # Never substitute its size for native indices or allow retirement.
+        native_reason = (
+            "list_paragraph" if isinstance(exc, UnsupportedList) else "native_unavailable"
+        )
+        live = None
     if versions() != start:
         raise ValueError("changed_during_read")
-    if sha(frozen) != expected:
-        raise ValueError("archive digest mismatch")
-    report = inspect_log(current, frozen, rules, today)
+    versions_read = dict(zip(("live", "archive", "rulebook", "review"), start.values()))
+    if live is None:
+        measured = dict(
+            native_units=None,
+            native_end_index=None,
+            export_units=units(current),
+            high_water=units(current) >= ACTIVE_LIMIT * 9 // 10,
+            capacity_hold=True,
+            export_matches_body=None,
+            reason=native_reason,
+            next_action="restore_native_inspection",
+        )
+    else:
+        measured = capacity(live, units(current))
+        measured["export_matches_body"] = _same_body(live, current)
+    # Older receipts can predate structured capture. These counts are leads
+    # for the owning team only. Never release, infer absence or replay them.
+    references = {
+        sha(normalize(ref)): dict(
+            native_mentions=live.count(ref) if live is not None else None,
+            export_mentions=current.count(ref),
+            action="reconcile_with_owner",
+        )
+        for ref in map(field, held_sources)
+    }
+    try:
+        if sha(frozen) != expected:
+            raise ValueError("archive digest mismatch")
+        if live is None:
+            raise ValueError("native inspection unavailable")
+        report = inspect_log(current, frozen, rules, today)
+    except ValueError as exc:
+        held = UnsafeInspection(str(exc), measured, versions_read)
+        held.report["held_sources"] = references
+        raise held from None
+    report["capacity"] = measured
+    report["held_sources"] = references
+    if not measured["export_matches_body"]:
+        report["review"].append("reconcile_native_export_difference")
+    if measured["high_water"]:
+        report["review"].append("capacity_high_water")
     if report["title_offset_utf16"] and (preview or retire):
         raise ValueError("displaced title requires review")
     if report["retention"]["exact_duplicate_candidates"]:
         report["review"].append("verify_duplicate_candidates")
-    report["versions"] = dict(zip(("live", "archive", "rulebook", "review"), start.values()))
+    report["versions"] = versions_read
     # Pins are provenance, never proof of semantic coverage or permission to cut over.
     pins = set(review.splitlines())
     report["review_mentions_live_digest"] = report["source_sha256"] in pins
@@ -592,8 +870,15 @@ def weekly(
         report["review"].append("review_missing_current_digest")
     if expected not in pins:
         report["review"].append("review_missing_archive_digest")
+    report["maintenance_status"] = (
+        "review_required" if report["review"] or references else "inspected"
+    )
     if retire or preview:
-        if current != frozen or not report["review_mentions_live_digest"]:
+        if (
+            not measured["export_matches_body"]
+            or current != frozen
+            or not report["review_mentions_live_digest"]
+        ):
             raise ValueError("requires matching reviewed preimage")
 
         def native_hash(value):
@@ -631,6 +916,12 @@ def main():
     parser.add_argument("--archive-sha256", required=True)
     for kind in ("log", "review", "rulebook"):
         parser.add_argument("--" + kind + "-id", required=True)
+    parser.add_argument(
+        "--held-source",
+        action="append",
+        default=[],
+        help="Existing receipt reference only. Count mentions without replay.",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--preview-retirement",
@@ -655,7 +946,11 @@ def main():
             args.review_id,
             retire=args.retire_preserved,
             preview=args.preview_retirement,
+            held_sources=args.held_source,
         )
+    except UnsafeInspection as exc:
+        print(json.dumps(exc.report, sort_keys=True))
+        return 1
     except RuntimeError:
         print(json.dumps(dict(error="reconcile_before_retry", complete=False, live_mutations=None)))
         return 1

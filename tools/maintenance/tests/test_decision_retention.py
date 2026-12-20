@@ -53,10 +53,26 @@ def native(fid, text, rev):
     )
 
 
+class Receipts:
+    document_id = "active"
+    tab_id = "t.0"
+
+    def __init__(self):
+        self.items = {}
+
+    def read(self, key):
+        return deepcopy(self.items.get(key))
+
+    def replace(self, key, old, new):
+        assert self.read(key) == old
+        self.items[key] = deepcopy(new)
+
+
 class Adapter:
     def __init__(self, body=TITLE + NEW + OLD, rule=RULE):
         self.body = {"active": body, "frozen": body, "rules": rule}
         self.pins = {k: dict(version="1", native_sha256=dl.sha(v)) for k, v in self.body.items()}
+        self.recovery = Receipts()
         self.locked = True
         self.revision = "v1"
         self.writes = []
@@ -69,6 +85,10 @@ class Adapter:
     def __call__(self, q):
         url = q["url"]
         fid = url.split("?")[0].split("/")[-1].split(":")[0]
+        if "/export?" in url:
+            assert q["method"] == "GET"
+            text = self.body[url.split("/export")[0].split("/")[-1]]
+            return dict(status=200, response=text[:-1].replace("\n", "\r\n"))
         if q["method"] == "POST":
             assert fid == "active" and url.endswith(":batchUpdate")
             self.writes.append(q)

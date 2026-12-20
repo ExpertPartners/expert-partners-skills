@@ -36,6 +36,11 @@ class Drive:
         self.calls.append(req)
         assert req["method"] == "GET"
         url = req["url"]
+        if url.startswith("https://docs.googleapis.com/v1/documents/"):
+            from test_decision_retention import native
+
+            body = self.data[LOG].replace("\r\n", "\n") + "\n"
+            return dict(status=200, response=json.dumps(native(LOG, body, "r1")))
         assert url.startswith(dl.DRIVE)
         key = url[len(dl.DRIVE) :].split("/")[0].split("?")[0]
         if "/export?" in url:
@@ -65,7 +70,7 @@ class Lifecycle(unittest.TestCase):
         self.assertTrue(r["review_mentions_live_digest"])
         self.assertEqual(r["changed_ranges"], [])
         self.assertEqual(r["live_mutations"], 0)
-        self.assertEqual(len(api.calls), 12)
+        self.assertEqual(len(api.calls), 13)
         self.assertTrue(all(a["method"] == "GET" for a in api.calls))
 
     def test_recent_and_middle_insertions_are_detected_without_exposing_words(self):
