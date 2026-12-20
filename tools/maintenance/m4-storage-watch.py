@@ -463,32 +463,50 @@ def maintain_idle_space(now, state, reading, warning, limits):
         if legacy_build_running():
             return
         trim_idle_guest(now, state, limits)
-        if not maintenance_due(now, state, "cache_maintenance"):
-            return
-        current = host_reading()
-        if current["free_gib"] >= warning or current["memory_pressure"] != 1:
-            return
-        if current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"]) or legacy_build_running():
-            return
-        command = [
-            "/usr/bin/nice",
-            "-n",
-            "19",
-            "/opt/homebrew/bin/uv",
-            "cache",
-            "prune",
-            "--cache-dir",
-            str(Path.home() / ".cache/uv"),
-        ]
-        if current["free_gib"] < limits["host_gib"]:
-            command.append("--ci")
-        # uv owns its cache lock. Avoid repeated waits behind an active worker.
-        succeeded = probe(command, timeout=120) is not None
-        record_maintenance(now, state, "cache_maintenance", succeeded)
-        if succeeded:
-            print(
-                f'Package cache maintenance finished. M4 free space {host_reading()["free_gib"]:.1f} GiB.'
-            )
+        for key, relative in (
+            ("cache_maintenance", ".cache/uv"),
+            ("claude_uv_cache", "Library/Application Support/Claude/uv-runtime/cache"),
+        ):
+            if not maintenance_due(now, state, key):
+                continue
+            cache = Path.home() / relative
+            marker = cache / "CACHEDIR.TAG"
+            try:
+                if cache.resolve() != cache or marker.is_symlink() or not marker.is_file():
+                    continue
+                if cache.stat().st_uid != os.getuid():
+                    continue
+                with marker.open("rb") as handle:
+                    if handle.read(43) != b"Signature: 8a477f597d28d172789f06886806bc55":
+                        continue
+            except (OSError, RuntimeError):
+                continue
+            current = host_reading()
+            if current["free_gib"] >= warning or current["memory_pressure"] != 1:
+                return
+            if (
+                current["load_per_cpu"] >= min(0.60, limits["load_per_cpu"])
+                or legacy_build_running()
+            ):
+                return
+            command = [
+                "/usr/bin/nice",
+                "-n",
+                "19",
+                "/opt/homebrew/bin/uv",
+                "cache",
+                "prune",
+                "--offline",
+                "--cache-dir",
+                str(cache),
+            ]
+            if current["free_gib"] < limits["host_gib"]:
+                command.append("--ci")
+            # uv takes its own lock. A busy cache must not delay the other on retry.
+            succeeded = probe(command, timeout=120) is not None
+            record_maintenance(now, state, key, succeeded)
+            if succeeded:
+                print(f'{key} finished. M4 free space {host_reading()["free_gib"]:.1f} GiB.')
 
 
 def request_shutdown(signum, _frame):
