@@ -182,6 +182,9 @@ else
   [[ "$SOURCE_SHA" == "$PLUGIN_SYNC_REEXEC" ]] || { log "FAILED: checkout moved during the run"; exit 1; }
 fi
 
+"$PY" "$HERE/compatibility-source.py" "$REPO" "$SOURCE_SHA" >>"$LOG" 2>&1 ||
+  { log "FAILED: compatibility skill source reconciliation"; exit 1; }
+
 # Reuse the existing source refresh. An unrelated Gemini repair must never stop Claude.
 if [[ -d "$HOME/.gemini/skills" ]]; then
   "$PY" "$HERE/gemini-links.py" "$REPO" "$SOURCE_SHA" >>"$LOG" 2>&1 ||

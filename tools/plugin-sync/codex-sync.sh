@@ -184,6 +184,9 @@ else
   [[ "$SOURCE_SHA" == "$PLUGIN_SYNC_REEXEC" ]] || { log "FAILED: checkout moved during the run"; exit 1; }
 fi
 
+"$PY" "$HERE/compatibility-source.py" "$REPO" "$SOURCE_SHA" >>"$LOG" 2>&1 ||
+  { log "FAILED: compatibility skill source reconciliation"; exit 1; }
+
 CODEX="$(find_codex || true)"
 # An nvm install is a node script, so its own bin directory has to be on PATH.
 if [[ -n "$CODEX" ]]; then

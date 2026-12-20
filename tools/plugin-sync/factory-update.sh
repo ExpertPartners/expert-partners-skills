@@ -198,4 +198,9 @@ for p in "${PLUGINS[@]}"; do
     sync_private_launcher "$cur" || status=1
   fi
 done
+if [[ "$status" == 0 ]]; then
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  repo="$(cd "$here/../.." && pwd)"
+  python3 "$here/compatibility-source.py" "$repo" "$(git -C "$repo" rev-parse HEAD)" || status=1
+fi
 exit "$status"

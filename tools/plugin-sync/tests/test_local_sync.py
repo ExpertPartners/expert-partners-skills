@@ -6,6 +6,7 @@ Each fake Mac also has the ChatGPT app's codex and a Homebrew claude under a fak
 system root, where a real Mac keeps them. Those copies only record that they ran,
 and every test checks that none did: isolated tests name the fixture CLIs through
 CODEX_BIN and CLAUDE_BIN, and only the Discovery tests let the scripts search."""
+
 import json
 import os
 import plistlib
@@ -19,10 +20,20 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 MK = "expert-partners"
-LABELS = {"codex": "com.expertpartners.codex-plugin-sync",
-          "claude-code": "com.expertpartners.claude-code-plugin-sync"}
-SYNC_FILES = ["codex-sync.sh", "claude-code-sync.sh", "install.sh", "codex-skip.txt", "legacy-skills.py",
-              f"{LABELS['codex']}.plist", f"{LABELS['claude-code']}.plist"]
+LABELS = {
+    "codex": "com.expertpartners.codex-plugin-sync",
+    "claude-code": "com.expertpartners.claude-code-plugin-sync",
+}
+SYNC_FILES = [
+    "codex-sync.sh",
+    "claude-code-sync.sh",
+    "install.sh",
+    "codex-skip.txt",
+    "legacy-skills.py",
+    "compatibility-source.py",
+    f"{LABELS['codex']}.plist",
+    f"{LABELS['claude-code']}.plist",
+]
 
 # One stub plays both CLIs. It keeps the catalog it last refreshed and the installed
 # plugins in STUB_STATE, takes the upstream catalog from STUB_CATALOG, and appends each
@@ -195,9 +206,14 @@ class Machine:
         self.system = self.root / "system"
         self.real_calls = self.root / "real-cli-calls.txt"
         self.home.mkdir(parents=True)
-        self.git_env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
-                            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
-                            HOME=str(self.root))
+        self.git_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@example.com",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@example.com",
+            HOME=str(self.root),
+        )
         sh("git", "init", "-q", "--bare", "-b", "main", str(self.origin), env=self.git_env)
         sh("git", "init", "-q", "-b", "main", str(self.seed), env=self.git_env)
         (self.seed / "tools" / "plugin-sync").mkdir(parents=True)
@@ -205,7 +221,16 @@ class Machine:
             shutil.copy2(HERE / name, self.seed / "tools" / "plugin-sync" / name)
         self.publish({"a": "1.0.0", "b": "1.0.0", "c": "1.0.0"})
         self.checkout.parent.mkdir(parents=True, exist_ok=True)
-        sh("git", "clone", "-q", "-b", "main", str(self.origin), str(self.checkout), env=self.git_env)
+        sh(
+            "git",
+            "clone",
+            "-q",
+            "-b",
+            "main",
+            str(self.origin),
+            str(self.checkout),
+            env=self.git_env,
+        )
         write_exe(self.bin / "claude", STUB)
         write_exe(self.bin / "codex", STUB)
         write_exe(self.bin / "plutil", "#!/bin/sh\nexit 0\n")
@@ -217,10 +242,16 @@ class Machine:
 
     def publish(self, versions, script_patch=None, message="release"):
         """Merge a release into the fake GitHub main."""
-        mj = {"name": MK, "plugins": [{"name": n, "source": f"./plugins/{n}", "version": v}
-                                      for n, v in versions.items()]}
+        mj = {
+            "name": MK,
+            "plugins": [
+                {"name": n, "source": f"./plugins/{n}", "version": v} for n, v in versions.items()
+            ],
+        }
         (self.seed / ".claude-plugin").mkdir(exist_ok=True)
-        (self.seed / ".claude-plugin" / "marketplace.json").write_text(json.dumps(mj, indent=2) + "\n")
+        (self.seed / ".claude-plugin" / "marketplace.json").write_text(
+            json.dumps(mj, indent=2) + "\n"
+        )
         if script_patch:
             script_patch(self.seed / "tools" / "plugin-sync")
         sh("git", "add", "-A", cwd=self.seed, env=self.git_env)
@@ -230,21 +261,34 @@ class Machine:
         return sh("git", "rev-parse", "HEAD", cwd=self.seed).stdout.strip()
 
     def set_installed(self, plugins):
-        self.state.write_text(json.dumps({
-            "catalog": {"a": "1.0.0", "b": "1.0.0", "c": "1.0.0"},
-            "installed": {n: {"version": v, "enabled": e} for n, (v, e) in plugins.items()}}))
+        self.state.write_text(
+            json.dumps(
+                {
+                    "catalog": {"a": "1.0.0", "b": "1.0.0", "c": "1.0.0"},
+                    "installed": {n: {"version": v, "enabled": e} for n, (v, e) in plugins.items()},
+                }
+            )
+        )
 
     def installed(self):
         return json.loads(self.state.read_text())["installed"]
 
     def env(self, **extra):
-        env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin",
-               "STUB_STATE": str(self.state), "STUB_CATALOG": str(self.catalog),
-               "STUB_CHECKOUT": str(self.checkout),
-               "STUB_CALLS": str(self.calls), "STUB_LAUNCHCTL": str(self.root / "launchctl.txt"),
-               "GIT_CONFIG_GLOBAL": str(self.root / "gitconfig"), "LANG": "C",
-               "CLAUDE_BIN": str(self.bin / "claude"), "CODEX_BIN": str(self.bin / "codex"),
-               "PLUGIN_SYNC_SYSTEM_ROOT": str(self.system), "REAL_CLI_CALLS": str(self.real_calls)}
+        env = {
+            "HOME": str(self.home),
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "STUB_STATE": str(self.state),
+            "STUB_CATALOG": str(self.catalog),
+            "STUB_CHECKOUT": str(self.checkout),
+            "STUB_CALLS": str(self.calls),
+            "STUB_LAUNCHCTL": str(self.root / "launchctl.txt"),
+            "GIT_CONFIG_GLOBAL": str(self.root / "gitconfig"),
+            "LANG": "C",
+            "CLAUDE_BIN": str(self.bin / "claude"),
+            "CODEX_BIN": str(self.bin / "codex"),
+            "PLUGIN_SYNC_SYSTEM_ROOT": str(self.system),
+            "REAL_CLI_CALLS": str(self.real_calls),
+        }
         env.update(extra)
         return env
 
@@ -252,8 +296,18 @@ class Machine:
         return self.real_calls.read_text() if self.real_calls.exists() else ""
 
     def sync(self, surface, *args, cwd=None, **extra):
-        return subprocess.run(["/bin/bash", str(self.checkout / "tools" / "plugin-sync" / f"{surface}-sync.sh"), *args],
-                              cwd=cwd, env=self.env(**extra), capture_output=True, text=True, timeout=120)
+        return subprocess.run(
+            [
+                "/bin/bash",
+                str(self.checkout / "tools" / "plugin-sync" / f"{surface}-sync.sh"),
+                *args,
+            ],
+            cwd=cwd,
+            env=self.env(**extra),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
 
     def take_calls(self):
         if not self.calls.exists():
@@ -274,7 +328,9 @@ class Machine:
         return json.loads(p.read_text()) if p.exists() else None
 
     def log(self, surface):
-        logs = sorted((self.home / "Library" / "Logs" / "plugin-sync").glob(f"{surface}-sync-*.log"))
+        logs = sorted(
+            (self.home / "Library" / "Logs" / "plugin-sync").glob(f"{surface}-sync-*.log")
+        )
         return "".join(p.read_text() for p in logs)
 
 
@@ -304,9 +360,14 @@ class Templates(unittest.TestCase):
             d = plistlib.loads(raw.encode())
             self.assertEqual(d["Label"], label)
             self.assertIs(d["RunAtLoad"], True)
-            self.assertEqual(sorted(e["Minute"] for e in d["StartCalendarInterval"]), list(range(0, 60, 5)))
+            self.assertEqual(
+                sorted(e["Minute"] for e in d["StartCalendarInterval"]), list(range(0, 60, 5))
+            )
             self.assertTrue(all(set(e) == {"Minute"} for e in d["StartCalendarInterval"]))
-            self.assertEqual(d["ProgramArguments"], ["/bin/bash", f"@CHECKOUT@/tools/plugin-sync/{surface}-sync.sh"])
+            self.assertEqual(
+                d["ProgramArguments"],
+                ["/bin/bash", f"@CHECKOUT@/tools/plugin-sync/{surface}-sync.sh"],
+            )
             self.assertEqual(d["EnvironmentVariables"]["HOME"], "@HOME@")
             self.assertEqual(d["WorkingDirectory"], "@HOME@")
             for banned in ("allisongaddy", ".nvm", "v24", "|| true", "git pull", "Hour"):
@@ -331,52 +392,84 @@ class Install(unittest.TestCase):
         dest.mkdir(parents=True)
         old = dest / f"{LABELS['codex']}.plist"
         old.write_text("old daily plist\n")
-        r = subprocess.run(["/bin/bash", str(m.checkout / "tools" / "plugin-sync" / "install.sh")],
-                           env=m.env(), capture_output=True, text=True)
+        r = subprocess.run(
+            ["/bin/bash", str(m.checkout / "tools" / "plugin-sync" / "install.sh")],
+            env=m.env(),
+            capture_output=True,
+            text=True,
+        )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(f"codex binary: {m.bin / 'codex'}", r.stdout)
         self.assertIn(f"claude-code binary: {m.bin / 'claude'}", r.stdout)
         return m, dest, r
 
     def test_renders_for_either_home_and_checkout(self):
-        for user, rel in (("alpha", "Claude/projects/ExpertPartnersSkills"),
-                          ("beta two", "Developer/expert partners & skills")):
+        for user, rel in (
+            ("alpha", "Claude/projects/ExpertPartnersSkills"),
+            ("beta two", "Developer/expert partners & skills"),
+        ):
             with self.subTest(user=user):
                 m, dest, r = self.install(user, rel)
                 uid = os.getuid()
                 for surface, label in LABELS.items():
                     raw = (dest / f"{label}.plist").read_bytes()
                     d = plistlib.loads(raw)
-                    self.assertSamePath(d["ProgramArguments"][1], m.checkout / "tools" / "plugin-sync" / f"{surface}-sync.sh")
+                    self.assertSamePath(
+                        d["ProgramArguments"][1],
+                        m.checkout / "tools" / "plugin-sync" / f"{surface}-sync.sh",
+                    )
                     self.assertSamePath(d["WorkingDirectory"], m.home)
                     self.assertSamePath(d["EnvironmentVariables"]["HOME"], m.home)
                     for key in ("StandardOutPath", "StandardErrorPath"):
-                        self.assertSamePath(os.path.dirname(d[key]), m.home / "Library" / "Logs" / "plugin-sync")
+                        self.assertSamePath(
+                            os.path.dirname(d[key]), m.home / "Library" / "Logs" / "plugin-sync"
+                        )
                     self.assertNotIn(b"@HOME@", raw)
                     self.assertNotIn(b"@CHECKOUT@", raw)
                     self.assertNotIn(b"allisongaddy", raw)
                 prefix = f"bootstrap gui/{uid} "
-                booted = [os.path.realpath(c[len(prefix):])
-                          for c in (m.root / "launchctl.txt").read_text().splitlines() if c.startswith(prefix)]
+                booted = [
+                    os.path.realpath(c[len(prefix) :])
+                    for c in (m.root / "launchctl.txt").read_text().splitlines()
+                    if c.startswith(prefix)
+                ]
                 for label in LABELS.values():
                     self.assertIn(os.path.realpath(dest / f"{label}.plist"), booted)
                 self.assertFalse((dest / "com.expertpartners.plugin-drift-check.plist").exists())
                 backups = list(dest.glob(f"{LABELS['codex']}.plist.bak.*"))
                 self.assertEqual(len(backups), 1)
                 self.assertEqual(backups[0].read_text(), "old daily plist\n")
-                again = subprocess.run(["/bin/bash", str(m.checkout / "tools" / "plugin-sync" / "install.sh")],
-                                       env=m.env(), capture_output=True, text=True)
+                again = subprocess.run(
+                    ["/bin/bash", str(m.checkout / "tools" / "plugin-sync" / "install.sh")],
+                    env=m.env(),
+                    capture_output=True,
+                    text=True,
+                )
                 self.assertEqual(again.returncode, 0, again.stderr)
-                self.assertEqual(len(list(dest.glob("*.bak.*"))), 1, "an unchanged plist is not backed up again")
+                self.assertEqual(
+                    len(list(dest.glob("*.bak.*"))), 1, "an unchanged plist is not backed up again"
+                )
                 self.assertEqual(m.real_cli_runs(), "")
 
     def test_refuses_a_checkout_of_another_repo(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         m = Machine(tmp)
-        sh("git", "-C", str(m.checkout), "remote", "set-url", "origin", "https://github.com/someone/fork.git")
-        r = subprocess.run(["/bin/bash", str(m.checkout / "tools" / "plugin-sync" / "install.sh")],
-                           env=m.env(), capture_output=True, text=True)
+        sh(
+            "git",
+            "-C",
+            str(m.checkout),
+            "remote",
+            "set-url",
+            "origin",
+            "https://github.com/someone/fork.git",
+        )
+        r = subprocess.run(
+            ["/bin/bash", str(m.checkout / "tools" / "plugin-sync" / "install.sh")],
+            env=m.env(),
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(r.returncode, 0)
         self.assertFalse((m.home / "Library" / "LaunchAgents").exists())
 
@@ -398,7 +491,9 @@ class Discovery(Base):
         (self.m.system / BREW_CLAUDE).unlink()
         for v in ("v9.11.2", "v10.2.0", "v8.0.0"):
             write_exe(self.m.home / ".nvm" / "versions" / "node" / v / "bin" / "claude", STUB)
-        self.assertEqual(self.locate("claude-code"), f"{self.m.home}/.nvm/versions/node/v10.2.0/bin/claude")
+        self.assertEqual(
+            self.locate("claude-code"), f"{self.m.home}/.nvm/versions/node/v10.2.0/bin/claude"
+        )
 
     def test_nvm_bin_dir_is_put_on_path_for_the_cli(self):
         (self.m.bin / "claude").unlink()
@@ -411,7 +506,9 @@ class Discovery(Base):
         self.assertTrue(calls and all(c["path"].split(":")[0] == str(nvm) for c in calls))
 
     def test_codex_prefers_the_chatgpt_app_and_override_wins(self):
-        self.assertEqual(self.locate("codex"), str(self.m.system / APP_CODEX), "the app comes before PATH")
+        self.assertEqual(
+            self.locate("codex"), str(self.m.system / APP_CODEX), "the app comes before PATH"
+        )
         (self.m.system / APP_CODEX).unlink()
         app = self.m.home / APP_CODEX
         write_exe(app, STUB)
@@ -427,10 +524,15 @@ class Discovery(Base):
         r = self.m.sync("claude-code", CLAUDE_BIN=str(self.m.root / "nope"))
         self.assertEqual(r.returncode, 1)
         self.assertEqual(self.m.receipt("claude-code-delivery.json")["status"], "failed")
-        self.assertIn("claude binary not found", self.m.receipt("claude-code-delivery.json")["failures"])
+        self.assertIn(
+            "claude binary not found", self.m.receipt("claude-code-delivery.json")["failures"]
+        )
 
     def test_relative_binary_overrides_survive_a_change_of_working_directory(self):
-        for surface, tool, key in (("claude-code", "claude", "CLAUDE_BIN"), ("codex", "codex", "CODEX_BIN")):
+        for surface, tool, key in (
+            ("claude-code", "claude", "CLAUDE_BIN"),
+            ("codex", "codex", "CODEX_BIN"),
+        ):
             with self.subTest(surface=surface):
                 relative = os.path.relpath(self.m.bin / tool, self.m.checkout)
                 r = self.m.sync(surface, cwd=self.m.checkout, **{key: relative})
@@ -439,6 +541,17 @@ class Discovery(Base):
 
 
 class Delivery(Base):
+    def test_compatibility_reconciliation_runs_before_both_quiet_returns(self):
+        for surface in ("claude-code", "codex"):
+            self.assertEqual(self.m.sync(surface).returncode, 0, self.m.log(surface))
+            receipt = self.m.state_dir / "compatibility-source.json"
+            self.assertEqual(json.loads(receipt.read_text())["state"], "not_present")
+            receipt.unlink()
+            self.m.take_calls()
+            self.assertEqual(self.m.sync(surface).returncode, 0, self.m.log(surface))
+            self.assertTrue(receipt.is_file())
+            self.assertEqual(self.m.take_calls(), [])
+
     def release(self):
         return self.m.publish({"a": "1.1.0", "b": "1.1.0", "c": "1.1.0"}, add_marker)
 
@@ -447,25 +560,42 @@ class Delivery(Base):
         r = self.m.sync("claude-code")
         self.assertEqual(r.returncode, 0, self.m.log("claude-code"))
         self.assertEqual(self.m.head(), sha)
-        self.assertTrue((self.m.home / "new-code-ran").exists(), "the updated script must be the one that delivers")
+        self.assertTrue(
+            (self.m.home / "new-code-ran").exists(),
+            "the updated script must be the one that delivers",
+        )
         calls = [c["args"] for c in self.m.take_calls()]
         self.assertIn(["plugin", "marketplace", "update", MK], calls)
         self.assertIn(["plugin", "update", f"a@{MK}"], calls)
         self.assertIn(["plugin", "install", f"c@{MK}"], calls)
-        self.assertFalse([c for c in calls if any(a.startswith("b@") for a in c)], "disabled b is left alone")
-        self.assertEqual(self.m.installed(), {"a": {"version": "1.1.0", "enabled": True},
-                                              "b": {"version": "1.0.0", "enabled": False},
-                                              "c": {"version": "1.1.0", "enabled": True}})
+        self.assertFalse(
+            [c for c in calls if any(a.startswith("b@") for a in c)], "disabled b is left alone"
+        )
+        self.assertEqual(
+            self.m.installed(),
+            {
+                "a": {"version": "1.1.0", "enabled": True},
+                "b": {"version": "1.0.0", "enabled": False},
+                "c": {"version": "1.1.0", "enabled": True},
+            },
+        )
         rec = self.m.receipt("claude-code-delivery.json")
         self.assertEqual((rec["status"], rec["commit"]), ("ok", sha))
-        self.assertEqual(rec["plugins"]["a"], {"repo": "1.1.0", "installed": "1.1.0", "enabled": True, "state": "current"})
+        self.assertEqual(
+            rec["plugins"]["a"],
+            {"repo": "1.1.0", "installed": "1.1.0", "enabled": True, "state": "current"},
+        )
         self.assertEqual(rec["plugins"]["b"]["state"], "disabled, left alone")
         self.assertIn("unverified", rec["note"])
         src = self.m.receipt("source.json")
-        self.assertEqual((src["status"], src["checkout_commit"], src["published_commit"]), ("ok", sha, sha))
+        self.assertEqual(
+            (src["status"], src["checkout_commit"], src["published_commit"]), ("ok", sha, sha)
+        )
 
         self.assertEqual(self.m.sync("claude-code").returncode, 0)
-        self.assertEqual([c["args"][:2] for c in self.m.take_calls()], [], "a matching delivery is not redone")
+        self.assertEqual(
+            [c["args"][:2] for c in self.m.take_calls()], [], "a matching delivery is not redone"
+        )
         self.assertEqual(self.m.sync("claude-code", PLUGIN_SYNC_FORCE="1").returncode, 0)
         self.assertNotIn(["plugin", "update", f"a@{MK}"], [c["args"] for c in self.m.take_calls()])
 
@@ -477,7 +607,11 @@ class Delivery(Base):
         self.assertIn(["plugin", "marketplace", "upgrade", MK], calls)
         lists = [c for c in calls if c[:2] == ["plugin", "list"]]
         self.assertTrue(lists)
-        self.assertTrue(all(c == ["plugin", "list", "--marketplace", MK, "--available", "--json"] for c in lists))
+        self.assertTrue(
+            all(
+                c == ["plugin", "list", "--marketplace", MK, "--available", "--json"] for c in lists
+            )
+        )
         self.assertIn(["plugin", "add", f"a@{MK}"], calls)
         self.assertIn(["plugin", "add", f"c@{MK}"], calls)
         self.assertNotIn(["plugin", "add", f"b@{MK}"], calls)
@@ -491,11 +625,15 @@ class Delivery(Base):
             add_marker(folder)
             with open(folder / "codex-skip.txt", "a") as f:
                 f.write("c\n")
+
         self.m.publish({"a": "1.1.0", "b": "1.0.0", "c": "1.1.0"}, skip_c)
         r = self.m.sync("codex")
         self.assertEqual(r.returncode, 0, self.m.log("codex"))
         self.assertNotIn(["plugin", "add", f"c@{MK}"], [c["args"] for c in self.m.take_calls()])
-        self.assertEqual(self.m.receipt("codex-delivery.json")["plugins"]["c"]["state"], "skipped, codex-skip.txt")
+        self.assertEqual(
+            self.m.receipt("codex-delivery.json")["plugins"]["c"]["state"],
+            "skipped, codex-skip.txt",
+        )
 
 
 class ReplacementCwd(Base):
@@ -503,21 +641,34 @@ class ReplacementCwd(Base):
         sha = self.m.publish({"a": "1.1.0", "b": "1.1.0", "c": "1.1.0"}, add_marker)
         previous_inode = self.m.checkout.stat().st_ino
         r = self.m.sync(surface, cwd=self.m.checkout / relative_cwd, STUB_REPLACE_CHECKOUT="1")
-        self.assertNotEqual(self.m.checkout.stat().st_ino, previous_inode, "refresh must really replace the checkout")
+        self.assertNotEqual(
+            self.m.checkout.stat().st_ino,
+            previous_inode,
+            "refresh must really replace the checkout",
+        )
         self.assertEqual(r.returncode, 0, self.m.log(surface) + r.stderr)
         self.assertEqual(self.m.head(), sha)
-        self.assertTrue((self.m.home / "new-code-ran").exists(), "self-reexecution still runs the new source")
-        self.assertEqual(self.m.installed(), {"a": {"version": "1.1.0", "enabled": True},
-                                              "b": {"version": "1.0.0", "enabled": False},
-                                              "c": {"version": "1.1.0", "enabled": True}})
+        self.assertTrue(
+            (self.m.home / "new-code-ran").exists(), "self-reexecution still runs the new source"
+        )
+        self.assertEqual(
+            self.m.installed(),
+            {
+                "a": {"version": "1.1.0", "enabled": True},
+                "b": {"version": "1.0.0", "enabled": False},
+                "c": {"version": "1.1.0", "enabled": True},
+            },
+        )
         rec = self.m.receipt(f"{surface}-delivery.json")
         self.assertEqual((rec["status"], rec["commit"]), ("ok", sha))
         self.assertEqual(rec["plugins"]["a"]["state"], "current")
         self.assertEqual(rec["plugins"]["b"]["state"], "disabled, left alone")
         calls = [c for c in self.m.take_calls() if "cwd" in c]
         self.assertTrue(calls)
-        self.assertTrue(all(os.path.realpath(c["cwd"]) == os.path.realpath(self.m.home) for c in calls),
-                        "every native invocation stays outside the replaceable checkout")
+        self.assertTrue(
+            all(os.path.realpath(c["cwd"]) == os.path.realpath(self.m.home) for c in calls),
+            "every native invocation stays outside the replaceable checkout",
+        )
 
     def test_claude_code_refresh_replaces_its_starting_checkout(self):
         self.assert_replacement_delivery("claude-code", Path("."))
@@ -535,7 +686,15 @@ class ReplacementCwd(Base):
 class Failures(Base):
     def test_offline_source_update_fails_without_running_stale_code(self):
         before = self.m.head()
-        sh("git", "-C", str(self.m.checkout), "remote", "set-url", "origin", str(self.m.root / "offline.git"))
+        sh(
+            "git",
+            "-C",
+            str(self.m.checkout),
+            "remote",
+            "set-url",
+            "origin",
+            str(self.m.root / "offline.git"),
+        )
         for surface in ("claude-code", "codex"):
             r = self.m.sync(surface)
             self.assertEqual(r.returncode, 1)
@@ -547,7 +706,9 @@ class Failures(Base):
 
         sh("git", "-C", str(self.m.checkout), "remote", "set-url", "origin", str(self.m.origin))
         sha = self.m.publish({"a": "1.1.0", "b": "1.0.0", "c": "1.0.0"})
-        self.assertEqual(self.m.sync("claude-code").returncode, 0, "the next run catches up once online")
+        self.assertEqual(
+            self.m.sync("claude-code").returncode, 0, "the next run catches up once online"
+        )
         self.assertEqual(self.m.receipt("claude-code-delivery.json")["commit"], sha)
 
     def test_marketplace_refresh_failure_is_not_success(self):
@@ -557,14 +718,21 @@ class Failures(Base):
             rec = self.m.receipt(f"{surface}-delivery.json")
             self.assertEqual(rec["status"], "failed")
             self.assertTrue(rec["failures"][0].endswith(f"{MK} failed"))
-        self.assertFalse([c for c in self.m.take_calls() if c["args"][1] in ("add", "install", "update")])
+        self.assertFalse(
+            [c for c in self.m.take_calls() if c["args"][1] in ("add", "install", "update")]
+        )
 
     def test_list_failure_is_not_read_as_everything_missing(self):
         for surface in ("claude-code", "codex"):
             r = self.m.sync(surface, STUB_FAIL="list")
             self.assertEqual(r.returncode, 1)
-            self.assertIn("plugin list --json failed", " ".join(self.m.receipt(f"{surface}-delivery.json")["failures"]))
-        self.assertFalse([c for c in self.m.take_calls() if c["args"][1] in ("add", "install", "update")])
+            self.assertIn(
+                "plugin list --json failed",
+                " ".join(self.m.receipt(f"{surface}-delivery.json")["failures"]),
+            )
+        self.assertFalse(
+            [c for c in self.m.take_calls() if c["args"][1] in ("add", "install", "update")]
+        )
 
     def test_one_failed_update_fails_the_delivery(self):
         self.m.publish({"a": "1.1.0", "b": "1.0.0", "c": "1.0.0"})
@@ -573,7 +741,9 @@ class Failures(Base):
         rec = self.m.receipt("claude-code-delivery.json")
         self.assertEqual(rec["plugins"]["a"]["state"], "behind")
         self.assertIn(f"claude plugin update a@{MK} failed", rec["failures"])
-        self.assertEqual(self.m.sync("claude-code").returncode, 0, "a failed delivery is retried next run")
+        self.assertEqual(
+            self.m.sync("claude-code").returncode, 0, "a failed delivery is retried next run"
+        )
 
     def test_unrelated_local_changes_survive_and_conflicts_stop_the_run(self):
         notes = self.m.checkout / "my-notes.txt"
@@ -597,7 +767,9 @@ class Failures(Base):
         sh("git", "-C", str(self.m.checkout), "checkout", "-q", "-b", "work")
         r = self.m.sync("codex")
         self.assertEqual(r.returncode, 1)
-        self.assertEqual(sh("git", "-C", str(self.m.checkout), "branch", "--show-current").stdout.strip(), "work")
+        self.assertEqual(
+            sh("git", "-C", str(self.m.checkout), "branch", "--show-current").stdout.strip(), "work"
+        )
         self.assertIn("not main", self.m.receipt("source.json")["reason"])
 
 
@@ -605,8 +777,12 @@ class Concurrency(Base):
     def test_overlapping_runs_do_not_stack(self):
         self.m.publish({"a": "1.1.0", "b": "1.0.0", "c": "1.0.0"})
         results = []
-        threads = [threading.Thread(target=lambda: results.append(self.m.sync("claude-code", STUB_SLEEP="2")))
-                   for _ in range(2)]
+        threads = [
+            threading.Thread(
+                target=lambda: results.append(self.m.sync("claude-code", STUB_SLEEP="2"))
+            )
+            for _ in range(2)
+        ]
         for t in threads:
             t.start()
         for t in threads:
@@ -619,13 +795,17 @@ class Concurrency(Base):
     def test_codex_and_claude_code_runs_do_not_block_each_other(self):
         self.m.publish({"a": "1.1.0", "b": "1.0.0", "c": "1.0.0"})
         results = {}
-        threads = [threading.Thread(target=lambda s=s: results.__setitem__(s, self.m.sync(s)))
-                   for s in ("codex", "claude-code")]
+        threads = [
+            threading.Thread(target=lambda s=s: results.__setitem__(s, self.m.sync(s)))
+            for s in ("codex", "claude-code")
+        ]
         for t in threads:
             t.start()
         for t in threads:
             t.join()
-        self.assertEqual({s: r.returncode for s, r in results.items()}, {"codex": 0, "claude-code": 0})
+        self.assertEqual(
+            {s: r.returncode for s, r in results.items()}, {"codex": 0, "claude-code": 0}
+        )
         self.assertEqual(self.m.receipt("codex-delivery.json")["status"], "ok")
         self.assertEqual(self.m.receipt("claude-code-delivery.json")["status"], "ok")
 
@@ -633,13 +813,21 @@ class Concurrency(Base):
         self.m.state_dir.mkdir(parents=True)
         lock = self.m.state_dir / "claude-code.lock"
         lock.write_text("12345\n")
-        holder = subprocess.Popen(["python3", "-c", textwrap.dedent(f'''\
+        holder = subprocess.Popen(
+            [
+                "python3",
+                "-c",
+                textwrap.dedent(f'''\
             import fcntl, sys, time
             f = open({str(lock)!r}, "a")
             fcntl.flock(f, fcntl.LOCK_EX)
             print("held", flush=True)
             time.sleep(60)
-        ''')], stdout=subprocess.PIPE, text=True)
+        '''),
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
         self.addCleanup(holder.stdout.close)
         self.addCleanup(holder.kill)
         self.assertEqual(holder.stdout.readline().strip(), "held")
