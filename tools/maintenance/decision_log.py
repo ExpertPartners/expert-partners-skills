@@ -355,6 +355,10 @@ def capture_plan(current, event, today, actor):
     return start, start, text
 
 
+class UnsupportedList(ValueError):
+    """Exported numbering is not part of a native text run."""
+
+
 def native_body(doc, expected_id, *, editable=True, require_title=True):
     """Refuse unsupported containers before creating a write request."""
     if doc.get("documentId") != expected_id or (editable and not doc.get("revisionId")):
@@ -373,6 +377,8 @@ def native_body(doc, expected_id, *, editable=True, require_title=True):
             continue
         if "paragraph" not in part or part.get("startIndex") != offset:
             raise ValueError("non-contiguous native body")
+        if "bullet" in part["paragraph"]:
+            raise UnsupportedList("list paragraph requires review")
         for el in part["paragraph"]["elements"]:
             if "textRun" not in el or any(k.startswith("suggested") for k in el):
                 raise ValueError("unsupported content or pending suggestions")
@@ -545,7 +551,7 @@ def _exact_once(body, entry):
     source = normalize(entry.splitlines()[3])
     return (
         body.count(entry) == 1
-        and normalize(body).count(source) == 1
+        and sum(normalize(line) == source for line in body.splitlines()) == 1
         and sum(body[a:b] == entry for _, a, b in frames(body)) == 1
     )
 
@@ -647,7 +653,9 @@ def capture(
             record(
                 "local_hold",
                 provider_status=getattr(exc, "status", None),
-                reason="provider_read"
+                reason="list_paragraph"
+                if isinstance(exc, UnsupportedList)
+                else "provider_read"
                 if isinstance(exc, ProviderFailure)
                 else "capacity"
                 if measured and measured["capacity_hold"]
@@ -660,7 +668,13 @@ def capture(
     try:
         result = _commit(api, doc_id, snapshot, [plan])
         export = _export(api, doc_id)
-        _, new_rev, new_tab, observed = _native(api, doc_id)
+        verified = _native(api, doc_id)
+        _, new_rev, new_tab, observed = verified
+        if not _same_body(observed, export) and sha(observed) == result["digest"]:
+            # Exports can lag the committed revision. Refresh only the reads.
+            export = _export(api, doc_id)
+            if _native(api, doc_id) != verified:
+                raise Unconfirmed("changed_during_read", None)
         if (
             new_tab != tab
             or new_rev == rev
@@ -792,17 +806,37 @@ def weekly(
     ]
     # Native indices and Drive exports use different line endings. Do not
     # infer one from the other or allow the inspection view to become a writer.
-    _, _, _, live = _native(api, log_id, require_title=False)
+    try:
+        _, _, _, live = _native(api, log_id, require_title=False)
+    except Exception as exc:
+        # A version-stable Drive export still supplies an independent signal.
+        # Never substitute its size for native indices or allow retirement.
+        native_reason = (
+            "list_paragraph" if isinstance(exc, UnsupportedList) else "native_unavailable"
+        )
+        live = None
     if versions() != start:
         raise ValueError("changed_during_read")
     versions_read = dict(zip(("live", "archive", "rulebook", "review"), start.values()))
-    measured = capacity(live, units(current))
-    measured["export_matches_body"] = _same_body(live, current)
+    if live is None:
+        measured = dict(
+            native_units=None,
+            native_end_index=None,
+            export_units=units(current),
+            high_water=units(current) >= ACTIVE_LIMIT * 9 // 10,
+            capacity_hold=True,
+            export_matches_body=None,
+            reason=native_reason,
+            next_action="restore_native_inspection",
+        )
+    else:
+        measured = capacity(live, units(current))
+        measured["export_matches_body"] = _same_body(live, current)
     # Older receipts can predate structured capture. These counts are leads
     # for the owning team only. Never release, infer absence or replay them.
     references = {
         sha(normalize(ref)): dict(
-            native_mentions=live.count(ref),
+            native_mentions=live.count(ref) if live is not None else None,
             export_mentions=current.count(ref),
             action="reconcile_with_owner",
         )
@@ -811,6 +845,8 @@ def weekly(
     try:
         if sha(frozen) != expected:
             raise ValueError("archive digest mismatch")
+        if live is None:
+            raise ValueError("native inspection unavailable")
         report = inspect_log(current, frozen, rules, today)
     except ValueError as exc:
         held = UnsafeInspection(str(exc), measured, versions_read)

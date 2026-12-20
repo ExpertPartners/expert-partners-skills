@@ -207,3 +207,55 @@ class Recovery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "read-only"):
             dl.weekly(*args, retire=True, held_sources=refs)
         self.assertTrue(all(q["method"] == "GET" for q in api.calls))
+
+    def test_unavailable_native_retains_only_pinned_export_signal(self):
+        api = Drive()
+        api.data[LOG] += "x" * dl.ACTIVE_LIMIT
+        with patch.object(dl, "_native", side_effect=ValueError("private reason")):
+            with self.assertRaises(dl.UnsafeInspection) as held:
+                api.check()
+            report = held.exception.report
+            self.assertTrue(report["capacity"]["high_water"])
+            self.assertIsNone(report["capacity"]["native_end_index"])
+            self.assertEqual(report["capacity"]["export_units"], dl.units(api.data[LOG]))
+            self.assertNotIn("private reason", json.dumps(report))
+            api.calls.clear()
+            api.changed = LOG
+            with self.assertRaisesRegex(ValueError, "changed_during_read"):
+                api.check()
+
+    def test_source_prefixes_are_distinct(self):
+        api = Adapter(TITLE + OLD.replace("item 2", "item 12"))
+        self.assertEqual(
+            submit(api, {**EVENT, "source": "Example meeting, item 1"})["outcome"], "readback"
+        )
+        self.assertEqual(len(api.writes), 1)
+
+    def test_native_list_is_an_explicit_hold(self):
+        class Lists(Adapter):
+            def __call__(self, q):
+                reply = super().__call__(q)
+                d = json.loads(reply["response"])
+                d["tabs"][0]["documentTab"]["body"]["content"][-1]["paragraph"]["bullet"] = {}
+                return dict(status=200, response=json.dumps(d))
+
+        api = Lists(TITLE + OLD)
+        with self.assertRaisesRegex(dl.UnsupportedList, "list paragraph"):
+            submit(api)
+        self.assertFalse(api.writes)
+        self.assertEqual(next(iter(api.recovery.items.values()))["reason"], "list_paragraph")
+
+    def test_delayed_export_retries_reads_only(self):
+        class Delayed(Adapter):
+            refresh = 0
+
+            def __call__(self, q):
+                if self.writes and "/export?" in q["url"]:
+                    self.refresh += 1
+                    if self.refresh == 1:
+                        return dict(status=200, response="old")
+                return super().__call__(q)
+
+        api = Delayed(TITLE + OLD)
+        self.assertEqual(submit(api)["outcome"], "readback")
+        self.assertEqual((api.refresh, len(api.writes)), (2, 1))
