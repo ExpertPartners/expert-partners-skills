@@ -23,6 +23,14 @@ spec.loader.exec_module(producer)
 
 
 class InstallerTests(unittest.TestCase):
+    def test_standby_requires_upgrade_and_never_runs_rollback(self):
+        for flags in ([], ["--rollback"], ["--upgrade", "--rollback"]):
+            argv = ["installer", "--config", "fixture", "--idle-standby", *flags]
+            with patch.object(sys, "argv", argv), patch.object(sys, "stderr"):
+                with self.assertRaises(SystemExit) as stop:
+                    producer.main()
+                self.assertEqual(stop.exception.code, 2)
+
     def fixture(self, root):
         root = Path(root)
         runtime = root / "produced skill"

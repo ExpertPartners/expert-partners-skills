@@ -201,11 +201,14 @@ def upgrade(
     relay_settings=None,
     enable_relay_v2=False,
     browser_selection=None,
+    idle_standby=False,
 ):
     if enable_relay_v2 and relay_settings is None:
         raise InstallRefusal("relay_configuration_required")
     """Update future facades only, preserving the original bootstrap/rollback."""
     runtime = verified_runtime(runtime)
+    if idle_standby and '"--idle-standby"' not in (runtime / "scripts/browser_jobs.py").read_text():
+        raise InstallRefusal("standby_runtime_required")
     destination = Path(destination)
     config = json.loads(destination.read_text())
     interpreter = Path(interpreter)
@@ -246,6 +249,7 @@ def upgrade(
                     str(runtime / "scripts/browser_jobs.py"),
                     "--config",
                     str(destination.absolute()),
+                    *(["--idle-standby"] if idle_standby else []),
                 ]
             )
             + "\n"
@@ -293,10 +297,21 @@ def main():
     parser.add_argument("--python", type=Path)
     parser.add_argument("--rollback", action="store_true")
     parser.add_argument("--upgrade", action="store_true")
+    parser.add_argument(
+        "--idle-standby",
+        action="store_true",
+        help=(
+            "Use with --upgrade only. Keep the versioned runtime in place while clients "
+            "are connected. Waking workers reload that runtime, configuration and policy "
+            "from disk. Removing them or making incompatible changes disconnects the client."
+        ),
+    )
     parser.add_argument("--relay-v2-settings", type=Path)
     parser.add_argument("--enable-experimental-relay-v2", action="store_true")
     parser.add_argument("--browser-selection", type=Path)
     args = parser.parse_args()
+    if args.idle_standby and (not args.upgrade or args.rollback):
+        parser.error("--idle-standby requires --upgrade without --rollback")
     try:
         if args.rollback:
             report = rollback(args.config)
@@ -311,6 +326,7 @@ def main():
                 relay_settings,
                 args.enable_experimental_relay_v2,
                 json.loads(args.browser_selection.read_text()) if args.browser_selection else None,
+                idle_standby=args.idle_standby,
             )
         else:
             if not all((args.settings, args.runtime, args.python)):
