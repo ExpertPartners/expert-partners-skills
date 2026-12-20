@@ -300,12 +300,18 @@ def main():
     parser.add_argument(
         "--idle-standby",
         action="store_true",
-        help="Use only with an upgraded standby-capable runtime",
+        help=(
+            "Use with --upgrade only. Keep the versioned runtime in place while clients "
+            "are connected. Waking workers reload that runtime, configuration and policy "
+            "from disk. Removing them or making incompatible changes disconnects the client."
+        ),
     )
     parser.add_argument("--relay-v2-settings", type=Path)
     parser.add_argument("--enable-experimental-relay-v2", action="store_true")
     parser.add_argument("--browser-selection", type=Path)
     args = parser.parse_args()
+    if args.idle_standby and (not args.upgrade or args.rollback):
+        parser.error("--idle-standby requires --upgrade without --rollback")
     try:
         if args.rollback:
             report = rollback(args.config)
