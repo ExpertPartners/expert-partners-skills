@@ -38,6 +38,8 @@ A changed quote, consent or case-access assessment changes the revision and upda
 
 ## Arrival and recovery
 
+Malformed individual attribution, date, consent, source or company fields block that record without suppressing healthy records in the same batch. Unknown evidence kinds remain excluded. Type validation does not relax source completeness, case access, consent or observed-file checks. Invalid batch configuration and conflicting records for one stable source key still fail the batch closed.
+
 Run the helper before writing, execute allowed actions, refresh real destination receipts, then run it again with the same records. `missing_arrivals` must be empty for arrival to pass. `complete` also requires every configured source read to be complete and no destination gaps, blocked records or duplicate files. No sources or no destinations is not a complete run. Unsafe configured destinations remain gaps even when no real wins arrived. Excluded fixtures and won sales opportunities are counted, not filed.
 
 The independent latest-100 source scan must be included in `records` even if already checkpointed. Compare its eligible keys and revisions with real files. This detects missing files and stale revisions instead of trusting a local ledger. Recover from a crash by rereading destination files. Never advance a checkpoint for a failed source, uncertain write or missing arrival. Continue healthy sources while reporting partial state.
