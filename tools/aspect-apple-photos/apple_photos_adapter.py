@@ -439,17 +439,18 @@ def read_catalog(library: Path, source: str) -> list[dict]:
     ) as connection:
         connection.execute("BEGIN")
         rows = connection.execute(
-            "SELECT a.ZUUID,r.ZRESOURCETYPE,r.ZDATASTORESUBTYPE,r.ZDATALENGTH "
+            "SELECT a.ZUUID,r.ZRESOURCETYPE,r.ZDATASTORESUBTYPE,r.ZDATALENGTH,"
+            "a.ZKIND,a.ZKINDSUBTYPE "
             "FROM ZASSET a JOIN ZINTERNALRESOURCE r ON r.ZASSET=a.Z_PK"
         ).fetchall()
     inventory = {}
-    for uuid, kind, subtype, size in rows:
-        inventory.setdefault(uuid, []).append((kind, subtype, size))
+    for uuid, kind, subtype, size, asset_kind, asset_subtype in rows:
+        inventory.setdefault(uuid, []).append((kind, subtype, size, asset_kind, asset_subtype))
     for asset in assets:
         resources = inventory.get(asset["uuid"], [])
         originals = [r for r in resources if r[1] == 1]
-        # Only this plain-photo schema has been verified against the local source.
-        # Unknown companion kinds remain pending, rather than being discarded.
+        # Only the plain-photo preview schema and a singleton video original are
+        # mapped. Additional video rows are not evidence of optional companions.
         if (
             asset["media_type"] == "photo"
             and len(asset["resources"]) == 1
@@ -461,4 +462,17 @@ def read_catalog(library: Path, source: str) -> list[dict]:
             asset["inventory_verified"] = True
             if asset["resources"][0]["expected_bytes"] == 0:
                 asset["resources"][0]["expected_bytes"] = originals[0][2]
+        elif (
+            asset["media_type"] == "video"
+            and len(asset["resources"]) == 1
+            and asset["resources"][0]["role"] == "original"
+            and len(resources) == 1
+            and resources[0][:2] == (1, 1)
+            and resources[0][3:] == (1, 0)
+            and isinstance(resources[0][2], int)
+            and resources[0][2] > 0
+            and asset["resources"][0]["expected_bytes"] in {0, resources[0][2]}
+        ):
+            asset["inventory_verified"] = True
+            asset["resources"][0]["expected_bytes"] = resources[0][2]
     return assets

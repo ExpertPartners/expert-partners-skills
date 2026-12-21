@@ -335,15 +335,153 @@ class RunnerTests(unittest.TestCase):
             ]["receipt"]["deduplicated_known_receipt"]
         )
 
-    def test_actual_catalog_plain_inventory_resolves_zero_public_size(self):
-        path = self.directory / "catalog.sqlite"
+    def proof_catalog(self):
+        path = self.directory / "proof.sqlite"
+        image = self.directory / "proof.jpg"
+        video = self.directory / "proof.mov"
+        image.write_bytes(b"test")
+        video.write_bytes(b"clip!")
+        photos = [
+            photo("image", path=str(image), fingerprint="image-v1"),
+            photo(
+                "video", path=str(video), fingerprint="video-v1", ismovie=True, original_filesize=0
+            ),
+            photo("old", path=str(image)),
+            photo("other-new", path=str(image)),
+        ]
         with closing(sqlite3.connect(path)) as db, db:
-            db.execute("CREATE TABLE ZASSET(Z_PK integer,ZUUID text)")
+            db.execute(
+                "CREATE TABLE ZASSET(Z_PK integer,ZUUID text,ZKIND integer,ZKINDSUBTYPE integer)"
+            )
             db.execute(
                 "CREATE TABLE ZINTERNALRESOURCE(ZASSET integer,ZRESOURCETYPE integer,"
                 "ZDATASTORESUBTYPE integer,ZDATALENGTH integer)"
             )
-            db.execute("INSERT INTO ZASSET VALUES(1,'plain')")
+            for index, item in enumerate(photos, 1):
+                db.execute(
+                    "INSERT INTO ZASSET VALUES(?,?,?,0)", (index, item.uuid, int(item.ismovie))
+                )
+                db.execute(
+                    "INSERT INTO ZINTERNALRESOURCE VALUES(?,?,1,?)",
+                    (index, int(item.ismovie), 5 if item.ismovie else 4),
+                )
+        photosdb = SimpleNamespace(db_path=str(path), photos=lambda: photos)
+        state = self.store.load()
+        state["config"].update(
+            library=str(path),
+            transfer_enabled=True,
+            proof_assets={
+                "photo": {"uuid": "image", "fingerprint": "image-v1"},
+                "video": {"uuid": "video", "fingerprint": "video-v1"},
+            },
+        )
+        state["catalog"] = adapter.discover({}, [adapter.describe(photos[2], SOURCE)], SOURCE)
+        self.store.save(state)
+        return path, photos, SimpleNamespace(PhotosDB=lambda **_: photosdb)
+
+    def test_real_reader_proof_pair_adopts_receipt_excludes_backfill_and_no_repeat(self):
+        _, _, module = self.proof_catalog()
+        state = self.store.load()
+        state["config"]["known_native_receipts"] = [
+            {
+                "sha256": hashlib.sha256(b"test").hexdigest(),
+                "bytes": 4,
+                "native_id": "00000000-0000-4000-8000-0000000000aa",
+                "verified_manifest_id": "manifest",
+                "name": "prior-photo.jpeg",
+            }
+        ]
+        self.store.save(state)
+        sink = SyntheticSink()
+        sink.known = "verified"
+        with patch.dict(sys.modules, {"osxphotos": module}):
+            for _ in range(2):
+                run.run(
+                    RuntimeState(self.store.directory),
+                    sink_factory=lambda *_: sink,
+                    credential_reader=lambda *_: "synthetic",
+                    now=lambda: 1,
+                )
+        self.assertEqual(len(sink.known_checks), 1)
+        self.assertEqual(len(sink.submissions), 1)
+        self.assertEqual(sink.submissions[0][1]["identity"][1], "video")
+        pending = self.store.load()["catalog"]["pending"]
+        self.assertEqual(pending["image"]["status"], "imported")
+        self.assertEqual(pending["video"]["status"], "imported")
+        self.assertEqual(pending["video"]["asset"]["resources"][0]["expected_bytes"], 5)
+        for uuid in ("old", "other-new"):
+            self.assertEqual(pending[uuid]["resources"], {})
+            self.assertNotEqual(pending[uuid].get("status"), "imported")
+        self.assertTrue(pending["old"]["backfill"])
+
+    def test_real_reader_proof_pair_refuses_unknown_or_incomplete_video_before_credentials(self):
+        path, photos, module = self.proof_catalog()
+        cases = [
+            ("INSERT INTO ZINTERNALRESOURCE VALUES(2,0,4,3)", ()),
+            ("INSERT INTO ZINTERNALRESOURCE VALUES(2,1,6,3)", ()),
+            ("INSERT INTO ZINTERNALRESOURCE VALUES(2,14,0,3)", ()),
+            ("INSERT INTO ZINTERNALRESOURCE VALUES(2,1,1,5)", ()),
+            ("UPDATE ZASSET SET ZKINDSUBTYPE=100 WHERE Z_PK=2", ()),
+            ("UPDATE ZASSET SET ZKIND=0 WHERE Z_PK=2", ()),
+            ("UPDATE ZINTERNALRESOURCE SET ZDATALENGTH=0 WHERE ZASSET=2", ()),
+            ("UPDATE ZINTERNALRESOURCE SET ZDATASTORESUBTYPE=8 WHERE ZASSET=2", ()),
+            ("DELETE FROM ZINTERNALRESOURCE WHERE ZASSET=2", ()),
+        ]
+        for statement, parameters in cases:
+            with self.subTest(statement=statement):
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("DELETE FROM ZINTERNALRESOURCE WHERE ZASSET=2")
+                    db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(2,1,1,5)")
+                    db.execute("UPDATE ZASSET SET ZKIND=1,ZKINDSUBTYPE=0 WHERE Z_PK=2")
+                    db.execute(statement, parameters)
+                with patch.dict(sys.modules, {"osxphotos": module}), self.assertRaises(ValueError):
+                    run.run(
+                        self.store,
+                        credential_reader=lambda *_: self.fail("credential read"),
+                        sink_factory=lambda *_: self.fail("sink created"),
+                    )
+                self.assertFalse((self.store.directory / "staging").exists())
+                pending = self.store.load()["catalog"]["pending"]
+                self.assertFalse(pending["video"]["asset"]["inventory_verified"])
+                self.assertTrue(all(not item["resources"] for item in pending.values()))
+
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(2,1,1,5)")
+        for changes in (
+            {"original_filesize": 6},
+            {"path": None},
+            {"hasadjustments": True, "path_edited": None, "adjustments_path": None},
+            {"original_adjustments_path": str(self.directory / "missing-adjustments")},
+        ):
+            with self.subTest(changes=changes):
+                photos[1] = photo(
+                    "video",
+                    path=str(self.directory / "proof.mov"),
+                    fingerprint="video-v1",
+                    ismovie=True,
+                    original_filesize=0,
+                )
+                for field, value in changes.items():
+                    setattr(photos[1], field, value)
+                with patch.dict(sys.modules, {"osxphotos": module}), self.assertRaises(ValueError):
+                    run.run(
+                        self.store,
+                        credential_reader=lambda *_: self.fail("credential read"),
+                        sink_factory=lambda *_: self.fail("sink created"),
+                    )
+                self.assertFalse((self.store.directory / "staging").exists())
+
+    def test_actual_catalog_plain_inventory_resolves_zero_public_size(self):
+        path = self.directory / "catalog.sqlite"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                "CREATE TABLE ZASSET(Z_PK integer,ZUUID text,ZKIND integer,ZKINDSUBTYPE integer)"
+            )
+            db.execute(
+                "CREATE TABLE ZINTERNALRESOURCE(ZASSET integer,ZRESOURCETYPE integer,"
+                "ZDATASTORESUBTYPE integer,ZDATALENGTH integer)"
+            )
+            db.execute("INSERT INTO ZASSET VALUES(1,'plain',0,0)")
             db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(1,0,1,4)")
             db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(1,0,4,2)")
         photosdb = SimpleNamespace(
@@ -361,12 +499,14 @@ class RunnerTests(unittest.TestCase):
     def test_video_zero_byte_subtype_100_stays_inventory_unverified(self):
         path = self.directory / "video-catalog.sqlite"
         with closing(sqlite3.connect(path)) as db, db:
-            db.execute("CREATE TABLE ZASSET(Z_PK integer,ZUUID text)")
+            db.execute(
+                "CREATE TABLE ZASSET(Z_PK integer,ZUUID text,ZKIND integer,ZKINDSUBTYPE integer)"
+            )
             db.execute(
                 "CREATE TABLE ZINTERNALRESOURCE(ZASSET integer,ZRESOURCETYPE integer,"
                 "ZDATASTORESUBTYPE integer,ZDATALENGTH integer)"
             )
-            db.execute("INSERT INTO ZASSET VALUES(1,'video')")
+            db.execute("INSERT INTO ZASSET VALUES(1,'video',1,100)")
             db.executemany(
                 "INSERT INTO ZINTERNALRESOURCE VALUES(1,?,?,?)",
                 [(0, 5, 0), (1, 7, 0), (1, 8, 0)],
