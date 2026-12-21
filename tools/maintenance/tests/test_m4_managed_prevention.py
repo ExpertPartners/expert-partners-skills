@@ -1,15 +1,18 @@
 """Fixture-only coverage of existing-cycle accounting and newly managed jobs."""
 
+import errno
 import importlib.util
+import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
@@ -153,7 +156,7 @@ class ProjectedReserveTest(unittest.TestCase):
         reading["free_bytes"] -= 1
         self.assertTrue(watch.projected_write_reasons(reading, limits, 5, 35))
 
-    def test_new_heavy_job_unknown_budget_defers_before_launch(self):
+    def test_new_heavy_job_budget_usage_errors_and_capacity_deferrals(self):
         with tempfile.TemporaryDirectory() as d:
             with (
                 patch.object(watch, "BASE", Path(d)),
@@ -171,18 +174,46 @@ class ProjectedReserveTest(unittest.TestCase):
                 patch.object(watch, "run_managed", return_value=0) as run,
             ):
                 limits = dict(host_gib=24, guest_gib=12, load_per_cpu=0.75)
-                self.assertEqual(watch.run_heavy(["fixture"], False, limits), 75)
-                run.assert_not_called()
+                for budget in (None, float("nan"), float("inf"), -1, 1e308):
+                    with self.subTest(budget=budget):
+                        self.assertEqual(watch.run_heavy(["fixture"], False, limits, budget), 2)
+                        run.assert_not_called()
                 self.assertEqual(watch.run_heavy(["fixture"], False, limits, 16), 75)
                 run.assert_not_called()
                 self.assertEqual(watch.run_heavy(["fixture"], False, limits, 15), 0)
                 self.assertEqual(run.call_args.args[2]["reserve_gib"], 35)
 
+    def test_cli_misplaced_budget_is_usage_error_without_running_command(self):
+        with tempfile.TemporaryDirectory() as d:
+            marker = Path(d) / "must-not-run"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    watch.__file__,
+                    "--run-heavy",
+                    "/usr/bin/touch",
+                    str(marker),
+                    "--projected-write-gib",
+                    "0",
+                ],
+                env={**os.environ, "HOME": d},
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("before --run-heavy", result.stderr)
+            self.assertFalse(marker.exists())
+
 
 JOB = """import json,os,pathlib,sys
-work=pathlib.Path(os.environ['TMPDIR'])
+work=pathlib.Path(os.environ['M4_PRESERVED_WORK_DIR'])
 (work/'unique').write_text('keep unique work')
+temporary=pathlib.Path(os.environ['TMPDIR'])
+(temporary/'default-temp').write_text('temporary build output')
+assert os.environ['TMPDIR']==os.environ['TMP']==os.environ['TEMP']
 artifacts=pathlib.Path(os.environ['M4_DISPOSABLE_DIR'])
+assert temporary==artifacts
 (artifacts/'cache').write_text('disposable')
 out=pathlib.Path(sys.argv[1])
 out.write_text('durable result')
@@ -235,7 +266,41 @@ class ManagedCleanupTest(unittest.TestCase):
                 result, folder, receipt = self.run_fixture(mode)
                 self.assertEqual(result, 2 if mode == "failed" else 0)
                 self.assertTrue((folder / "disposable/cache").exists())
+                self.assertTrue((folder / "disposable/default-temp").exists())
                 self.assertEqual(receipt["cleanup"], "retained_no_durable_completion")
+
+    def test_receipt_write_failure_retains_artifacts_and_preserves_child_exit(self):
+        original = watch.durable_json
+        for mode, expected in (("complete", 0), ("failed", 2)):
+            with self.subTest(mode=mode):
+
+                def fail_completion(path, value):
+                    if "finished_at" in value:
+                        raise OSError(errno.ENOSPC, "fixture")
+                    return original(path, value)
+
+                stderr = io.StringIO()
+                with (
+                    patch.object(watch, "durable_json", side_effect=fail_completion),
+                    redirect_stderr(stderr),
+                ):
+                    result, folder, receipt = self.run_fixture(mode)
+                self.assertEqual(result, expected)
+                self.assertTrue((folder / "disposable/default-temp").exists())
+                self.assertEqual(receipt["cleanup"], "retained")
+                self.assertIn(f"receipt update failed (errno={errno.ENOSPC})", stderr.getvalue())
+
+    def test_disk_reading_failure_retains_artifacts_and_preserves_child_exit(self):
+        stderr = io.StringIO()
+        with (
+            patch.object(watch.shutil, "disk_usage", side_effect=OSError(errno.EIO, "fixture")),
+            redirect_stderr(stderr),
+        ):
+            result, folder, receipt = self.run_fixture("complete")
+        self.assertEqual(result, 0)
+        self.assertTrue((folder / "disposable/default-temp").exists())
+        self.assertEqual(receipt["cleanup"], "retained")
+        self.assertIn(f"receipt update failed (errno={errno.EIO})", stderr.getvalue())
 
     def test_open_or_partial_inventory_preserves_artifacts(self):
         for rc, stdout, stderr in ((0, "nfixture", ""), (1, "", "denied")):

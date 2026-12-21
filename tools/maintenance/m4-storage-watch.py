@@ -2,12 +2,10 @@
 """Measure M4 resources and admit one heavy AI operation at a time."""
 
 import argparse
-from datetime import datetime
 import fcntl
 import json
 import math
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -17,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
+from pathlib import Path
 
 BASE = Path.home() / "Library/Application Support/ExpertPartners/m4-storage-watch"
 CONFIG = BASE / "config.json"
@@ -205,13 +205,17 @@ def record_allocation(state, current):
     state["allocation_net_growth"] = deltas
 
 
+def valid_write_budget(projected_gib):
+    return (
+        projected_gib is not None
+        and math.isfinite(projected_gib)
+        and projected_gib >= 0
+        and math.isfinite(projected_gib * GIB)
+    )
+
+
 def projected_write_reasons(reading, limits, projected_gib, reserve_gib):
-    if (
-        projected_gib is None
-        or not math.isfinite(projected_gib)
-        or projected_gib < 0
-        or not math.isfinite(projected_gib * GIB)
-    ):
+    if not valid_write_budget(projected_gib):
         return ["A finite nonnegative projected host write budget is required"]
     reserve = max(limits["host_gib"], reserve_gib)
     if not math.isfinite(reserve * GIB):
@@ -609,10 +613,11 @@ def run_managed(command, scratch, admission=None):
     durable_json(receipt, record)
     env = {
         **os.environ,
-        "TMPDIR": str(work),
-        "TMP": str(work),
-        "TEMP": str(work),
+        "TMPDIR": str(disposable),
+        "TMP": str(disposable),
+        "TEMP": str(disposable),
         "M4_MANAGED_JOB_ID": root.name,
+        "M4_PRESERVED_WORK_DIR": str(work),
         "M4_DISPOSABLE_DIR": str(disposable),
         "M4_COMPLETION_RECEIPT": str(request),
     }
@@ -627,23 +632,37 @@ def run_managed(command, scratch, admission=None):
     finally:
         if child is not None:
             terminate_group(child)
-        record.update(
-            finished_at=time.time(),
-            returncode=result,
-            free_bytes_at_end=shutil.disk_usage(scratch).free,
-        )
-        outputs = durable_job_outputs(request, root.name, scratch) if result == 0 else None
-        record["durable_outputs"] = outputs or []
-        if outputs:
-            record["cleanup"] = cleanup_managed_disposable(disposable, receipt, record)
-        else:
-            record["cleanup"] = "retained_no_durable_completion"
-        durable_json(receipt, record)
+        try:
+            record.update(
+                finished_at=time.time(),
+                returncode=result,
+                free_bytes_at_end=shutil.disk_usage(scratch).free,
+            )
+            outputs = durable_job_outputs(request, root.name, scratch) if result == 0 else None
+            record["durable_outputs"] = outputs or []
+            if outputs:
+                record["cleanup"] = cleanup_managed_disposable(disposable, receipt, record)
+            else:
+                record["cleanup"] = "retained_no_durable_completion"
+            durable_json(receipt, record)
+        except OSError as error:
+            print(
+                f"M4 job receipt update failed (errno={error.errno}); "
+                f"cleanup={record['cleanup']}. Child exit unchanged; no cleanup retry.",
+                file=sys.stderr,
+            )
 
 
 def run_heavy(command, colima, limits, projected_write_gib=None, reserve_gib=35):
     if not command:
         raise SystemExit("Supply the command after --run-heavy")
+    if not valid_write_budget(projected_write_gib):
+        print(
+            "M4 heavy job usage error. Supply a finite nonnegative "
+            "--projected-write-gib GIB before --run-heavy.",
+            file=sys.stderr,
+        )
+        return 2
     if not colima and Path(command[0]).name in {"docker", "docker-buildx"}:
         context = (
             command[2]
@@ -965,7 +984,7 @@ def main():
     parser.add_argument(
         "--projected-write-gib",
         type=float,
-        help="Required conservative upper bound for all new heavy-job host writes",
+        help="Required conservative host-write upper bound; place before --run-heavy",
     )
     parser.add_argument(
         "--compare-copies",
