@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import sys
 import json
 import pathlib
 import re
@@ -7,6 +8,9 @@ import tempfile
 import unicodedata
 import unittest
 from unittest.mock import Mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import queue_policy  # noqa: E402
 
 
 def row(source, parent='p', project='none', folder='other', size=1, name=None):
@@ -37,6 +41,10 @@ class TeamBoundaryTest(unittest.TestCase):
             hashlib=hashlib,
             PRIMARY='first',
             SECONDARY='second',
+            TEAM_NAME={'first': 'First', 'second': 'Second'},
+            TEAM_ORDER=['first', 'second'],
+            ROUTES=[],
+            policy=queue_policy,
             PRIORITY=self.priority,
             COURSE_PREFIX='course/',
             COURSE_BASIS='explicit course rule',

@@ -24,7 +24,16 @@ class RecoveryTest(unittest.TestCase):
             for node in tree.body
             if isinstance(node, ast.FunctionDef)
             and node.name
-            in {'cohort_dir', 'sha', 'save', 'import_', 'publish', 'park', 'read_events'}
+            in {
+                'cohort_dir',
+                'sha',
+                'save',
+                'import_',
+                'publish',
+                'park',
+                'read_events',
+                'account_external',
+            }
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -69,6 +78,7 @@ class RecoveryTest(unittest.TestCase):
                 R=root,
                 LEDGER=ledger,
                 MAPPING_PREFIX='test-',
+                EXTERNAL=[],
                 pathlib=pathlib,
                 os=os,
                 hashlib=hashlib,

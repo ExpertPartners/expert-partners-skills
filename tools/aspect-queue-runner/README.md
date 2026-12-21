@@ -25,6 +25,66 @@ missing team tags in new cohorts before contacting a provider. Legacy ledgers
 without per-file teams resume unchanged; fresh-plan tests do not validate them.
 The isolated test is `python3 -I -B tools/aspect-queue-runner/tests/test_team_boundary.py -v`.
 
+## December 19 follow-up (queue exceptions)
+
+Each item has a synthetic test that blocks every provider, worker and volume call.
+Run all of them from the repository root with
+`python3 -B -m unittest discover -s tools/aspect-queue-runner/tests -v`.
+Optional private configuration keys are listed with each item. Without them the
+runner behaves as before.
+
+- **Queue-tail reservation (e).** `reservations` is an absolute path to a JSON list
+  (or `{"reserved": [...]}`) of source IDs that the owner's disjoint lane holds.
+  Before each pin, reserved sources leave pending cohorts and are recorded under
+  `external` as `reserved`. Cohorts that have started staging are not changed. The
+  runner only reads that lane's files, and the ledger keeps one writer. It reads them
+  again after any volume wait. If one is unreadable or half-written, the runner
+  waits and pins nothing.
+- **Exact external reconciliation (f).** `external_mappings` lists absolute glob
+  patterns for that lane's `exact-mapping.json` files. A row merges as
+  `imported_external` only when its path is `<root>/<source>/<name>`, its bytes
+  equal the planned bytes, it has a 64-character SHA-256, a native ID and the
+  planned team. Nothing is re-uploaded. Any differing or conflicting row parks only
+  that source. Legacy files without a team are compared with their cohort's
+  team. A published receipt is added to the union totals once, only when the
+  lane's mapping names the same source, native ID and bytes, and only when adding
+  it makes the totals match exactly.
+- **Five-team routing (c).** `teams` adds `{key, id, name}` entries and `routes`
+  maps a folder `prefix` to a team `key`. Prefixes match whole path components,
+  and the longest one wins. A route that
+  disagrees with a single receipt precedent parks the source. Team IDs exist only
+  in the private configuration, and uploads keep `--keep-both`.
+- **Cold resume after writer exit.** `cold_resume.py` validates a retained
+  `.partial` against its sidecar (`resume_sidecar_suffix`, default
+  `.validator.json`, holding `source_id`, `volume_uuid`, a strong `etag`,
+  `total_bytes`, `retained_bytes`, `writer_pid` and `partial`). It checks the same
+  source UUID and device, the exact retained length (and optionally inode and
+  `retained_sha256`), and that no process holds the recorded writer PID. That PID
+  is never adopted or replaced. It validates by default. `--probe` requires HTTP
+  206 with the exact `Content-Range` and ETag. `--resume` appends only after the
+  retained bytes under one exclusive owner lock. It never restarts from zero,
+  truncates or deletes. When an interrupted stage has a retained partial, the
+  runner now records this read-only validation result in the cohort's park
+  evidence.
+- **Per-file isolation (a).** A file without a verified stage row, a staged file
+  that fails its checks, or a file whose native readback is unresolved parks
+  alone, and its siblings continue. An incoherent stage terminal or an
+  interrupted upload still parks the whole cohort.
+- **Import-only re-pin (b).** A pinned source with a verified stage row from a
+  cohort whose import never started, and whose staged file still has the exact
+  bytes, moves to a `<cohort>-io` cohort that goes straight to import. It is not
+  refused by the same-source guard. `repin` lists parked source IDs to return
+  once to a pending cohort. Mapped sources are never re-pinned.
+- **Exact-copy skip (g).** Before a fresh upload, a staged file whose staging
+  `local_sha256` and bytes equal a confirmed native mapping in the same team is
+  recorded as `skipped_exact_copy`, with the first source and native ID and
+  `credit: false`. No file is hashed again. The pinned worker has no provider
+  hash (`provider_sha256=false`), so there is no provider pre-check. Interrupted
+  uploads never skip.
+- **Restart after reboot (d).** `autostart.py` prints a LaunchAgent that runs the
+  same `launch.py` at login. It only prints. The incumbent installs it at the
+  queue-drain boundary. The ledger lock and launch.py's live-PID check keep a
+  single writer.
 ## Boundaries
 
 `runner.py` holds a single ledger lock, screens remaining video, checks the mounted
