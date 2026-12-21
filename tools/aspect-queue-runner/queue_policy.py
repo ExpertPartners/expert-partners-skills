@@ -66,12 +66,10 @@ def route(folder, routes):
 
 
 def reserved(path):
-    """Source IDs the owner's disjoint lane has reserved. Missing file means none."""
+    """Source IDs the owner's disjoint lane has reserved; None leaves the lane unconfigured."""
     if path is None:
         return set()
     p = pathlib.Path(path)
-    if not p.exists():
-        return set()
     data = json.loads(p.read_text())
     ids = data.get('reserved') if isinstance(data, dict) else data
     if not isinstance(ids, list) or not all(text(x) for x in ids):
@@ -100,6 +98,10 @@ def exact_row(row, f, root):
         return 'external mapping bytes differ from the planned original'
     if not isinstance(row.get('local_sha256'), str) or not HEX64.fullmatch(row['local_sha256']):
         return 'external mapping has no exact SHA-256'
+    if not isinstance(f.get('local_sha256'), str) or not HEX64.fullmatch(f['local_sha256']):
+        return 'verified-stage SHA-256 is unavailable for the planned original'
+    if row['local_sha256'] != f['local_sha256']:
+        return 'external mapping SHA-256 differs from the verified-stage original'
     if not text(row.get('aspect_id')) or not text(row.get('team_id')):
         return 'external mapping lacks a native ID or team'
     if f.get('team') and row['team_id'] != f['team']:
@@ -110,7 +112,8 @@ def exact_row(row, f, root):
 def exact_external(rows, files, root):
     """Split external rows for planned files into exact mappings and conflicts.
 
-    files maps source ID -> {name, bytes, team?}. Rows for other sources are ignored.
+    files maps source ID -> {name, bytes, local_sha256, team?}.
+    Rows for other sources are ignored.
     Repeated identical rows are one mapping; differing rows for one source conflict.
     """
     accepted, conflicts = {}, {}

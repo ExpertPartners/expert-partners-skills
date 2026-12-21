@@ -184,6 +184,54 @@ class Harness(unittest.TestCase):
 class QueueTailReservationTest(Harness):
     """(e) The runner skips sources the owner's disjoint lane reserved, and only reads its files."""
 
+    def gate_to_pin(self, c, f):
+        self.env['census'] = lambda: {
+            f['id']: dict(
+                parent_id='par',
+                project_id='proj',
+                file_size=f['bytes'],
+                name=f['name'],
+                folder_path='folder',
+                media_type='video/mp4',
+            )
+        }
+        self.env['preservation_state'] = lambda: (set(), set())
+        ready = self.env['reconcile']()
+        if ready and c['state'] == 'pending':
+            self.env['pin'](c)
+        return ready
+
+    def test_missing_configured_reservation_blocks_real_pin(self):
+        a, _ = self.file('a', stage=False)
+        c = self.cohort('c1', [a], [], state='pending')
+        self.env['RESERVATIONS'] = self.root / 'missing-reservations.json'
+        self.assertIs(self.gate_to_pin(c, a), False)
+        self.assertEqual(c['state'], 'pending')
+        self.assertNotIn('external', self.ledger)
+        self.assertEqual(self.uploads, [])
+        self.env['write_status'].assert_called_with('waiting_for_external_lane_files')
+
+    def test_missing_configured_literal_mapping_blocks_real_pin(self):
+        a, _ = self.file('a', stage=False)
+        c = self.cohort('c1', [a], [], state='pending')
+        self.env['EXTERNAL'] = [str(self.root / 'missing-mapping.json')]
+        self.assertIs(self.gate_to_pin(c, a), False)
+        self.assertEqual(c['state'], 'pending')
+        self.assertNotIn('external', self.ledger)
+        self.assertEqual(self.uploads, [])
+
+    def test_unmatched_glob_and_explicit_empty_lane_allow_real_pin(self):
+        a, _ = self.file('a', stage=False)
+        c = self.cohort('c1', [a], [], state='pending')
+        res = self.root / 'reserved.json'
+        res.write_text('[]')
+        mapping = self.mapping_file([])
+        self.env['RESERVATIONS'] = res
+        self.env['EXTERNAL'] = [str(mapping), str(self.root / 'unmatched-*' / '*.json')]
+        self.assertIs(self.gate_to_pin(c, a), True)
+        self.assertEqual(c['state'], 'staging')
+        self.assertEqual(self.uploads, [])
+
     def test_reserved_sources_leave_pending_cohort_and_file_is_untouched(self):
         a, ra = self.file('a', stage=False)
         b, rb = self.file('b', stage=False)
@@ -226,6 +274,58 @@ class QueueTailReservationTest(Harness):
 
 class ExactExternalReconcileTest(Harness):
     """(f) Exact external mappings merge into the ledger with no upload."""
+
+    def test_valid_but_different_sha_parks_only_affected_source(self):
+        a, ra = self.file('a', content=b'aaaa')
+        b, rb = self.file('b')
+        c = self.cohort('c1', [a, b], [ra, rb], state='pending')
+        self.mapping_file([self.ext_row(a, ra, local_sha256='0' * 64)])
+        self.env['EXTERNAL'] = [str(self.root / '*' / 'exact-mapping.json')]
+        self.assertIs(self.env['reconcile'](), True)
+        self.assertEqual(self.parked_ids(), ['a'])
+        self.assertIn('SHA-256 differs', self.ledger['parked'][0]['reason'])
+        self.assertIn('not replayed', self.ledger['parked'][0]['reason'])
+        self.assertEqual([f['id'] for f in c['files']], ['b'])
+        self.assertNotIn('a', self.ledger['external'])
+        self.assertEqual(self.uploads, [])
+        self.env['reconcile']()
+        self.assertEqual(self.parked_ids(), ['a'])
+
+    def test_unavailable_or_invalid_stage_evidence_cannot_claim_exact_mapping(self):
+        a, ra = self.file('a')
+        b, rb = self.file('b')
+        c = self.cohort('c1', [a, b], [], state='pending')
+        mapping = self.mapping_file([self.ext_row(a, ra)])
+        self.env['EXTERNAL'] = [str(mapping)]
+        for rows in ([], [dict(ra, local_sha256='0' * 63)], [dict(ra, bytes=99)]):
+            with self.subTest(rows=rows):
+                c['files'] = [dict(a), dict(b)]
+                c['bytes'] = a['bytes'] + b['bytes']
+                pathlib.Path(c['stage']['log']).write_text(
+                    ''.join(json.dumps(r) + '\n' for r in rows)
+                )
+                self.ledger['parked'] = []
+                self.env['reconcile']()
+                self.assertEqual(self.parked_ids(), ['a'])
+                self.assertNotIn('a', self.ledger['external'])
+                self.assertEqual([f['id'] for f in c['files']], ['b'])
+                self.assertEqual(self.uploads, [])
+
+    def test_reserved_sha_conflict_is_parked_without_replay(self):
+        a, ra = self.file('a')
+        c = self.cohort('c1', [a], [ra], state='pending')
+        res = self.root / 'reserved.json'
+        res.write_text('["a"]')
+        self.env['RESERVATIONS'] = res
+        self.env['reconcile']()
+        self.mapping_file([self.ext_row(a, ra, local_sha256='0' * 64)])
+        self.env['EXTERNAL'] = [str(self.root / '*' / 'exact-mapping.json')]
+        self.env['reconcile']()
+        self.assertEqual(self.parked_ids(), ['a'])
+        self.assertEqual(self.ledger['external']['a']['state'], 'parked')
+        self.assertEqual(c['bytes'], 0)
+        self.assertEqual(c['files'], [])
+        self.assertEqual(self.uploads, [])
 
     def test_exact_mapping_merges_without_upload(self):
         a, ra = self.file('a')

@@ -226,7 +226,8 @@ def external_rows():
     """Exact-mapping rows written by the owner's disjoint lane; read only, never written here."""
     rows = []
     for pat in EXTERNAL:
-        for f in sorted(glob.glob(pat)):
+        paths = sorted(glob.glob(pat)) if glob.has_magic(pat) else [pat]
+        for f in paths:
             rows += policy.mapping_rows(f)
     return rows
 
@@ -246,6 +247,7 @@ def reconcile():
         return True
     try:
         rows, held = external_rows(), policy.reserved(RESERVATIONS)
+        evidence = staged_evidence() if rows else {}
     except (OSError, ValueError) as e:
         # A half-written file from the other lane must not let its sources be pinned.
         log('external_unreadable', error_type=type(e).__name__, reason=str(e)[:300])
@@ -259,6 +261,9 @@ def reconcile():
     # The planned team is always the cohort's, also for legacy files without one.
     files = {sid: dict(f, team=c['team']) for sid, (c, f) in pending.items()}
     files.update({sid: dict(e['file'], team=e['team']) for sid, e in waiting.items()})
+    for sid, f in files.items():
+        r = evidence.get(sid, {})
+        f['local_sha256'] = r.get('local_sha256') if r.get('bytes') == f['bytes'] else None
     accepted, conflicts = policy.exact_external(rows, files, ROOT)
     changed = False
     for sid, row in accepted.items():
@@ -287,6 +292,13 @@ def reconcile():
         if sid in pending:
             c, f = pending.pop(sid)
             park_source(c, f, reason + '; not replayed')
+            changed = True
+        elif sid in waiting:
+            e = waiting[sid]
+            f = e['file']
+            # Reservation already removed this file from its original cohort's totals.
+            park_source(dict(e, files=[f], bytes=f['bytes']), f, reason + '; not replayed')
+            e.update(state='parked', reason=reason + '; not replayed')
             changed = True
     for sid in sorted(held & set(pending)):
         c, f = pending.pop(sid)
