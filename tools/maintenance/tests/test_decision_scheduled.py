@@ -85,6 +85,26 @@ class Evidence(unittest.TestCase):
         self.assertIsNone(r["replacement"]["locked_matches"])
         self.assertFalse(r["replacement"]["live_matches"])
 
+    def test_new_capture_moves_the_replacement_and_duplicates_remain_ambiguous(self):
+        api = Job()
+        before = BODY.splitlines()[2]
+        after = "Replacement with an exception"
+        pins = ("3", dl.sha(before), dl.sha(after))
+        prefix = "2026-12-13. Separate decision\nNew information\n"
+        api.body["active"] = BODY.replace(before, after).replace("\n", "\n" + prefix, 1)
+        r = api.check(held_paragraph=pins)["index"]
+        self.assertTrue(r["replacement"]["live_matches"])
+        self.assertEqual(r["replacement"]["live_paragraph"], 5)
+        self.assertEqual(r["error"], "unresolved_replacement")
+        api.body["active"] += after + "\n"
+        r = api.check(held_paragraph=pins)["index"]
+        self.assertFalse(r["replacement"]["live_matches"])
+        self.assertEqual(r["replacement"]["live_occurrences"], 2)
+        self.assertIsNone(r["replacement"]["live_paragraph"])
+        self.assertEqual(r["reason"], "held_paragraph_changed")
+        self.assertIn("coverage_sha256", r)
+        self.assertFalse(r["cutover_authorized"])
+
     def test_changed_ancestry_never_confers_authority(self):
         api = Located()
         api.moved = True

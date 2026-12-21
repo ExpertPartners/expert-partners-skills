@@ -1313,9 +1313,15 @@ def weekly(
         provenance = {}
         if held_paragraph:
             n, before, after = held_paragraph
+            # The position belongs to the immutable original. New captures
+            # shift the live paragraph, so require a unique exact fingerprint.
+            lines = (line for line in live.splitlines() if line.strip())
+            matches = [i for i, line in enumerate(lines, 1) if sha(line) == after]
             provenance["replacement"] = dict(
                 paragraph=int(n),
-                live_matches=_held_paragraph(live, int(n), after),
+                live_matches=len(matches) == 1,
+                live_occurrences=len(matches),
+                live_paragraph=matches[0] if len(matches) == 1 else None,
                 locked_matches=None,
                 next_action="preserve_both_and_review_exceptions",
             )
@@ -1334,8 +1340,6 @@ def weekly(
             if held_paragraph:
                 replacement = provenance["replacement"]
                 replacement["locked_matches"] = _held_paragraph(source[1], int(n), before)
-                if not replacement["locked_matches"] or not replacement["live_matches"]:
-                    raise IndexHold("held_paragraph_changed")
             draft = _review_tab(_doc(api, review_id), review_id, index_tab)
             index_result = _index_report(
                 source, index_pin, draft, today, current, details=index_details
@@ -1357,6 +1361,8 @@ def weekly(
                 index_result.update(exc.evidence)
         index_result.update(provenance)
         if held_paragraph and "error" not in index_result:
+            if not replacement["locked_matches"] or not replacement["live_matches"]:
+                index_result["reason"] = "held_paragraph_changed"
             index_result.update(error="unresolved_replacement", next_action="review_both_originals")
     end = versions()
     if end != start:
