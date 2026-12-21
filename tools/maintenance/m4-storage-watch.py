@@ -2,11 +2,10 @@
 """Measure M4 resources and admit one heavy AI operation at a time."""
 
 import argparse
-from datetime import datetime
 import fcntl
 import json
+import math
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -16,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
+from pathlib import Path
 
 BASE = Path.home() / "Library/Application Support/ExpertPartners/m4-storage-watch"
 CONFIG = BASE / "config.json"
@@ -51,12 +52,181 @@ def probe(args, timeout=8, failure=None):
 
 def host_reading():
     pressure = probe(["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"])
+    free_bytes = shutil.disk_usage("/private/tmp").free
     return {
-        "free_gib": round(shutil.disk_usage("/private/tmp").free / GIB, 2),
+        "free_gib": round(free_bytes / GIB, 2),
+        "free_bytes": free_bytes,
         "memory_pressure": int(pressure) if pressure and pressure.isdecimal() else None,
         "swap": probe(["/usr/sbin/sysctl", "-n", "vm.swapusage"]),
         "load_per_cpu": round(os.getloadavg()[0] / (os.cpu_count() or 1), 2),
     }
+
+
+def allocation_snapshot(roots=None, max_entries=30000, max_seconds=2):
+    """Bounded local metadata, not content reads or exclusive APFS extent accounting."""
+    home = Path.home()
+    if roots is None:
+        roots = [
+            ("colima", "Colima sparse files", home / ".colima/_lima"),
+            ("factory_logs", "Factory", home / ".factory/logs"),
+            ("factory_sessions", "Factory", home / ".factory/sessions"),
+            (
+                "broll",
+                "existing B-roll gallery",
+                home / "HQ-AI-Workspace-M4/Workbench/AG Founder B-Roll",
+            ),
+            ("codex_sessions", "Codex native sessions", home / ".codex/sessions"),
+            ("codex_databases", "Codex native databases", home / ".codex", "sqlite_files"),
+            ("claude", "Claude Code", home / ".claude/projects"),
+            (
+                "managed_scratch",
+                "new managed jobs",
+                home / "HQ-AI-Workspace-M4/Scratch",
+                "managed_jobs",
+            ),
+        ]
+    started = time.time()
+    deadline = time.monotonic() + max_seconds
+    seen = set()
+    entries = 0
+    categories = {}
+    for specification in roots:
+        key, producer, root = specification[:3]
+        selection = specification[3] if len(specification) == 4 else "all_regular_files"
+        row = dict(producer=producer, selection=selection, allocated_bytes=0, entries=0, flags={})
+        categories[key] = row
+
+        def flag(kind):
+            row["flags"][kind] = row["flags"].get(kind, 0) + 1
+
+        try:
+            if root.resolve() != root:
+                flag("aliased_root")
+                row["complete"] = False
+                continue
+            device = root.lstat().st_dev
+        except FileNotFoundError:
+            row.update(complete=True, absent=True)
+            continue
+        except (OSError, RuntimeError):
+            flag("denied_root")
+            row["complete"] = False
+            continue
+        row["device"] = device
+        pending = [root]
+        while pending:
+            if entries >= max_entries or time.monotonic() >= deadline:
+                flag("bounded_incomplete")
+                break
+            path = pending.pop()
+            entries += 1
+            row["entries"] += 1
+            try:
+                info = path.lstat()
+                if getattr(info, "st_flags", 0) & 0x40000000:
+                    flag("dataless_skipped")
+                    continue
+                if info.st_dev != device:
+                    flag("other_mount_skipped")
+                    continue
+                if stat.S_ISLNK(info.st_mode):
+                    continue
+                identity = info.st_dev, info.st_ino
+                if stat.S_ISREG(info.st_mode):
+                    if identity in seen:
+                        continue
+                    seen.add(identity)
+                    row["allocated_bytes"] += info.st_blocks * 512
+                elif stat.S_ISDIR(info.st_mode):
+                    if path != root and selection == "sqlite_files":
+                        flag("unexpected_selected_directory")
+                        continue
+                    with os.scandir(path) as children:
+                        for child in children:
+                            if (
+                                len(pending) + entries >= max_entries
+                                or time.monotonic() >= deadline
+                            ):
+                                flag("bounded_incomplete")
+                                break
+                            if path == root and (
+                                (
+                                    selection == "sqlite_files"
+                                    and not re.search(r"\.sqlite(?:-wal|-shm)?$", child.name)
+                                )
+                                or (
+                                    selection == "managed_jobs"
+                                    and not child.name.startswith("managed-job-")
+                                )
+                            ):
+                                entries += 1
+                                row["entries"] += 1
+                                continue
+                            pending.append(Path(child.path))
+            except OSError:
+                flag("denied_or_changed")
+        row["complete"] = not row["flags"]
+    return {
+        "version": 1,
+        "started_at": started,
+        "finished_at": time.time(),
+        "metric": "deduplicated_regular_file_st_blocks_times_512",
+        "exclusive_apfs_extents": False,
+        "atomic_snapshot": False,
+        "categories": categories,
+    }
+
+
+def record_allocation(state, current):
+    previous = state.get("allocation_current")
+    deltas = {}
+    for key, row in current["categories"].items():
+        old = (previous or {}).get("categories", {}).get(key, {})
+        comparable = bool(
+            previous
+            and previous.get("version") == current["version"]
+            and old.get("producer") == row["producer"]
+            and old.get("selection") == row["selection"]
+            and old.get("complete")
+            and row["complete"]
+            and old.get("device") == row.get("device")
+        )
+        deltas[key] = {
+            "producer": row["producer"],
+            "comparable": comparable,
+            "net_allocated_bytes": row["allocated_bytes"] - old["allocated_bytes"]
+            if comparable
+            else None,
+            "baseline_flags": old.get("flags", {}),
+            "current_flags": row["flags"],
+        }
+    state["allocation_baseline"] = previous
+    state["allocation_current"] = current
+    state["allocation_net_growth"] = deltas
+
+
+def valid_write_budget(projected_gib):
+    return (
+        projected_gib is not None
+        and math.isfinite(projected_gib)
+        and projected_gib >= 0
+        and math.isfinite(projected_gib * GIB)
+    )
+
+
+def projected_write_reasons(reading, limits, projected_gib, reserve_gib):
+    if not valid_write_budget(projected_gib):
+        return ["A finite nonnegative projected host write budget is required"]
+    reserve = max(limits["host_gib"], reserve_gib)
+    if not math.isfinite(reserve * GIB):
+        return ["A finite host reserve is required"]
+    available = reading.get("free_bytes")
+    if available is None:
+        # Older callers supplied rounded GiB only; never round headroom upwards.
+        available = max(0, math.floor((reading["free_gib"] - 0.005) * GIB))
+    if available - math.ceil(projected_gib * GIB) < math.ceil(reserve * GIB):
+        return [f"Projected writes would cross the {reserve:g} GiB host reserve"]
+    return []
 
 
 def guest_free_gib():
@@ -128,7 +298,7 @@ def hook_command():
             if docker_build or package_build or native_build:
                 print(
                     f"Start heavy AI work through /usr/bin/python3 {shlex.quote(__file__)} "
-                    "--run-heavy COMMAND to reserve M4 capacity and release its resources at exit.",
+                    "--projected-write-gib GIB --run-heavy COMMAND to reserve M4 capacity.",
                     file=sys.stderr,
                 )
                 return 2
@@ -283,9 +453,216 @@ def run_owned(command, scratch):
             terminate_group(child)
 
 
-def run_heavy(command, colima, limits):
+def durable_json(path, value):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".receipt-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            json.dump(value, handle)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def durable_job_outputs(request, job_id, scratch):
+    """Verify a fresh completion request and fsync stable, non-temporary outputs."""
+    roots = [scratch.parent / name for name in ("Projects", "Workbench", "Backups")]
+
+    def identity(info):
+        return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+    try:
+        fd = os.open(request, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "r") as handle:
+            info = os.fstat(handle.fileno())
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_nlink != 1
+                or info.st_size > 65536
+            ):
+                return None
+            data = json.loads(handle.read(65537))
+            if identity(request.lstat()) != identity(info):
+                return None
+        outputs = data.get("durable_outputs")
+        if (
+            data.get("version") != 1
+            or data.get("job_id") != job_id
+            or data.get("status") != "complete"
+            or not isinstance(outputs, list)
+            or not 1 <= len(outputs) <= 128
+        ):
+            return None
+        for output in outputs:
+            path = Path(output["path"])
+            if (
+                not path.is_absolute()
+                or path.resolve() != path
+                or not any(root in path.parents for root in roots)
+                or getattr(path.lstat(), "st_flags", 0) & 0x40000000
+            ):
+                return None
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as handle:
+                before = os.fstat(handle.fileno())
+                if (
+                    not stat.S_ISREG(before.st_mode)
+                    or before.st_uid != os.getuid()
+                    or getattr(before, "st_flags", 0) & 0x40000000
+                    or identity(before) != output["identity"]
+                ):
+                    return None
+                os.fsync(handle.fileno())
+                if identity(path.lstat()) != identity(before):
+                    return None
+        return outputs
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def disposable_inventory(root, max_entries=5000, max_seconds=2):
+    deadline = time.monotonic() + max_seconds
+    pending = [root]
+    inventory = []
+    try:
+        device = root.parent.lstat().st_dev
+        while pending:
+            if len(inventory) + len(pending) > max_entries or time.monotonic() >= deadline:
+                return None
+            path = pending.pop()
+            info = path.lstat()
+            if (
+                info.st_uid != os.getuid()
+                or info.st_dev != device
+                or getattr(info, "st_flags", 0) & 0x40000000
+                or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+                or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)
+                or (stat.S_ISDIR(info.st_mode) and info.st_mode & 0o022)
+            ):
+                return None
+            inventory.append(
+                (
+                    str(path),
+                    info.st_dev,
+                    info.st_ino,
+                    info.st_size,
+                    info.st_mtime_ns,
+                    info.st_ctime_ns,
+                    info.st_blocks * 512,
+                )
+            )
+            if stat.S_ISDIR(info.st_mode):
+                with os.scandir(path) as children:
+                    for child in children:
+                        if len(inventory) + len(pending) >= max_entries:
+                            return None
+                        pending.append(Path(child.path))
+        return sorted(inventory)
+    except OSError:
+        return None
+
+
+def cleanup_managed_disposable(root, receipt, record):
+    inventory = disposable_inventory(root)
+    if inventory is None or not shutil.rmtree.avoids_symlink_attacks:
+        return "retained_unsafe_or_incomplete"
+    try:
+        opened = subprocess.run(
+            ["/usr/sbin/lsof", "-nP", "-Fn", "+D", str(root)],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if opened.returncode != 1 or opened.stdout.strip() or opened.stderr.strip():
+            return "retained_open_or_unknown"
+        if disposable_inventory(root) != inventory:
+            return "retained_changed"
+        record["disposable_entries"] = len(inventory)
+        record["disposable_allocated_bytes"] = sum(entry[-1] for entry in inventory)
+        durable_json(receipt, {**record, "cleanup": "verified_disposable_pending"})
+        shutil.rmtree(root)
+        return "removed_owned_disposable"
+    except (OSError, subprocess.SubprocessError):
+        return "retained_cleanup_unverified"
+
+
+def run_managed(command, scratch, admission=None):
+    scratch = scratch.resolve()
+    if not command or not scratch.is_dir() or scratch.stat().st_uid != os.getuid():
+        raise SystemExit("Require a command and the existing local Scratch directory")
+    root = Path(tempfile.mkdtemp(prefix="managed-job-", dir=scratch))
+    work, disposable = root / "work", root / "disposable"
+    work.mkdir(mode=0o700)
+    disposable.mkdir(mode=0o700)
+    request = root / "completion.json"
+    receipt = BASE / "managed-jobs" / (root.name + ".json")
+    record = dict(
+        version=1, job_id=root.name, started_at=time.time(), cleanup="retained", admission=admission
+    )
+    durable_json(receipt, record)
+    env = {
+        **os.environ,
+        "TMPDIR": str(disposable),
+        "TMP": str(disposable),
+        "TEMP": str(disposable),
+        "M4_MANAGED_JOB_ID": root.name,
+        "M4_PRESERVED_WORK_DIR": str(work),
+        "M4_DISPOSABLE_DIR": str(disposable),
+        "M4_COMPLETION_RECEIPT": str(request),
+    }
+    child = None
+    result = None
+    try:
+        child = subprocess.Popen(
+            ["/usr/bin/nice", "-n", "10", *command], env=env, start_new_session=True
+        )
+        result = child.wait()
+        return result
+    finally:
+        if child is not None:
+            terminate_group(child)
+        try:
+            record.update(
+                finished_at=time.time(),
+                returncode=result,
+                free_bytes_at_end=shutil.disk_usage(scratch).free,
+            )
+            outputs = durable_job_outputs(request, root.name, scratch) if result == 0 else None
+            record["durable_outputs"] = outputs or []
+            if outputs:
+                record["cleanup"] = cleanup_managed_disposable(disposable, receipt, record)
+            else:
+                record["cleanup"] = "retained_no_durable_completion"
+            durable_json(receipt, record)
+        except OSError as error:
+            print(
+                f"M4 job receipt update failed (errno={error.errno}); "
+                f"cleanup={record['cleanup']}. Child exit unchanged; no cleanup retry.",
+                file=sys.stderr,
+            )
+
+
+def run_heavy(command, colima, limits, projected_write_gib=None, reserve_gib=35):
     if not command:
         raise SystemExit("Supply the command after --run-heavy")
+    if not valid_write_budget(projected_write_gib):
+        print(
+            "M4 heavy job usage error. Supply a finite nonnegative "
+            "--projected-write-gib GIB before --run-heavy.",
+            file=sys.stderr,
+        )
+        return 2
     if not colima and Path(command[0]).name in {"docker", "docker-buildx"}:
         context = (
             command[2]
@@ -302,6 +679,7 @@ def run_heavy(command, colima, limits):
             return 75
         reading = host_reading()
         reasons = capacity_reasons(reading, None, False, limits)
+        reasons.extend(projected_write_reasons(reading, limits, projected_write_gib, reserve_gib))
         if legacy_build_running():
             reasons.append("A Docker client or builder is already running")
         if colima and not reasons:
@@ -309,12 +687,25 @@ def run_heavy(command, colima, limits):
             if remaining is not None and remaining < limits["guest_gib"]:
                 maintain_colima(remaining, limits)
                 remaining = guest_free_gib()
-            reasons = capacity_reasons(host_reading(), remaining, True, limits)
+            reading = host_reading()
+            reasons = capacity_reasons(reading, remaining, True, limits)
+            reasons.extend(
+                projected_write_reasons(reading, limits, projected_write_gib, reserve_gib)
+            )
         if reasons:
             print("M4 heavy work deferred. " + ". ".join(reasons), file=sys.stderr)
             return 75
         scratch = Path.home() / "HQ-AI-Workspace-M4/Scratch"
-        result = run_owned(command, scratch)
+        result = run_managed(
+            command,
+            scratch,
+            {
+                "at": time.time(),
+                "free_bytes": reading.get("free_bytes"),
+                "projected_write_gib": projected_write_gib,
+                "reserve_gib": max(limits["host_gib"], reserve_gib),
+            },
+        )
         if colima and not legacy_build_running():
             maintain_colima(guest_free_gib(), limits)
         return result
@@ -591,6 +982,11 @@ def main():
         help="Run a heavy job at reduced priority with exclusive M4 capacity",
     )
     parser.add_argument(
+        "--projected-write-gib",
+        type=float,
+        help="Required conservative host-write upper bound; place before --run-heavy",
+    )
+    parser.add_argument(
         "--compare-copies",
         nargs=2,
         metavar=("FIRST", "SECOND"),
@@ -643,7 +1039,7 @@ def main():
         if command[:1] == ["--"]:
             command = command[1:]
         signal.signal(signal.SIGTERM, request_shutdown)
-        return run_heavy(command, args.colima, limits)
+        return run_heavy(command, args.colima, limits, args.projected_write_gib, warning)
     reading = host_reading() if args.simulate_free_gib is None else {}
     free = args.simulate_free_gib if args.simulate_free_gib is not None else reading["free_gib"]
     level = "critical" if free < critical else "warning" if free < warning else "ok"
@@ -699,8 +1095,13 @@ def main():
         state["last_level"] = level
     BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
     maintain_idle_space(now, state, reading, warning, limits)
+    before_allocation = host_reading()
+    allocation = allocation_snapshot()
+    allocation["host_before"] = before_allocation
+    allocation["host_after"] = host_reading()
+    record_allocation(state, allocation)
     tmp = STATE.with_suffix(".tmp")
-    state["last_reading"] = host_reading()
+    state["last_reading"] = allocation["host_after"]
     tmp.write_text(json.dumps(state) + "\n")
     os.chmod(tmp, 0o600)
     tmp.replace(STATE)
