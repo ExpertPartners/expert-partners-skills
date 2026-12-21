@@ -47,6 +47,82 @@ class FolderContractTest(Harness):
         self.assertFalse((self.pres / f['id']).exists())
         self.assertEqual(p.read_bytes(), b'aaaa')
 
+    def test_same_size_retained_content_mismatch_cannot_repin(self):
+        f, row, p = self.retained()
+        p.write_bytes(b'bbbb')
+        self.assertFalse(self.env['import_only_ok'](f, row))
+
+    def test_same_size_retained_content_mismatch_cannot_upload_or_map(self):
+        f, row, p = self.retained()
+        p.write_bytes(b'bbbb')
+        c = self.cohort('mismatch', [f], [row])
+        self.env['external_rows'] = lambda: []
+        self.env['import_'](c)
+        self.assertEqual(c['state'], 'parked')
+        self.assertEqual(self.uploads, [])
+        self.assertNotIn('mapping', c.get('import', {}))
+        self.assertEqual(p.read_bytes(), b'bbbb')
+
+    def test_retained_repin_requires_valid_hash_and_decode_evidence(self):
+        f, row, _ = self.retained()
+        for field, value in (
+            ('local_sha256', None),
+            ('local_sha256', 'not-a-hash'),
+            ('source_range_and_etag', False),
+            ('full_audio_video_decode', False),
+        ):
+            with self.subTest(field=field, value=value):
+                self.assertFalse(self.env['import_only_ok'](f, dict(row, **{field: value})))
+
+    def test_crosswalk_preserves_inflight_paths_and_finishes_native_readback(self):
+        self.env['external_rows'] = lambda: []
+        for index, (state, has_locator) in enumerate(
+            (('importing', False), ('importing', True), ('staged', False), ('staged', True))
+        ):
+            with self.subTest(state=state, has_locator=has_locator):
+                f, row = self.file(f'legacy-{index}', content=b'aaaa')
+                legacy = self.pres / f['id'] / f['name']
+                alternate = self.pres / 'retained' / f['name']
+                alternate.parent.mkdir(exist_ok=True)
+                alternate.write_bytes(b'bbbb')
+                locator = dict(
+                    source_id=f['id'],
+                    name=f['name'],
+                    bytes=f['bytes'],
+                    source_project_id=f['project'],
+                    source_parent_id=f['parent'],
+                    local_path=str(alternate),
+                    source_root=str(self.pres),
+                )
+                c = self.cohort(f'inflight-{index}', [f], [row], state=state)
+                d = self.env['cohort_dir'](c)
+                (d / 'pre-import.json').write_text('{"known": []}')
+                if state == 'staged':
+                    (d / 'upload-result.json').write_text('{"exit": 0, "result": {}}')
+                before = json.dumps(c, sort_keys=True)
+                self.env['policy'].bind_source_locators(
+                    self.ledger,
+                    {f['id']: locator} if has_locator else {},
+                    self.root / 'cohorts',
+                )
+                self.assertEqual(json.dumps(c, sort_keys=True), before)
+                self.native = {'existing': dict(id='existing', name=f['name'], size=f['bytes'])}
+                self.env['import_'](c)
+                self.assertEqual(c['state'], 'imported')
+                mapping = json.loads(pathlib.Path(c['import']['mapping']['path']).read_text())
+                self.assertEqual(mapping[0]['path'], str(legacy))
+                self.assertEqual(self.uploads, [])
+
+    def test_default_binding_keeps_inflight_state_unchanged(self):
+        for state in ('importing', 'staged'):
+            f, row = self.file(state, content=b'aaaa')
+            c = self.cohort('existing-' + state, [f], [row], state=state)
+            d = self.env['cohort_dir'](c)
+            (d / 'upload-result.json').write_text('{"exit": 0, "result": {}}')
+        before = json.dumps(self.ledger, sort_keys=True)
+        self.env['policy'].bind_source_locators(self.ledger, {})
+        self.assertEqual(json.dumps(self.ledger, sort_keys=True), before)
+
     def test_external_mapping_accepts_only_exact_locator(self):
         f, row, p = self.retained()
         f['local_sha256'] = row['local_sha256']

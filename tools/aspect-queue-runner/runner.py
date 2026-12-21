@@ -423,6 +423,7 @@ def import_only_ok(f, r):
             and r.get('bytes') == f['bytes']
             and p.is_file()
             and p.stat().st_size == f['bytes']
+            and (not f.get('source_locator') or policy.retained_stage_matches(p, f, r))
         )
     except (OSError, KeyError, TypeError, ValueError):
         return False
@@ -901,6 +902,7 @@ def import_(c):
             and p.stat().st_size == f['bytes']
             and r.get('source_range_and_etag')
             and r.get('full_audio_video_decode')
+            and (not f.get('source_locator') or policy.retained_stage_matches(p, f, r))
         ):
             if not fresh_start:
                 park(
@@ -1516,7 +1518,7 @@ def main():
     locators = None
     if cfg_data.get('source_locators'):
         locators = policy.load_source_locators(absolute(cfg_data['source_locators']), MEDIA_ROOT)
-        policy.bind_source_locators(LEDGER, locators)
+        policy.bind_source_locators(LEDGER, locators, R / 'cohorts')
     LEDGER['runs'].append({'pid': os.getpid(), 'at': utc()})
     (R / 'runner.pid').write_text(str(os.getpid()))
     save('started')
@@ -1526,7 +1528,7 @@ def main():
                 time.sleep(60)
                 continue
             if locators is not None:
-                policy.bind_source_locators(LEDGER, locators)
+                policy.bind_source_locators(LEDGER, locators, R / 'cohorts')
             for c in LEDGER['cohorts']:
                 if c['state'] == 'imported':
                     publish(c)
@@ -1538,7 +1540,7 @@ def main():
             if not reconcile() or nxt['state'] in TERMINAL:
                 continue
             if locators is not None:
-                policy.bind_source_locators(LEDGER, locators)
+                policy.bind_source_locators(LEDGER, locators, R / 'cohorts')
             if nxt['state'] == 'pending':
                 pin(nxt)
             if nxt['state'] == 'staging':

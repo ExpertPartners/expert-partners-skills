@@ -78,7 +78,8 @@ runner behaves as before.
 - **Exact-copy skip (g).** Before a fresh upload, a staged file whose staging
   `local_sha256` and bytes equal a confirmed native mapping in the same team is
   recorded as `skipped_exact_copy`, with the first source and native ID and
-  `credit: false`. No file is hashed again. The pinned worker has no provider
+  `credit: false`. Legacy worker files are not hashed again. Retained paths must
+  first match the staging hash as described below. The pinned worker has no provider
   hash (`provider_sha256=false`), so there is no provider pre-check. Interrupted
   uploads never skip.
 - **Restart after reboot (d).** `autostart.py` prints a LaunchAgent that runs the
@@ -98,14 +99,19 @@ The crosswalk binds by the source ID and exact name, bytes, project and parent.
 It preserves that ID in every file and mapping. Duplicate IDs or paths, changed
 active locators, traversal, outside-root paths and symlink components refuse.
 It does not search by name, flatten folders, rename media or create UUID folders.
-Imported and published history stays unchanged. Active and reserved records bind
+Imported and published history stays unchanged. Importing cohorts and staged
+cohorts with an upload result keep their already-uploaded paths for readback.
+Other active and reserved records bind
 to the explicit path; re-pinned sources are bound again before pinning.
 
 This mode uses the retained path for import-only selection, import, exact external
 mapping and read-only partial validation. A retained external mapping must name
 its explicit path and still match the verified-stage SHA-256, bytes and team.
 Existing SHA, decode and source-confirmation requirements are not replaced by the
-metadata CSV. A source without a locator or verified-stage evidence parks.
+metadata CSV. Retained files are hashed again before import-only selection and
+import, and must match the verified-stage SHA-256 with stable file stats. Matching
+bytes bind the existing decode evidence to that retained copy. A source without
+a locator or verified-stage evidence parks.
 Retained-source mode never launches the download worker or overwrites originals.
 Legacy installations without these options keep their existing worker paths.
 

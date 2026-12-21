@@ -1,6 +1,7 @@
 """Pure queue decisions for runner.py, with no installation settings or side effects."""
 
 import csv
+import hashlib
 import json
 import pathlib
 import re
@@ -167,12 +168,46 @@ def load_source_locators(path, source_root):
     return out
 
 
-def bind_source_locators(ledger, locators):
+def retained_stage_matches(path, f, row):
+    """Legacy stage evidence applies to a retained path only when its bytes match."""
+    expected = row.get('local_sha256')
+    if not (
+        isinstance(expected, str)
+        and HEX64.fullmatch(expected)
+        and row.get('asset_id') == f['id']
+        and row.get('bytes') == f['bytes']
+        and row.get('source_range_and_etag')
+        and row.get('full_audio_video_decode')
+    ):
+        return False
+    try:
+        before = path.stat()
+        with path.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        after = path.stat()
+        fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+        return (
+            before.st_size == f['bytes']
+            and all(getattr(before, field) == getattr(after, field) for field in fields)
+            and digest == expected
+        )
+    except OSError:
+        return False
+
+
+def bind_source_locators(ledger, locators, cohort_root=None):
     """Bind active rows only, without changing historical mappings or replaying anything."""
     files = [
         f
         for c in ledger['cohorts']
-        if c['state'] in ('pending', 'staging', 'staged', 'importing')
+        if (
+            c['state'] in ('pending', 'staging')
+            or (
+                c['state'] == 'staged'
+                and cohort_root is not None
+                and not (pathlib.Path(cohort_root) / c['cohort'] / 'upload-result.json').exists()
+            )
+        )
         and not c.get('import', {}).get('mapping')
         for f in c['files']
     ]
