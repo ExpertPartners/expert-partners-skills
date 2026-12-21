@@ -492,6 +492,158 @@ class RunnerTests(unittest.TestCase):
             self.assertNotEqual(pending[uuid].get("status"), "imported")
         self.assertTrue(pending["old"]["backfill"])
 
+    SIX_ROWS = [(0, 4, 49424), (0, 5, 29760), (1, 1, 5), (1, 6, 5), (1, 7, 18757), (14, 0, 19924)]
+
+    def original_scope_catalog(self, rows=SIX_ROWS):
+        path, photos, module = self.proof_catalog()
+        for flag in adapter.ORIGINAL_ONLY_FALSE_FLAGS:
+            setattr(photos[1], flag, False)
+        for companion in (
+            "path_edited",
+            "adjustments_path",
+            "path_live_photo",
+            "path_edited_live_photo",
+            "path_raw",
+        ):
+            setattr(photos[1], companion, None)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("DELETE FROM ZINTERNALRESOURCE WHERE ZASSET=2")
+            db.executemany("INSERT INTO ZINTERNALRESOURCE VALUES(2,?,?,?)", rows)
+        state = self.store.load()
+        state["config"]["proof_assets"]["video"]["scope"] = "original_resource"
+        self.store.save(state)
+        return path, photos, module
+
+    def test_original_resource_scope_records_partial_receipt_without_completion(self):
+        _, _, module = self.original_scope_catalog()
+        sink = SyntheticSink()
+        with patch.dict(sys.modules, {"osxphotos": module}):
+            for _ in range(2):
+                result = run.run(
+                    RuntimeState(self.store.directory),
+                    sink_factory=lambda *_: sink,
+                    credential_reader=lambda *_: "synthetic",
+                    now=lambda: 1,
+                )
+        videos = [i for _, i in sink.submissions if i["identity"][1] == "video"]
+        self.assertEqual(len(videos), 1)
+        self.assertEqual(videos[0]["identity"][2], "original")
+        self.assertEqual(videos[0]["sha256"], hashlib.sha256(b"clip!").hexdigest())
+        self.assertEqual(len(sink.submissions), 2)
+        pending = self.store.load()["catalog"]["pending"]
+        video = pending["video"]
+        self.assertEqual(video["status"], "awaiting_inventory")
+        self.assertFalse(video["asset"]["inventory_verified"])
+        self.assertTrue(video["asset"]["original_resource_verified"])
+        self.assertEqual(
+            video["asset"]["unclassified_resources"],
+            [[0, 4], [0, 5], [1, 6], [1, 7], [14, 0]],
+        )
+        key = adapter.key_for(SOURCE, "video", "original")
+        self.assertEqual(list(video["resources"]), [key])
+        self.assertEqual(video["resources"][key]["status"], "imported")
+        self.assertNotIn("original_resource_verified", videos[0]["source_metadata"])
+        self.assertEqual(pending["image"]["status"], "imported")
+        self.assertNotIn("imported", {pending[u].get("status") for u in ("old", "other-new")})
+        self.assertEqual(result["counts"].get("imported"), 1)
+
+    def test_original_resource_scope_adopts_known_receipt_and_stays_partial(self):
+        _, _, module = self.original_scope_catalog()
+        state = self.store.load()
+        state["config"]["known_native_receipts"] = [
+            {
+                "sha256": hashlib.sha256(b"clip!").hexdigest(),
+                "bytes": 5,
+                "native_id": "00000000-0000-4000-8000-0000000000bb",
+                "verified_manifest_id": "manifest",
+                "name": "prior-video.mov",
+            }
+        ]
+        self.store.save(state)
+        sink = SyntheticSink()
+        sink.known = "verified"
+        with patch.dict(sys.modules, {"osxphotos": module}):
+            for _ in range(2):
+                run.run(
+                    RuntimeState(self.store.directory),
+                    sink_factory=lambda *_: sink,
+                    credential_reader=lambda *_: "synthetic",
+                    now=lambda: 1,
+                )
+        self.assertEqual(len(sink.known_checks), 1)
+        self.assertEqual([i["identity"][1] for _, i in sink.submissions], ["image"])
+        video = self.store.load()["catalog"]["pending"]["video"]
+        self.assertEqual(video["status"], "awaiting_inventory")
+        receipt = video["resources"][adapter.key_for(SOURCE, "video", "original")]["receipt"]
+        self.assertTrue(receipt["deduplicated_known_receipt"])
+
+    def test_original_resource_scope_refuses_unsupported_semantics_before_credentials(self):
+        path, photos, module = self.original_scope_catalog()
+        baseline = {f: getattr(photos[1], f) for f in adapter.ORIGINAL_ONLY_FALSE_FLAGS}
+        flag_cases = [{f: True} for f in adapter.ORIGINAL_ONLY_FALSE_FLAGS] + [
+            {"shared": None},
+            {"syndicated": None},
+            {"original_adjustments_path": str(self.directory / "adjustments")},
+            {"original_filesize": 6},
+        ]
+        row_cases = [
+            [*self.SIX_ROWS, (1, 1, 5)],
+            [r for r in self.SIX_ROWS if r[:2] != (1, 1)],
+            [(0, 1, 5), *[r for r in self.SIX_ROWS if r[:2] != (1, 1)]],
+        ]
+        selector_cases = [
+            {"video": {"uuid": "video", "fingerprint": "video-v1"}},
+            {"video": {"uuid": "video", "fingerprint": "video-v1", "scope": "full"}},
+            {"photo": {"uuid": "image", "fingerprint": "image-v1", "scope": "original_resource"}},
+        ]
+        cases = (
+            [("flags", c, None, None) for c in flag_cases]
+            + [("rows", {}, rows, None) for rows in row_cases]
+            + [("selector", {}, None, s) for s in selector_cases]
+            + [("subtype", {}, None, "subtype100")]
+        )
+        for name, changes, rows, selector in cases:
+            with self.subTest(name=name, changes=changes, rows=rows, selector=selector):
+                for field, value in {
+                    **baseline,
+                    "original_filesize": 0,
+                    "original_adjustments_path": None,
+                    **changes,
+                }.items():
+                    setattr(photos[1], field, value)
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("DELETE FROM ZINTERNALRESOURCE WHERE ZASSET=2")
+                    db.executemany(
+                        "INSERT INTO ZINTERNALRESOURCE VALUES(2,?,?,?)", rows or self.SIX_ROWS
+                    )
+                    db.execute(
+                        "UPDATE ZASSET SET ZKINDSUBTYPE=? WHERE Z_PK=2",
+                        (100 if selector == "subtype100" else 0,),
+                    )
+                state = self.store.load()
+                state["config"]["proof_assets"] = (
+                    selector
+                    if isinstance(selector, dict)
+                    else {
+                        "video": {
+                            "uuid": "video",
+                            "fingerprint": "video-v1",
+                            "scope": "original_resource",
+                        }
+                    }
+                )
+                self.store.save(state)
+                with patch.dict(sys.modules, {"osxphotos": module}), self.assertRaises(ValueError):
+                    run.run(
+                        self.store,
+                        credential_reader=lambda *_: self.fail("credential read"),
+                        sink_factory=lambda *_: self.fail("sink created"),
+                    )
+                self.assertFalse((self.store.directory / "staging").exists())
+                pending = self.store.load()["catalog"]["pending"]
+                self.assertFalse(pending["video"]["asset"]["inventory_verified"])
+                self.assertTrue(all(not item["resources"] for item in pending.values()))
+
     def test_real_reader_proof_pair_refuses_unknown_or_incomplete_video_before_credentials(self):
         path, photos, module = self.proof_catalog()
         cases = [

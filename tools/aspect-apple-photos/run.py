@@ -81,9 +81,11 @@ def proof_asset_uuids(config, catalog):
         if media_type not in proof:
             continue
         target = proof[media_type]
+        original_only = isinstance(target, dict) and "scope" in target
         if (
             not isinstance(target, dict)
-            or set(target) != {"uuid", "fingerprint"}
+            or set(target) - {"scope"} != {"uuid", "fingerprint"}
+            or (original_only and (media_type != "video" or target["scope"] != "original_resource"))
             or not isinstance(target["uuid"], str)
             or not target["uuid"]
             or not isinstance(target["fingerprint"], str)
@@ -100,7 +102,12 @@ def proof_asset_uuids(config, catalog):
             asset.get("source") != source
             or asset.get("media_type") != media_type
             or asset.get("fingerprint") != target["fingerprint"]
-            or asset.get("inventory_verified") is not True
+            or (
+                asset.get("original_resource_verified") is not True
+                or [r.get("role") for r in asset.get("resources") or []] != ["original"]
+                if original_only
+                else asset.get("inventory_verified") is not True
+            )
         ):
             raise ValueError("Proof asset identity or inventory is unverified")
         resources = asset.get("resources")
