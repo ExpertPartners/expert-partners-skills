@@ -26,7 +26,7 @@ DOCKER = "/opt/homebrew/bin/docker"
 SHELL_TOOLS = {"Bash", "Execute", "shell", "exec_command", "local_shell", "container.exec"}
 
 
-def probe(args, timeout=8):
+def probe(args, timeout=8, failure=None):
     # launchd omits Homebrew. Colima needs limactl and its SSH helpers.
     env = None
     if args[0] in (COLIMA, DOCKER):
@@ -35,7 +35,17 @@ def probe(args, timeout=8):
         return subprocess.run(
             args, capture_output=True, text=True, timeout=timeout, check=True, env=env
         ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        if failure is not None:
+            # Commands and their output may contain credentials; retain only typed metadata.
+            if isinstance(exc, subprocess.TimeoutExpired):
+                failure.update(kind="timeout", timeout_seconds=timeout)
+            elif isinstance(exc, subprocess.CalledProcessError):
+                failure.update(kind="exit", returncode=exc.returncode)
+            elif isinstance(exc, OSError):
+                failure.update(kind="os_error", errno=exc.errno)
+            else:
+                failure.update(kind="subprocess_error")
         return None
 
 
@@ -529,10 +539,15 @@ def maintain_idle_space(now, state, reading, warning, limits):
             if current["free_gib"] < limits["host_gib"]:
                 command.append("--ci")
             # uv takes its own lock. A busy cache must not delay the other on retry.
-            succeeded = probe(command, timeout=120) is not None
+            failure = {}
+            succeeded = probe(command, timeout=120, failure=failure) is not None
             record_maintenance(now, state, key, succeeded)
             if succeeded:
+                state.pop(f"{key}_last_error", None)
                 print(f'{key} finished. M4 free space {host_reading()["free_gib"]:.1f} GiB.')
+            else:
+                state[f"{key}_last_error"] = {"at": now, **failure}
+                print(f"{key} failed. {json.dumps(failure, sort_keys=True)}")
 
 
 def request_shutdown(signum, _frame):
