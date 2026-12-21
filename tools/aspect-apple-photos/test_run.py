@@ -471,6 +471,43 @@ class RunnerTests(unittest.TestCase):
                     )
                 self.assertFalse((self.store.directory / "staging").exists())
 
+    def test_real_reader_unreadable_proof_resource_refuses_before_staging_or_credentials(self):
+        _, _, module = self.proof_catalog()
+        events = []
+        private_directory = run.private_directory
+
+        def track_staging(path):
+            events.append("staging")
+            return private_directory(path)
+
+        def refuse_credentials(*_):
+            events.append("credentials")
+            raise RuntimeError("credential reader must not run")
+
+        for name in ("proof.jpg", "proof.mov"):
+            path = self.directory / name
+            with self.subTest(name=name):
+                path.chmod(0)
+                try:
+                    with self.assertRaises(PermissionError):
+                        path.open("rb")
+                    with (
+                        patch.dict(sys.modules, {"osxphotos": module}),
+                        patch.object(run, "private_directory", side_effect=track_staging),
+                        self.assertRaisesRegex(ValueError, "not locally readable"),
+                    ):
+                        run.run(
+                            self.store,
+                            credential_reader=refuse_credentials,
+                            sink_factory=lambda *_: self.fail("sink created"),
+                        )
+                    self.assertEqual(events, [])
+                    self.assertFalse((self.store.directory / "staging").exists())
+                    pending = self.store.load()["catalog"]["pending"]
+                    self.assertTrue(all(not item["resources"] for item in pending.values()))
+                finally:
+                    path.chmod(0o600)
+
     def test_real_reader_six_row_video_inventory_remains_pending(self):
         path, photos, module = self.proof_catalog()
         shapes = [

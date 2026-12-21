@@ -120,6 +120,9 @@ def proof_asset_uuids(config, catalog):
             roles.add(role)
             try:
                 size = adapter.local_stat(Path(path)).st_size
+                with Path(path).open("rb") as handle:
+                    if not handle.read(1):
+                        raise ValueError("Proof resource is not locally readable")
             except (OSError, adapter.PendingResource) as error:
                 raise ValueError("Proof resource is not locally readable") from error
             expected = resource.get("expected_bytes")
