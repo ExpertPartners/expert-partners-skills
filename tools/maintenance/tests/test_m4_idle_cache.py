@@ -20,6 +20,41 @@ watch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(watch)
 
 
+class ProbeFailureTest(unittest.TestCase):
+    def test_typed_failure_metadata_excludes_command_and_output(self):
+        command = ["tool", "secret-argument"]
+        cases = [
+            (
+                subprocess.TimeoutExpired(command, 120, output="secret", stderr="secret"),
+                {"kind": "timeout", "timeout_seconds": 120},
+            ),
+            (
+                subprocess.CalledProcessError(7, command, output="secret", stderr="secret"),
+                {"kind": "exit", "returncode": 7},
+            ),
+            (FileNotFoundError(2, "secret-path"), {"kind": "os_error", "errno": 2}),
+            (subprocess.SubprocessError("secret"), {"kind": "subprocess_error"}),
+        ]
+        for error, expected in cases:
+            with self.subTest(error=type(error).__name__):
+                failure = {}
+                with patch.object(watch.subprocess, "run", side_effect=error) as run:
+                    self.assertIsNone(watch.probe(command, timeout=120, failure=failure))
+                self.assertEqual(failure, expected)
+                self.assertEqual(run.call_args.kwargs["timeout"], 120)
+                self.assertTrue(run.call_args.kwargs["check"])
+                with patch.object(watch.subprocess, "run", side_effect=error):
+                    self.assertIsNone(watch.probe(command))
+
+    def test_success_and_empty_output_remain_successful(self):
+        for output in ("", "value\n"):
+            failure = {}
+            result = subprocess.CompletedProcess(["tool"], 0, stdout=output)
+            with patch.object(watch.subprocess, "run", return_value=result):
+                self.assertEqual(watch.probe(["tool"], failure=failure), output.strip())
+            self.assertEqual(failure, {})
+
+
 class OwnedWorkTest(unittest.TestCase):
     def test_group_probe_refusal(self):
         with patch.object(watch.os, "killpg", side_effect=PermissionError):
@@ -175,7 +210,7 @@ class IdleCacheTest(unittest.TestCase):
         home.start()
         self.addCleanup(home.stop)
 
-    def probe(self, args, timeout=8):
+    def probe(self, args, timeout=8, failure=None):
         self.calls.append(args)
         if "--version" in args:
             return getattr(self, "uv_version", "uv 0.11.8 (Homebrew)")
@@ -184,6 +219,8 @@ class IdleCacheTest(unittest.TestCase):
         if "du" in args:
             return "\n".join(json.dumps(row) for row in self.rows)
         if "prune" in args and self.prune_fails:
+            if failure is not None:
+                failure.update(kind="timeout", timeout_seconds=timeout)
             return None
         return ""
 
@@ -308,6 +345,32 @@ class IdleCacheTest(unittest.TestCase):
         self.tick()
         self.assertFalse(any(str(cache) in cmd for cmd in self.calls))
         self.assertNotIn("last_claude_uv_cache_at", self.state)
+
+    def test_cache_failures_record_independently_and_clear_after_recovery(self):
+        user_cache = watch.BASE / ".cache/uv"
+        claude_cache = watch.BASE / "Library/Application Support/Claude/uv-runtime/cache"
+        for cache in (user_cache, claude_cache):
+            cache.mkdir(parents=True)
+            (cache / "CACHEDIR.TAG").write_bytes(b"Signature: 8a477f597d28d172789f06886806bc55")
+        (claude_cache / "wheels-v6").mkdir()
+        self.state.clear()
+        self.prune_fails = True
+        self.tick()
+        for key in ("cache_maintenance", "claude_uv_cache"):
+            self.assertEqual(
+                self.state[f"{key}_last_error"],
+                {"at": 100000, "kind": "timeout", "timeout_seconds": 120},
+            )
+            self.assertEqual(self.state[f"{key}_retry_at"], 100900)
+            self.assertNotIn(f"last_{key}_at", self.state)
+        self.tick(100899)
+        self.assertFalse(any("--cache-dir" in cmd for cmd in self.calls))
+        self.prune_fails = False
+        self.tick(100900)
+        for key in ("cache_maintenance", "claude_uv_cache"):
+            self.assertNotIn(f"{key}_last_error", self.state)
+            self.assertNotIn(f"{key}_retry_at", self.state)
+            self.assertEqual(self.state[f"last_{key}_at"], 100900)
 
     def test_no_uv_prune_through_symlinks(self):
         home = watch.BASE
