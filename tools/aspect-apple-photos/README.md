@@ -65,6 +65,19 @@ When an item may already be in Aspect from an earlier run on another machine or 
 
 A local resource whose SHA-256 and size match exactly one receipt is not uploaded. The adapter first reads the asset (`GET /assets/<id>`) and its provenance metadata. It skips the upload only when the asset is in the configured workspace, team and folder, has the same name, size and manifest, and its provenance SHA-256 matches. It then writes this library's provenance (identity, SHA-256, source metadata) onto that asset and reads it back, exactly as after a normal upload, and records the asset locally so later capture-date edits update it. The saved receipt is marked `deduplicated_known_receipt`. Give a receipt to one feed only, because the provenance field holds one source. Edited bytes produce a different SHA-256 and upload normally. More than one matching receipt, a size mismatch, a changed or missing asset, or a failed check holds the item as pending, uploads nothing and does not advance its checkpoint.
 
+### Scoped photo/video proof
+
+For an explicitly authorized one-photo/one-video proof run, `proof_assets` can restrict an enabled transfer to exactly two selections:
+
+```json
+"proof_assets": {
+  "photo": {"uuid": "current-photo-uuid", "fingerprint": "current-photo-fingerprint"},
+  "video": {"uuid": "current-video-uuid", "fingerprint": "current-video-fingerprint"}
+}
+```
+
+Each selection must occur exactly once in the current scan with the expected media type and unchanged fingerprint. The full resource inventory must be verified, each canonical resource key must match its source/UUID/role, and every selected resource must be a readable, nonempty local file with any declared size matching. The runner checks this before credentials or staging. Invalid or missing selections fail closed; retained-but-not-current assets cannot stand in for a scheduled arrival. Other pending or newly discovered assets remain in the catalog but are not processed. Without `proof_assets`, the ordinary bounded queue behavior is unchanged. The selector neither enables transfers nor validates unknown companions; videos with unverified companions and zero-byte subtype-100 resources remain pending.
+
 ## Run and install
 
 Use Python 3.12 with osxphotos 0.78.3 installed. The supplied interpreter must already have authorized headless access to the library. Installation does not grant access.

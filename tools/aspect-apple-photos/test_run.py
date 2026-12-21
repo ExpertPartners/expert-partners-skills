@@ -1,6 +1,7 @@
 """Exercise the real runner and installer on synthetic private state."""
 
 from contextlib import closing
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -156,6 +157,184 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result["counts"], {"imported": 1})
         self.assertEqual(len(sink.submissions), 1)
 
+    def test_proof_pair_excludes_backfill_and_other_new_assets_on_repeat(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        assets = [
+            adapter.describe(photo("old", path=str(path)), SOURCE),
+            adapter.describe(photo("proof-photo", path=str(path), fingerprint="photo-v1"), SOURCE),
+            adapter.describe(
+                photo("proof-video", path=str(path), fingerprint="video-v1", ismovie=True), SOURCE
+            ),
+            adapter.describe(photo("other-new", path=str(path)), SOURCE),
+        ]
+        for asset in assets:
+            asset["inventory_verified"] = True
+        state = self.store.load()
+        state["catalog"] = adapter.discover({}, assets[:1], SOURCE)
+        state["config"].update(
+            transfer_enabled=True,
+            proof_assets={
+                "photo": {"uuid": "proof-photo", "fingerprint": "photo-v1"},
+                "video": {"uuid": "proof-video", "fingerprint": "video-v1"},
+            },
+        )
+        self.store.save(state)
+        sink = SyntheticSink()
+        checked = []
+        unchanged_import = run.unchanged_import
+
+        def track_unchanged(entry):
+            checked.append(entry["asset"]["uuid"])
+            return unchanged_import(entry)
+
+        for _ in range(2):
+            with patch.object(run, "unchanged_import", side_effect=track_unchanged):
+                run.run(
+                    RuntimeState(self.store.directory),
+                    catalog_reader=lambda *_: assets,
+                    sink_factory=lambda *_: sink,
+                    credential_reader=lambda *_: "synthetic",
+                    now=lambda: 1,
+                )
+        self.assertEqual(
+            {intent["identity"][1] for _, intent in sink.submissions},
+            {"proof-photo", "proof-video"},
+        )
+        self.assertEqual(len(sink.submissions), 2)
+        self.assertEqual(set(checked), {"proof-photo", "proof-video"})
+        pending = self.store.load()["catalog"]["pending"]
+        self.assertEqual(set(pending), {"old", "proof-photo", "proof-video", "other-new"})
+        self.assertNotEqual(pending["old"].get("status"), "imported")
+        self.assertNotEqual(pending["other-new"].get("status"), "imported")
+
+    def test_proof_pair_refuses_missing_changed_or_unverified_inventory_before_credentials(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        image = adapter.describe(photo("image", path=str(path), fingerprint="image-v1"), SOURCE)
+        video = adapter.describe(
+            photo("video", path=str(path), fingerprint="video-v1", ismovie=True), SOURCE
+        )
+        image["inventory_verified"] = video["inventory_verified"] = True
+        proof = {
+            "photo": {"uuid": "image", "fingerprint": "image-v1"},
+            "video": {"uuid": "video", "fingerprint": "video-v1"},
+        }
+        cases = [
+            ({}, [image, video]),
+            ([], [image, video]),
+            ({"photo": proof["photo"]}, [image, video]),
+            ({**proof, "video": {"uuid": "image", "fingerprint": "image-v1"}}, [image, video]),
+            (proof, [image]),
+            (proof, [image, {**video, "fingerprint": "changed"}]),
+            (proof, [image, {**video, "inventory_verified": False}]),
+            (proof, [image, video, video]),
+            (
+                {
+                    **proof,
+                    "photo": {"uuid": "video", "fingerprint": "video-v1"},
+                },
+                [image, video],
+            ),
+        ]
+        for selection, assets in cases:
+            with self.subTest(selection=selection, assets=len(assets)):
+                state = self.store.load()
+                state["config"].update(transfer_enabled=True, proof_assets=selection)
+                state["catalog"] = {}
+                self.store.save(state)
+                with self.assertRaises(ValueError):
+                    run.run(
+                        self.store,
+                        catalog_reader=lambda *_: assets,
+                        credential_reader=lambda *_: self.fail("credential read"),
+                        sink_factory=lambda *_: self.fail("sink created"),
+                    )
+                self.assertFalse((self.store.directory / "staging").exists())
+
+    def test_proof_pair_requires_current_scan_not_only_retained_pending_entry(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        image = adapter.describe(photo("image", path=str(path), fingerprint="image-v1"), SOURCE)
+        video = adapter.describe(
+            photo("video", path=str(path), fingerprint="video-v1", ismovie=True), SOURCE
+        )
+        image["inventory_verified"] = video["inventory_verified"] = True
+        state = self.store.load()
+        state["catalog"] = adapter.discover({}, [video], SOURCE)
+        state["config"].update(
+            transfer_enabled=True,
+            proof_assets={
+                "photo": {"uuid": "image", "fingerprint": "image-v1"},
+                "video": {"uuid": "video", "fingerprint": "video-v1"},
+            },
+        )
+        self.store.save(state)
+        with self.assertRaises(ValueError):
+            run.run(
+                self.store,
+                catalog_reader=lambda *_: [image],
+                credential_reader=lambda *_: self.fail("credential read"),
+                sink_factory=lambda *_: self.fail("sink created"),
+            )
+        self.assertFalse((self.store.directory / "staging").exists())
+        self.assertIn("video", self.store.load()["catalog"]["pending"])
+
+    def test_proof_pair_keeps_prior_native_receipt_and_no_repeat(self):
+        photo_path = self.directory / "proof.jpg"
+        video_path = self.directory / "proof.mov"
+        photo_path.write_bytes(b"test")
+        video_path.write_bytes(b"clip!")
+        image = adapter.describe(
+            photo("image", path=str(photo_path), fingerprint="image-v1"), SOURCE
+        )
+        video = adapter.describe(
+            photo(
+                "video",
+                path=str(video_path),
+                fingerprint="video-v1",
+                ismovie=True,
+                original_filesize=5,
+            ),
+            SOURCE,
+        )
+        image["inventory_verified"] = video["inventory_verified"] = True
+        prior = {
+            "sha256": hashlib.sha256(b"test").hexdigest(),
+            "bytes": 4,
+            "native_id": "00000000-0000-4000-8000-0000000000aa",
+            "verified_manifest_id": "manifest",
+            "name": "prior-photo.jpeg",
+        }
+        state = self.store.load()
+        state["config"].update(
+            transfer_enabled=True,
+            known_native_receipts=[prior],
+            proof_assets={
+                "photo": {"uuid": "image", "fingerprint": "image-v1"},
+                "video": {"uuid": "video", "fingerprint": "video-v1"},
+            },
+        )
+        self.store.save(state)
+        sink = SyntheticSink()
+        sink.known = "verified"
+        for _ in range(2):
+            run.run(
+                RuntimeState(self.store.directory),
+                catalog_reader=lambda *_: [image, video],
+                sink_factory=lambda *_: sink,
+                credential_reader=lambda *_: "synthetic",
+                now=lambda: 1,
+            )
+        self.assertEqual(len(sink.known_checks), 1)
+        self.assertEqual(len(sink.submissions), 1)
+        self.assertEqual(sink.submissions[0][1]["identity"][1], "video")
+        self.assertTrue(
+            self.store.load()["catalog"]["pending"]["image"]["resources"][
+                image["resources"][0]["key"]
+            ]["receipt"]["deduplicated_known_receipt"]
+        )
+
     def test_actual_catalog_plain_inventory_resolves_zero_public_size(self):
         path = self.directory / "catalog.sqlite"
         with closing(sqlite3.connect(path)) as db, db:
@@ -178,6 +357,27 @@ class RunnerTests(unittest.TestCase):
             db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(1,14,0,3)")
         with patch.dict(sys.modules, {"osxphotos": SimpleNamespace(PhotosDB=lambda **_: photosdb)}):
             self.assertFalse(adapter.read_catalog(path, SOURCE)[0]["inventory_verified"])
+
+    def test_video_zero_byte_subtype_100_stays_inventory_unverified(self):
+        path = self.directory / "video-catalog.sqlite"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE ZASSET(Z_PK integer,ZUUID text)")
+            db.execute(
+                "CREATE TABLE ZINTERNALRESOURCE(ZASSET integer,ZRESOURCETYPE integer,"
+                "ZDATASTORESUBTYPE integer,ZDATALENGTH integer)"
+            )
+            db.execute("INSERT INTO ZASSET VALUES(1,'video')")
+            db.executemany(
+                "INSERT INTO ZINTERNALRESOURCE VALUES(1,?,?,?)",
+                [(0, 5, 0), (1, 7, 0), (1, 8, 0)],
+            )
+        photosdb = SimpleNamespace(
+            db_path=str(path),
+            photos=lambda: [photo("video", ismovie=True, original_filesize=1)],
+        )
+        with patch.dict(sys.modules, {"osxphotos": SimpleNamespace(PhotosDB=lambda **_: photosdb)}):
+            catalog = adapter.read_catalog(path, SOURCE)
+        self.assertFalse(catalog[0]["inventory_verified"])
 
     def test_completed_prefix_cannot_consume_pending_import_budget(self):
         path = self.directory / "original.jpg"
