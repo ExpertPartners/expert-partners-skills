@@ -197,11 +197,12 @@ def retained_stage_matches(path, f, row):
 
 def bind_source_locators(ledger, locators, cohort_root=None):
     """Bind active rows only, without changing historical mappings or replaying anything."""
+    # A staging cohort already owns its worker and pinned download paths.
     files = [
         f
         for c in ledger['cohorts']
         if (
-            c['state'] in ('pending', 'staging')
+            c['state'] == 'pending'
             or (
                 c['state'] == 'staged'
                 and cohort_root is not None

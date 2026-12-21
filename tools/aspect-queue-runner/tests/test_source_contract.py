@@ -114,7 +114,7 @@ class FolderContractTest(Harness):
                 self.assertEqual(self.uploads, [])
 
     def test_default_binding_keeps_inflight_state_unchanged(self):
-        for state in ('importing', 'staged'):
+        for state in ('staging', 'importing', 'staged'):
             f, row = self.file(state, content=b'aaaa')
             c = self.cohort('existing-' + state, [f], [row], state=state)
             d = self.env['cohort_dir'](c)
@@ -122,6 +122,72 @@ class FolderContractTest(Harness):
         before = json.dumps(self.ledger, sort_keys=True)
         self.env['policy'].bind_source_locators(self.ledger, {})
         self.assertEqual(json.dumps(self.ledger, sort_keys=True), before)
+
+    def legacy_staging_with_crosswalk(self, has_locator, adopted):
+        f, row = self.file(f'legacy-{has_locator}-{adopted}', content=b'aaaa')
+        c = self.cohort(f['id'], [f], [], state='staging', terminal=False)
+        d = self.env['cohort_dir'](c)
+        out = d / 'stage.out'
+        start = {'event': 'start', 'asset_id': f['id']}
+        out.write_text(json.dumps(start) + '\n')
+        c['stage'] = {'pid': 4242, 'attempts': 1, 'log': str(out)}
+        alternate = self.pres / 'retained' / f['name']
+        alternate.parent.mkdir(exist_ok=True)
+        alternate.write_bytes(b'bbbb')
+        partial = self.pres / f['id'] / (f['name'] + '.partial')
+        partial.write_bytes(b'aa')
+        locator = dict(
+            source_id=f['id'],
+            name=f['name'],
+            bytes=f['bytes'],
+            source_project_id=f['project'],
+            source_parent_id=f['parent'],
+            local_path=str(alternate),
+            source_root=str(self.pres),
+        )
+        worker = Mock(pid=4242)
+        worker.poll.side_effect = [None, 0]
+        self.env['CHILD'][:] = [] if adopted else [worker]
+        alive = Mock(side_effect=[True, True, False])
+        self.env['alive'] = alive
+        self.env['subprocess'].Popen = self.provider
+        self.env['build_cfg'] = self.provider
+
+        def finish_worker(_seconds):
+            events = [start, row, {'event': 'batch_complete', 'files': 1, 'bytes': f['bytes']}]
+            out.write_text(''.join(json.dumps(e) + '\n' for e in events))
+
+        self.env['time'].sleep.side_effect = finish_worker
+        before = json.dumps(c, sort_keys=True)
+        self.env['policy'].bind_source_locators(
+            self.ledger, {f['id']: locator} if has_locator else {}, self.root / 'cohorts'
+        )
+        bound = json.dumps(c, sort_keys=True)
+        self.env['stage'](c)
+        self.assertEqual(c['state'], 'staged')
+        self.assertEqual(bound, before)
+        self.assertEqual(
+            alive.call_count if adopted else worker.poll.call_count, 3 if adopted else 2
+        )
+        worker.terminate.assert_not_called()
+        self.assertNotIn('source_locator', c['files'][0])
+        self.assertNotIn('retained_locator_required', c['files'][0])
+        self.assertNotIn('import', c)
+        self.assertEqual(partial.read_bytes(), b'aa')
+        self.assertEqual(alternate.read_bytes(), b'bbbb')
+        self.assertEqual((self.pres / f['id'] / f['name']).read_bytes(), b'aaaa')
+        self.assertEqual(self.uploads, [])
+        self.provider.assert_not_called()
+
+    def test_crosswalk_keeps_legacy_child_monitored_until_staged(self):
+        for has_locator in (False, True):
+            with self.subTest(has_locator=has_locator):
+                self.legacy_staging_with_crosswalk(has_locator, adopted=False)
+
+    def test_crosswalk_adopts_legacy_worker_until_staged(self):
+        for has_locator in (False, True):
+            with self.subTest(has_locator=has_locator):
+                self.legacy_staging_with_crosswalk(has_locator, adopted=True)
 
     def test_external_mapping_accepts_only_exact_locator(self):
         f, row, p = self.retained()

@@ -99,10 +99,12 @@ The crosswalk binds by the source ID and exact name, bytes, project and parent.
 It preserves that ID in every file and mapping. Duplicate IDs or paths, changed
 active locators, traversal, outside-root paths and symlink components refuse.
 It does not search by name, flatten folders, rename media or create UUID folders.
-Imported and published history stays unchanged. Importing cohorts and staged
-cohorts with an upload result keep their already-uploaded paths for readback.
-Other active and reserved records bind
-to the explicit path; re-pinned sources are bound again before pinning.
+Imported and published history stays unchanged. Staging cohorts keep their pinned
+legacy paths and existing worker lifecycle; enabling the crosswalk does not
+convert an in-progress download. Importing cohorts and staged cohorts with an
+upload result keep their already-uploaded paths for readback. Pending, reserved
+and staged-without-result records bind to the explicit path; re-pinned sources
+are bound again before pinning.
 
 This mode uses the retained path for import-only selection, import, exact external
 mapping and read-only partial validation. A retained external mapping must name
