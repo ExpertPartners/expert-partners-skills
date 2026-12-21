@@ -471,6 +471,59 @@ class RunnerTests(unittest.TestCase):
                     )
                 self.assertFalse((self.store.directory / "staging").exists())
 
+    def test_real_reader_six_row_video_inventory_remains_pending(self):
+        path, photos, module = self.proof_catalog()
+        shapes = [
+            [
+                (0, 4, 49424, 0, -1, 65741, 3, 414, 736, 1, None),
+                (0, 5, 29760, 0, -1, 65743, 3, 311, 553, 1, None),
+                (1, 1, 36973, 0, 1, 0, 3, 414, 736, 3, "avc1"),
+                (1, 6, 36973, 0, -1, 131079, 3, 414, 736, 3, None),
+                (1, 7, 18757, 0, -1, 131081, 3, 360, 640, 3, None),
+                (14, 0, 19924, 3, 1, 327689, 0, 0, 0, 0, None),
+            ],
+            [
+                (0, 4, 25200, 0, -1, 65741, 3, 768, 960, 1, None),
+                (0, 5, 10654, 0, -1, 65743, 3, 371, 464, 1, None),
+                (1, 1, 275854, 0, 1, 0, 3, 768, 960, 3, "hvc1"),
+                (1, 6, 488891, 0, -1, 131079, 3, 768, 960, 3, None),
+                (1, 7, 349945, 0, -1, 131081, 3, 512, 640, 3, None),
+                (14, 0, 17149, 3, 1, 327689, 0, 0, 0, 0, None),
+            ],
+        ]
+        with closing(sqlite3.connect(path)) as db, db:
+            for name in (
+                "ZVERSION",
+                "ZLOCALAVAILABILITY",
+                "ZRECIPEID",
+                "ZCLOUDLOCALSTATE",
+                "ZUNORIENTEDWIDTH",
+                "ZUNORIENTEDHEIGHT",
+                "ZUTICONFORMANCEHINT",
+            ):
+                db.execute(f"ALTER TABLE ZINTERNALRESOURCE ADD COLUMN {name} integer")
+            db.execute("ALTER TABLE ZINTERNALRESOURCE ADD COLUMN ZCODECFOURCHARCODENAME text")
+        for shape in shapes:
+            with self.subTest(codec=shape[2][-1]):
+                size = shape[2][2]
+                (self.directory / "proof.mov").write_bytes(b"x" * size)
+                photos[1].original_filesize = size
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("DELETE FROM ZINTERNALRESOURCE WHERE ZASSET=2")
+                    db.executemany(
+                        "INSERT INTO ZINTERNALRESOURCE VALUES(2,?,?,?,?,?,?,?,?,?,?,?)", shape
+                    )
+                with patch.dict(sys.modules, {"osxphotos": module}), self.assertRaises(ValueError):
+                    run.run(
+                        self.store,
+                        credential_reader=lambda *_: self.fail("credential read"),
+                        sink_factory=lambda *_: self.fail("sink created"),
+                    )
+                pending = self.store.load()["catalog"]["pending"]
+                self.assertFalse(pending["video"]["asset"]["inventory_verified"])
+                self.assertTrue(all(not item["resources"] for item in pending.values()))
+                self.assertFalse((self.store.directory / "staging").exists())
+
     def test_actual_catalog_plain_inventory_resolves_zero_public_size(self):
         path = self.directory / "catalog.sqlite"
         with closing(sqlite3.connect(path)) as db, db:
