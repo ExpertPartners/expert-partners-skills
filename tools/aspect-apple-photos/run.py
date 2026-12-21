@@ -58,6 +58,91 @@ def known_receipts(config):
     return receipts
 
 
+def proof_asset_uuids(config, catalog):
+    if "proof_assets" not in config:
+        return None
+    proof = config["proof_assets"]
+    # A staged proof may select one media kind while the other kind's inventory
+    # is still unverified; it never widens selection beyond the named assets.
+    if not isinstance(proof, dict) or not proof or not set(proof) <= {"photo", "video"}:
+        raise ValueError("proof_assets must select one photo, one video, or one of each")
+
+    observed = {}
+    for asset in catalog:
+        if not isinstance(asset, dict):
+            raise ValueError("Invalid proof catalog entry")
+        uuid = asset.get("uuid")
+        if isinstance(uuid, str):
+            observed.setdefault(uuid, []).append(asset)
+
+    selected = set()
+    source = config["source"]
+    for media_type in ("photo", "video"):
+        if media_type not in proof:
+            continue
+        target = proof[media_type]
+        original_only = isinstance(target, dict) and "scope" in target
+        if (
+            not isinstance(target, dict)
+            or set(target) - {"scope"} != {"uuid", "fingerprint"}
+            or (original_only and (media_type != "video" or target["scope"] != "original_resource"))
+            or not isinstance(target["uuid"], str)
+            or not target["uuid"]
+            or not isinstance(target["fingerprint"], str)
+            or not target["fingerprint"]
+            or target["uuid"] in selected
+        ):
+            raise ValueError("Invalid photo/video proof selector")
+        uuid = target["uuid"]
+        matches = observed.get(uuid, [])
+        if len(matches) != 1:
+            raise ValueError("Proof asset is not uniquely present in this scan")
+        asset = matches[0]
+        if (
+            asset.get("source") != source
+            or asset.get("media_type") != media_type
+            or asset.get("fingerprint") != target["fingerprint"]
+            or (
+                asset.get("original_resource_verified") is not True
+                or [r.get("role") for r in asset.get("resources") or []] != ["original"]
+                if original_only
+                else asset.get("inventory_verified") is not True
+            )
+        ):
+            raise ValueError("Proof asset identity or inventory is unverified")
+        resources = asset.get("resources")
+        if not isinstance(resources, list) or not resources:
+            raise ValueError("Proof asset has no verified resources")
+        roles = set()
+        for resource in resources:
+            if not isinstance(resource, dict):
+                raise ValueError("Invalid proof resource")
+            role = resource.get("role")
+            path = resource.get("path")
+            if (
+                not isinstance(role, str)
+                or not role
+                or role in roles
+                or resource.get("key") != adapter.key_for(source, uuid, role)
+                or not isinstance(path, str)
+                or not path
+            ):
+                raise ValueError("Proof resource identity or path is invalid")
+            roles.add(role)
+            try:
+                size = adapter.local_stat(Path(path)).st_size
+                with Path(path).open("rb") as handle:
+                    if not handle.read(1):
+                        raise ValueError("Proof resource is not locally readable")
+            except (OSError, adapter.PendingResource) as error:
+                raise ValueError("Proof resource is not locally readable") from error
+            expected = resource.get("expected_bytes")
+            if expected is not None and size != expected:
+                raise ValueError("Proof resource size does not match its inventory")
+        selected.add(uuid)
+    return selected
+
+
 def run(
     store,
     catalog_reader=adapter.read_catalog,
@@ -69,21 +154,28 @@ def run(
     with store.locked():
         state = store.load()
         config = state["config"]
+        catalog = list(catalog_reader(Path(config["library"]), config["source"]))
         state["catalog"] = adapter.discover(
             state["catalog"],
-            catalog_reader(Path(config["library"]), config["source"]),
+            catalog,
             config["source"],
         )
         checkpoint = lambda: store.save(state)
         checkpoint()
         if config.get("transfer_enabled", False):
             receipts = known_receipts(config)
+            selected_uuids = proof_asset_uuids(config, catalog)
             directory = store.directory / "staging"
             private_directory(directory)
             transport = transport_factory(config, credential_reader(config))
             sink = sink_factory(config, state, checkpoint, store.directory, transport)
             entries = sorted(
-                (v for v in state["catalog"]["pending"].values() if not unchanged_import(v)),
+                (
+                    v
+                    for v in state["catalog"]["pending"].values()
+                    if (selected_uuids is None or v["asset"]["uuid"] in selected_uuids)
+                    and not unchanged_import(v)
+                ),
                 key=lambda v: (
                     not v.get("priority_update", False),
                     v.get("backfill", False),

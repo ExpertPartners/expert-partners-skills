@@ -208,8 +208,27 @@ class Sink(Protocol):
         """Record this source on an exact, unchanged prior import and read it back."""
 
 
+INVENTORY_FIELDS = {
+    "resources",
+    "inventory_verified",
+    "original_resource_verified",
+    "unclassified_resources",
+}
+# Public PhotoInfo flags (osxphotos 0.78.3) that each name a companion or a
+# non-owned source the original-resource scope cannot account for.
+ORIGINAL_ONLY_FALSE_FLAGS = (
+    "hasadjustments",
+    "live_photo",
+    "has_raw",
+    "shared",
+    "syndicated",
+    "isreference",
+    "burst",
+)
+
+
 def source_metadata(asset: Mapping) -> dict:
-    return {k: v for k, v in asset.items() if k not in {"resources", "inventory_verified"}}
+    return {k: v for k, v in asset.items() if k not in INVENTORY_FIELDS}
 
 
 def metadata_hash(metadata: Mapping) -> str:
@@ -433,23 +452,25 @@ def read_catalog(library: Path, source: str) -> list[dict]:
     import sqlite3
 
     database = osxphotos.PhotosDB(dbfile=str(library))
-    assets = [describe(photo, source) for photo in database.photos()]
+    photos = list(database.photos())
+    assets = [describe(photo, source) for photo in photos]
     with closing(
         sqlite3.connect(Path(database.db_path).as_uri() + "?mode=ro", uri=True)
     ) as connection:
         connection.execute("BEGIN")
         rows = connection.execute(
-            "SELECT a.ZUUID,r.ZRESOURCETYPE,r.ZDATASTORESUBTYPE,r.ZDATALENGTH "
+            "SELECT a.ZUUID,r.ZRESOURCETYPE,r.ZDATASTORESUBTYPE,r.ZDATALENGTH,"
+            "a.ZKIND,a.ZKINDSUBTYPE "
             "FROM ZASSET a JOIN ZINTERNALRESOURCE r ON r.ZASSET=a.Z_PK"
         ).fetchall()
     inventory = {}
-    for uuid, kind, subtype, size in rows:
-        inventory.setdefault(uuid, []).append((kind, subtype, size))
-    for asset in assets:
+    for uuid, kind, subtype, size, asset_kind, asset_subtype in rows:
+        inventory.setdefault(uuid, []).append((kind, subtype, size, asset_kind, asset_subtype))
+    for photo, asset in zip(photos, assets):
         resources = inventory.get(asset["uuid"], [])
         originals = [r for r in resources if r[1] == 1]
-        # Only this plain-photo schema has been verified against the local source.
-        # Unknown companion kinds remain pending, rather than being discarded.
+        # Only the plain-photo preview schema and a singleton video original are
+        # mapped. Additional video rows are not evidence of optional companions.
         if (
             asset["media_type"] == "photo"
             and len(asset["resources"]) == 1
@@ -461,4 +482,46 @@ def read_catalog(library: Path, source: str) -> list[dict]:
             asset["inventory_verified"] = True
             if asset["resources"][0]["expected_bytes"] == 0:
                 asset["resources"][0]["expected_bytes"] = originals[0][2]
+        elif (
+            asset["media_type"] == "video"
+            and len(asset["resources"]) == 1
+            and asset["resources"][0]["role"] == "original"
+            and len(resources) == 1
+            and resources[0][:2] == (1, 1)
+            and resources[0][3:] == (1, 0)
+            and isinstance(resources[0][2], int)
+            and resources[0][2] > 0
+            and asset["resources"][0]["expected_bytes"] in {0, resources[0][2]}
+        ):
+            asset["inventory_verified"] = True
+            asset["resources"][0]["expected_bytes"] = resources[0][2]
+        elif asset["media_type"] == "video":
+            mark_original_resource(photo, asset, resources)
     return assets
+
+
+def mark_original_resource(photo, asset: dict, resources: list) -> None:
+    """Verify only the public original of a video whose other rows are unclassified.
+
+    This never sets inventory_verified, so the asset cannot complete. Every
+    unclassified private row is recorded and stays pending.
+    """
+    originals = [r for r in resources if r[1] == 1]
+    if not (
+        [r["role"] for r in asset["resources"]] == ["original"]
+        and photo.original_adjustments_path is None
+        and all(getattr(photo, flag, None) is False for flag in ORIGINAL_ONLY_FALSE_FLAGS)
+        and resources
+        and all(r[3:] == (1, 0) for r in resources)
+        and len(originals) == 1
+        and originals[0][:2] == (1, 1)
+        and isinstance(originals[0][2], int)
+        and originals[0][2] > 0
+        and asset["resources"][0]["expected_bytes"] in {0, originals[0][2]}
+    ):
+        return
+    asset["original_resource_verified"] = True
+    asset["resources"][0]["expected_bytes"] = originals[0][2]
+    asset["unclassified_resources"] = sorted(
+        [r[0], r[1]] for r in resources if r is not originals[0]
+    )

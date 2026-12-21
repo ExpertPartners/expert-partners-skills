@@ -13,7 +13,7 @@ Read the entire existing Apple Photos catalog and retain new, edited and unavail
 
 The default is scan-only. Enumeration is not an import. Enable transfers only with current destination and included-capacity evidence, an explicit bounded byte allowance and a configured editable string provenance attribute with generation disabled. Capacity evidence expires, and each launch consumes its allowance before the upload command. This is an adapter budget, not a workspace reservation or a provider hard cap.
 
-Original, Live Photo, RAW, edited and adjustment descriptors retain exact source, UUID, role and SHA-256 version identities. Unknown source inventory prevents asset completion but does not discard available resources. Only plain-photo inventory with original datastore subtype 1 and generated preview subtypes 0/4 has been verified. Videos and unknown companion kinds stay inventory-unverified.
+Original, Live Photo, RAW, edited and adjustment descriptors retain exact source, UUID, role and SHA-256 version identities. Unknown source inventory prevents asset completion but does not discard available resources. Plain-photo inventory supports original datastore subtype 1 and generated preview subtypes 0/4. Video inventory supports only asset kind 1, asset subtype 0, exactly one original descriptor and exactly one resource row of type 1, datastore subtype 1, with positive bytes matching the declared original size (or supplying a missing zero size). Any additional video row, companion descriptor, unknown kind or asset subtype 100 remains inventory-unverified. This narrow mapping does not establish live video arrival or complete inventory for videos with companions.
 
 Native completion requires a matched private destination, original download hash and size, stable content manifest, and exact source/capture provenance readback. Metadata edits preserve original bytes. Ambiguous launches retain their staged bytes and recover by deterministic native name; they never blindly upload again. An absent asset after a failed native command is not sufficient proof to retry.
 
@@ -64,6 +64,19 @@ When an item may already be in Aspect from an earlier run on another machine or 
 ```
 
 A local resource whose SHA-256 and size match exactly one receipt is not uploaded. The adapter first reads the asset (`GET /assets/<id>`) and its provenance metadata. It skips the upload only when the asset is in the configured workspace, team and folder, has the same name, size and manifest, and its provenance SHA-256 matches. It then writes this library's provenance (identity, SHA-256, source metadata) onto that asset and reads it back, exactly as after a normal upload, and records the asset locally so later capture-date edits update it. The saved receipt is marked `deduplicated_known_receipt`. Give a receipt to one feed only, because the provenance field holds one source. Edited bytes produce a different SHA-256 and upload normally. More than one matching receipt, a size mismatch, a changed or missing asset, or a failed check holds the item as pending, uploads nothing and does not advance its checkpoint.
+
+### Scoped photo/video proof
+
+For an explicitly authorized proof run, `proof_assets` can restrict an enabled transfer to one photo, one video, or one of each:
+
+```json
+"proof_assets": {
+  "photo": {"uuid": "current-photo-uuid", "fingerprint": "current-photo-fingerprint"},
+  "video": {"uuid": "current-video-uuid", "fingerprint": "current-video-fingerprint"}
+}
+```
+
+A photo-only stage lets a verified photo proceed while video inventory is still unverified. It is a partial receipt, not completion: each user's photo and video arrival and the same-resource next cycle remain required. Each selection must occur exactly once in the current scan with the expected media type and unchanged fingerprint. The full resource inventory must be verified, each canonical resource key must match its source/UUID/role, and every selected resource must be a readable, nonempty local file with any declared size matching. The runner checks this before credentials or staging. Invalid or missing selections fail closed; retained-but-not-current assets cannot stand in for a scheduled arrival. Other pending or newly discovered assets remain in the catalog but are not processed. Without `proof_assets`, the ordinary bounded queue behavior is unchanged. A video selection may add `"scope": "original_resource"`. It is accepted only when the reader verified that video's public original: pinned osxphotos reports no adjustments, Live Photo, RAW, original adjustments, shared album, Shared with You, reference or burst; the asset is kind 1, subtype 0; exactly one row has datastore subtype 1 and it is type 1, with bytes matching the declared size. Only that original resource is transferred. Every other private row is recorded in `unclassified_resources`, the asset keeps `inventory_verified` false and stays `awaiting_inventory`, so the receipt never completes the asset or counts as full video acceptance. Without that scope, such a video still fails closed. The selector neither enables transfers nor validates unknown companions; videos with unverified companions and zero-byte subtype-100 resources remain pending.
 
 ## Run and install
 
