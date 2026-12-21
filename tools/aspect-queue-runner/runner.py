@@ -48,6 +48,14 @@ if (
     or ROOT == BASE
 ):
     raise ValueError('Invalid preservation path')
+MEDIA_ROOT = absolute(cfg_data['source_root']) if cfg_data.get('source_locators') else BASE
+if not MEDIA_ROOT.is_relative_to(VOLUME) or MEDIA_ROOT == VOLUME:
+    raise ValueError('Retained source root must be inside the preservation volume')
+for ancestor in (MEDIA_ROOT, *MEDIA_ROOT.parents):
+    if ancestor == VOLUME:
+        break
+    if ancestor.is_symlink():
+        raise ValueError('Retained source root contains a symlink')
 PRIMARY = required(cfg_data, 'primary_team')
 SECONDARY = required(cfg_data, 'secondary_team')
 TEAM_NAME, ROUTES = policy.team_config(cfg_data)
@@ -282,7 +290,7 @@ def reconcile():
             'aspect_id': row['aspect_id'],
             'bytes': row['bytes'],
             'local_sha256': row['local_sha256'],
-            'path': str(ROOT / sid / files[sid]['name']),
+            'path': str(policy.source_path(ROOT, files[sid])),
             'mapping_file': row['mapping_file'],
             'at': utc(),
         }
@@ -407,38 +415,51 @@ def staged_evidence():
 
 
 def import_only_ok(f, r):
-    p = ROOT / f['id'] / f['name']
-    return (
-        r is not None
-        and r.get('bytes') == f['bytes']
-        and p.parent == ROOT / f['id']
-        and p.is_file()
-        and not p.is_symlink()
-        and p.stat().st_size == f['bytes']
-    )
+    try:
+        p = policy.source_path(ROOT, f)
+        return (
+            r is not None
+            and r.get('asset_id') == f['id']
+            and r.get('bytes') == f['bytes']
+            and p.is_file()
+            and p.stat().st_size == f['bytes']
+        )
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
 
 
 def cold_resume_check(c):
     """Read-only validator check of retained partials after a writer exit."""
     files = []
     for f in c['files']:
-        partial = ROOT / f['id'] / (f['name'] + '.partial')
-        sidecar = partial.with_name(partial.name + SIDECAR_SUFFIX)
         row = {'source_id': f['id']}
-        if not partial.exists():
+        try:
+            original = policy.source_path(ROOT, f)
+        except (OSError, KeyError, TypeError, ValueError) as e:
+            files.append(dict(row, status='refused', reason=str(e)))
+            continue
+        partial = original.with_name(original.name + '.partial')
+        sidecar = partial.with_name(partial.name + SIDECAR_SUFFIX)
+        if partial.is_symlink() or sidecar.is_symlink():
+            row.update(status='refused', reason='retained partial or validator is a symlink')
+        elif not partial.exists():
             row['status'] = 'no_retained_partial'
         elif not sidecar.exists():
             row['status'] = 'no_validator_sidecar'
         else:
             try:
+                if json.loads(sidecar.read_text()).get('partial') != str(partial):
+                    raise cold_resume.Refused('validator names a different retained partial')
                 plan = cold_resume.validate(
                     sidecar,
                     source_id=f['id'],
                     volume_uuid=VOL_UUID,
                     volume_uuid_of=lambda p: VOL_UUID if volume_ok() else None,
                 )
+                if pathlib.Path(plan['partial']) != partial:
+                    raise cold_resume.Refused('validator names a different retained partial')
                 row.update(status='resume_ready', offset=plan['offset'], total=plan['total'])
-            except cold_resume.Refused as e:
+            except (cold_resume.Refused, OSError, ValueError) as e:
                 row.update(status='refused', reason=str(e))
         files.append(row)
     ready = [r for r in files if r['status'] == 'resume_ready']
@@ -464,9 +485,9 @@ def volume_ok():
     try:
         return (
             VOLUME.is_mount()
-            and BASE.is_dir()
-            and not BASE.is_symlink()
-            and BASE.stat().st_dev == VOLUME.stat().st_dev
+            and MEDIA_ROOT.is_dir()
+            and not MEDIA_ROOT.is_symlink()
+            and MEDIA_ROOT.stat().st_dev == VOLUME.stat().st_dev
             and plistlib.loads(
                 subprocess.check_output(['/usr/sbin/diskutil', 'info', '-plist', str(VOLUME)])
             )['VolumeUUID']
@@ -612,6 +633,10 @@ def pin(c):
             take_file(c, f)
             import_only.append((f, evidence[f['id']]))
             continue
+        elif f.get('retained_locator_required'):
+            reason = (
+                'retained locator or verified-stage evidence unavailable; no download or overwrite'
+            )
         elif f['id'] in uuids:
             reason = 'source UUID already owns a directory in the preservation tree; untouched'
         elif f['name'] in names or f['name'] + '.partial' in names:
@@ -684,6 +709,9 @@ def build_cfg(c):
 
 
 def stage(c):
+    if any(f.get('retained_locator_required') for f in c['files']):
+        park(c, 'retained-source mode never launches the download worker')
+        return
     d = cohort_dir(c)
     script, out, err = d / 'stage.py', d / 'stage.out', d / 'stage.err'
     st = c.setdefault('stage', {})
@@ -857,10 +885,16 @@ def import_(c):
     spec = []
     for r in rows:
         f = byid[r['asset_id']]
-        p = ROOT / f['id'] / f['name']
+        try:
+            p = policy.source_path(ROOT, f)
+        except (OSError, KeyError, TypeError, ValueError):
+            if not fresh_start:
+                park(c, 'staged source locator is invalid; nothing replayed')
+                return
+            park_source(c, f, 'staged source locator is invalid; parked alone')
+            continue
         if not (
-            p.parent == ROOT / f['id']
-            and p.name == f['name']
+            p.name == f['name']
             and f['bytes'] == r['bytes']
             and p.is_file()
             and not p.is_symlink()
@@ -976,6 +1010,7 @@ def import_(c):
                 parent_id=f['parent'],
                 source_display_name=f['name'],
                 original_basename=p.name,
+                path=str(p),
                 bytes=f['bytes'],
                 local_sha256=r['local_sha256'],
                 team_id=c['team'],
@@ -1478,6 +1513,10 @@ def main():
     else:
         LEDGER = init_ledger()
         log('runner_first_start', cohorts=len(LEDGER['cohorts']), parked=len(LEDGER['parked']))
+    locators = None
+    if cfg_data.get('source_locators'):
+        locators = policy.load_source_locators(absolute(cfg_data['source_locators']), MEDIA_ROOT)
+        policy.bind_source_locators(LEDGER, locators)
     LEDGER['runs'].append({'pid': os.getpid(), 'at': utc()})
     (R / 'runner.pid').write_text(str(os.getpid()))
     save('started')
@@ -1486,6 +1525,8 @@ def main():
             if not reconcile():
                 time.sleep(60)
                 continue
+            if locators is not None:
+                policy.bind_source_locators(LEDGER, locators)
             for c in LEDGER['cohorts']:
                 if c['state'] == 'imported':
                     publish(c)
@@ -1496,6 +1537,8 @@ def main():
             # The volume wait can be long; pin only against a fresh view of the other lane.
             if not reconcile() or nxt['state'] in TERMINAL:
                 continue
+            if locators is not None:
+                policy.bind_source_locators(LEDGER, locators)
             if nxt['state'] == 'pending':
                 pin(nxt)
             if nxt['state'] == 'staging':

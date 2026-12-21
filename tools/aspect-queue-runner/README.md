@@ -87,6 +87,53 @@ runner behaves as before.
   single writer.
 ## Boundaries
 
+### Retained folder sources
+
+Optional `source_locators` names an absolute metadata CSV and `source_root` the
+exact authorized originals tree inside `volume`. The CSV uses the existing
+metadata fields `source_id,name,bytes,source_project_id,source_parent_id,local_path`.
+Extra planning columns are ignored, never treated as upload authorization.
+
+The crosswalk binds by the source ID and exact name, bytes, project and parent.
+It preserves that ID in every file and mapping. Duplicate IDs or paths, changed
+active locators, traversal, outside-root paths and symlink components refuse.
+It does not search by name, flatten folders, rename media or create UUID folders.
+Imported and published history stays unchanged. Active and reserved records bind
+to the explicit path; re-pinned sources are bound again before pinning.
+
+This mode uses the retained path for import-only selection, import, exact external
+mapping and read-only partial validation. A retained external mapping must name
+its explicit path and still match the verified-stage SHA-256, bytes and team.
+Existing SHA, decode and source-confirmation requirements are not replaced by the
+metadata CSV. A source without a locator or verified-stage evidence parks.
+Retained-source mode never launches the download worker or overwrites originals.
+Legacy installations without these options keep their existing worker paths.
+
+### Invoking user and the unresolved operation boundary
+
+`user_context.py --uid USER_ID --home ABSOLUTE_HOME --aspect ABSOLUTE_USER_LOCAL_CLI`
+is a standalone, read-only diagnostic. It does not import `queue_settings`, open
+`ASPECT_QUEUE_CONFIG`, read a private packet, run Aspect, touch the ledger or launch
+a runner. It checks the real/effective UID, account home, HOME and the user's own
+`.aspect/bin/aspect` path, ownership and access. Every JSON result explicitly says
+`operation_ready: false` and `scope: "user_context_only"`, including exit zero.
+
+Optional private `runtime_user: {"uid": USER_ID, "home": "ABSOLUTE_HOME"}` applies
+the same fail-closed check when settings load, before state directories or child
+processes are created. It does not switch users or make unreadable configuration
+readable. It is not a migration or activation instruction.
+
+Supported per-user queue operation remains unresolved when the ledger and private
+configuration belong to one user but the native executor is another. `launch.py`
+executes as its invoking UID, and `listing()` and `import_()` call Aspect in that
+same process context. Changing a CLI path or passing a context check does not
+change credentials, transfer ledger custody or make those calls a supported
+cross-user operation. The existing queue owner and native executor must resolve
+that execution-and-receipt boundary without copying private configuration,
+widening permissions, impersonation, another ledger writer or a new adapter or
+service. This source increment supplies no such handoff, deployment or operation
+acceptance. Its diagnostic success must not be used as full-contract readiness.
+
 `runner.py` holds a single ledger lock, screens remaining video, checks the mounted
 volume and worker pin, and parks ambiguous or previously mapped sources. It stages
 one cohort at a time, checks verification flags, imports with keep-both, compares
