@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import runpy
+import subprocess
 import sys
 import unicodedata
 from collections import Counter
@@ -859,6 +860,49 @@ def _paragraphs(tab):
         yield "".join(pieces), p.get("paragraphStyle", {}).get("headingId"), links
 
 
+class IndexHold(ValueError):
+    def __init__(self, reason, **evidence):
+        super().__init__(reason)
+        self.evidence = dict(reason=reason, **evidence)
+
+
+def _location(api, fid, location):
+    """Check snapshot ancestry only. This never assigns a custodian or destination."""
+    folder, parent, drive = location
+    if len(set((fid, *location))) != 4 or not all(
+        re.fullmatch(r"[a-zA-Z0-9_-]+", x) for x in location
+    ):
+        raise IndexHold("invalid_snapshot_location")
+    observed = []
+    for item, container in ((fid, folder), (folder, parent), (parent, drive)):
+        data = _request(
+            api,
+            "GET",
+            DRIVE
+            + item
+            + "?supportsAllDrives=true&fields=id,parents,driveId,trashed,mimeType,version",
+        )
+        kind = "document" if item == fid else "folder"
+        if (
+            data.get("id") != item
+            or data.get("trashed") is not False
+            or data.get("driveId") != drive
+            or data.get("parents") != [container]
+            or data.get("mimeType") != "application/vnd.google-apps." + kind
+        ):
+            raise IndexHold("snapshot_location_changed")
+        observed.append(data.get("version"))
+    if not all(isinstance(v, str) and v.isdecimal() for v in observed):
+        raise IndexHold("snapshot_location_unverified")
+    return observed
+
+
+def _held_paragraph(text, number, digest):
+    paragraphs = (line for line in text.splitlines() if line.strip())
+    line = next((line for i, line in enumerate(paragraphs, 1) if i == number), None)
+    return line is not None and sha(line) == digest
+
+
 def _locked_index_source(api, pin):
     fid, version, digest = pin
     if (
@@ -878,12 +922,21 @@ def _locked_index_source(api, pin):
         )
         if (
             data.get("id") != fid
-            or data.get("version") != version
             or data.get("trashed") is not False
             or data.get("mimeType") != "application/vnd.google-apps.document"
             or not any(x.get("readOnly") is True for x in data.get("contentRestrictions", []))
         ):
-            raise ValueError("archive version or lock changed")
+            raise IndexHold("archive_identity_or_lock_changed")
+        observed = data.get("version")
+        if not isinstance(observed, str) or not re.fullmatch(r"[0-9]+", observed):
+            raise IndexHold("archive_version_unavailable")
+        if observed != version:
+            raise IndexHold(
+                "archive_file_version_changed",
+                expected_version=version,
+                observed_version=observed,
+                next_action="reconcile_version_with_owner",
+            )
 
     check()
     doc = _doc(api, fid)
@@ -891,7 +944,7 @@ def _locked_index_source(api, pin):
     exported = _export(api, fid)
     check()
     if sha(exported) != digest or not _same_body(body, exported):
-        raise ValueError("unverified searchable archive")
+        raise IndexHold("unverified_searchable_archive")
     if not re.fullmatch(r"[\w.-]+", tab_id):
         raise ValueError("bad archive tab")
     return doc["tabs"][0], exported
@@ -1180,6 +1233,8 @@ def weekly(
     index_pin=None,
     index_tab=None,
     index_details=False,
+    snapshot_location=None,
+    held_paragraph=None,
 ):
     """Read each complete export between two matching source-version sets."""
     if (index_pin is not None or index_tab is not None or index_details) and (
@@ -1191,6 +1246,15 @@ def weekly(
         or index_pin[0] in (log_id, archive_id, rulebook_id, review_id)
     ):
         raise ValueError("index check requires independent pinned read-only sources")
+    if (snapshot_location or held_paragraph) and not index_pin:
+        raise ValueError("source evidence requires pinned index inspection")
+    if held_paragraph and (
+        len(held_paragraph) != 3
+        or not re.fullmatch(r"[1-9][0-9]{0,7}", held_paragraph[0])
+        or not all(re.fullmatch(r"[0-9a-f]{64}", h) for h in held_paragraph[1:])
+        or held_paragraph[1] == held_paragraph[2]
+    ):
+        raise ValueError("invalid held replacement")
     if held_sources and (retire or preview):
         raise ValueError("held source inspection is read-only")
     if preview and retire:
@@ -1246,8 +1310,36 @@ def weekly(
         live = None
     index_result = None
     if index_pin and live is not None:
+        provenance = {}
+        if held_paragraph:
+            n, before, after = held_paragraph
+            # The position belongs to the immutable original. New captures
+            # shift the live paragraph, so require a unique exact fingerprint.
+            lines = (line for line in live.splitlines() if line.strip())
+            matches = [i for i, line in enumerate(lines, 1) if sha(line) == after]
+            provenance["replacement"] = dict(
+                paragraph=int(n),
+                live_matches=len(matches) == 1,
+                live_occurrences=len(matches),
+                live_paragraph=matches[0] if len(matches) == 1 else None,
+                locked_matches=None,
+                next_action="preserve_both_and_review_exceptions",
+            )
         try:
+            if snapshot_location:
+                observed = _location(api, index_pin[0], snapshot_location)
+                provenance["snapshot_location_verified"] = False
+                provenance["continuing_custody_verified"] = False
             source = _locked_index_source(api, index_pin)
+            if snapshot_location:
+                if observed[0] != index_pin[1] or observed != _location(
+                    api, index_pin[0], snapshot_location
+                ):
+                    raise IndexHold("snapshot_location_changed")
+                provenance["snapshot_location_verified"] = True
+            if held_paragraph:
+                replacement = provenance["replacement"]
+                replacement["locked_matches"] = _held_paragraph(source[1], int(n), before)
             draft = _review_tab(_doc(api, review_id), review_id, index_tab)
             index_result = _index_report(
                 source, index_pin, draft, today, current, details=index_details
@@ -1258,13 +1350,20 @@ def weekly(
             index_result["original_links_match"] = same
             if not same and not index_result["source_delta_count"]:
                 index_result["next_action"] = "review_original_link_changes"
-        except Exception:
+        except Exception as exc:
             # Never print provider text or drop the independent capacity warning.
             index_result = {
                 "error": "verify_locked_source_and_index_tab",
                 "cutover_authorized": False,
                 "live_mutations": 0,
             }
+            if isinstance(exc, IndexHold):
+                index_result.update(exc.evidence)
+        index_result.update(provenance)
+        if held_paragraph and "error" not in index_result:
+            if not replacement["locked_matches"] or not replacement["live_matches"]:
+                index_result["reason"] = "held_paragraph_changed"
+            index_result.update(error="unresolved_replacement", next_action="review_both_originals")
     end = versions()
     if end != start:
         raise VersionDrift(
@@ -1374,6 +1473,119 @@ def workspace_api():
     return runpy.run_path(str(adapter))["g"].google_api
 
 
+def _notice(day, today, client, *, run=subprocess.run):
+    """Use only the scheduled job's verified private client, never the shared alert.
+
+    Status is authoritative across process restarts. There is no local send queue.
+    A missing response after submission is uncertain, never a reason to send again.
+    """
+    if day != today.isoformat() or today.weekday() != 6:
+        return dict(state="outside_scheduled_day", attempted=False)
+    incident = "weekly-maintenance:" + day
+    attempted = False
+
+    def receipt(state):
+        return dict(
+            incident=incident, state=state, attempted=attempted, confirmed=state == "delivered"
+        )
+
+    def call(mode):
+        # The binding is supplied only by the existing private adapter. No
+        # caller-selected recipient, text, shell, executable or secret options.
+        path, digest = client
+        path = Path(path)
+        if path.name != "factory_hook.py" or path.resolve() != path or not path.is_file():
+            raise ValueError("unverified maintenance client")
+        # Execute exactly the verified bytes even if the installed path is
+        # replaced by a deployment between verification and dispatch.
+        source = path.read_bytes()
+        if hashlib.sha256(source).hexdigest() != digest:
+            raise ValueError("unverified maintenance client")
+        args = [sys.executable, "-I", "-B", "-", "--maintenance-" + mode, day]
+        if mode == "result":
+            args.append("1")
+        response = run(args, input=source, capture_output=True, timeout=80, check=False)
+        result = json.loads(response.stdout)
+        state = result["state"]
+        if (
+            set(result) != {"incident", "state", "provider_id"}
+            or result["incident"] != incident
+            or state
+            not in ("unknown", "submitted", "accepted", "delivered", "uncertain", "rejected")
+            or response.returncode != (0 if state in ("accepted", "delivered") else 1)
+        ):
+            raise ValueError("unverified maintenance result")
+        handle = result["provider_id"]
+        if state in ("accepted", "delivered"):
+            if not isinstance(handle, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", handle):
+                raise ValueError("unverified delivery reference")
+        elif handle is not None:
+            raise ValueError("unverified maintenance state")
+        return state, handle
+
+    try:
+        if not client:
+            return receipt("unbound")
+        state, _ = call("status")
+        if state not in ("unknown", "rejected"):
+            return receipt(state)
+        attempted = True
+        state, handle = call("result")
+        if state == "unknown":
+            return receipt("uncertain")
+        if state == "accepted":
+            # Never downgrade a known acceptance or confuse it with delivery.
+            try:
+                verified, readback = call("status")
+                if verified == "delivered" and handle == readback:
+                    return receipt("delivered")
+            except Exception:
+                pass
+        return receipt(state)
+    except Exception:
+        return receipt("uncertain" if attempted else "unavailable")
+
+
+def _finish(report, scheduled_day, client, today):
+    failed = report.get("complete") is False or bool(report.get("error"))
+    if scheduled_day is not None:
+        index = report.get("index", {})
+        capacity_report = report.get("capacity", {})
+        failed = (
+            failed
+            or not capacity_report.get("export_matches_body")
+            or capacity_report.get("capacity_hold")
+            or capacity_report.get("high_water")
+            or report.get("live_mutations") != 0
+            or set(report.get("versions", {})) != {"live", "archive", "rulebook", "review"}
+            or not all(report["versions"].values())
+            or not report.get("review_mentions_live_digest")
+            or "review_missing_archive_digest" in report.get("review", [])
+            or bool(report.get("held_sources"))
+            or index.get("matched_once") != index.get("recent_candidates")
+            or not index.get("recent_candidates")
+            or index.get("original_links_match") is not True
+            or any(
+                index.get(key)
+                for key in (
+                    "missing",
+                    "duplicate_targets",
+                    "row_exceptions",
+                    "index_over_target",
+                    "source_delta_count",
+                )
+            )
+        )
+        if failed:
+            report["maintenance_status"] = "unresolved"
+            report["complete"] = False
+            report["notification"] = _notice(scheduled_day, today, client)
+        else:
+            report["notification"] = dict(state="silent", attempted=False)
+    print(json.dumps(report, sort_keys=True))
+    return 1 if failed else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Weekly Decision Log check (read-only by default)")
     parser.add_argument("--archive-id", required=True)
@@ -1393,6 +1605,10 @@ def main():
         help="Pinned, locked searchable original",
     )
     parser.add_argument("--index-tab", help="Exact review tab, read only")
+    parser.add_argument("--snapshot-location", nargs=3, metavar=("FOLDER", "PARENT", "DRIVE"))
+    parser.add_argument(
+        "--held-paragraph", nargs=3, metavar=("NUMBER", "BEFORE_SHA256", "AFTER_SHA256")
+    )
     parser.add_argument(
         "--index-details",
         action="store_true",
@@ -1409,14 +1625,30 @@ def main():
         action="store_true",
         help="Only after release, move exact preserved entries already carried in the Rulebook",
     )
+    parser.add_argument("--scheduled-date", help="Existing Sunday job only, Central YYYY-MM-DD")
     args = parser.parse_args()
+    today = datetime.now(CENTRAL).date()
+    if args.scheduled_date is not None and (
+        args.scheduled_date != today.isoformat()
+        or today.weekday() != 6
+        or not args.index_source
+        or not args.index_tab
+        or args.index_details
+        or args.retire_preserved
+        or args.preview_retirement
+    ):
+        parser.error("scheduled mode requires the current Sunday read-only index check")
+    client = None
     # Reuse the same local Workspace adapter as the Sunday log writer.
     try:
+        api = workspace_api()
+        if args.scheduled_date is not None:
+            client = getattr(getattr(api, "__self__", api), "private_maintenance_client", None)
         report = weekly(
-            workspace_api(),
+            api,
             args.archive_id,
             args.archive_sha256,
-            datetime.now(CENTRAL).date(),
+            today,
             args.log_id,
             args.rulebook_id,
             args.review_id,
@@ -1426,32 +1658,25 @@ def main():
             index_pin=args.index_source,
             index_tab=args.index_tab,
             index_details=args.index_details,
+            snapshot_location=args.snapshot_location,
+            held_paragraph=args.held_paragraph,
         )
     except VersionDrift as exc:
-        print(
-            json.dumps(
-                dict(
-                    error="changed_during_read",
-                    changed=exc.labels,
-                    next_action="discard_and_refresh_reads",
-                    complete=False,
-                    live_mutations=0,
-                )
-            )
+        report = dict(
+            error="changed_during_read",
+            changed=exc.labels,
+            next_action="discard_and_refresh_reads",
+            complete=False,
+            live_mutations=0,
         )
-        return 1
     except UnsafeInspection as exc:
-        print(json.dumps(exc.report, sort_keys=True))
-        return 1
+        report = exc.report
     except RuntimeError:
-        print(json.dumps(dict(error="reconcile_before_retry", complete=False, live_mutations=None)))
-        return 1
+        report = dict(error="reconcile_before_retry", complete=False, live_mutations=None)
     except Exception as exc:
-        # A provider error can contain source text or account details.
-        print(json.dumps(dict(error=type(exc).__name__, complete=False, live_mutations=0)))
-        return 1
-    print(json.dumps(report, sort_keys=True))
-    return 1 if report.get("complete") is False else 0
+        # Do not expose provider text, account details or credentials.
+        report = dict(error=type(exc).__name__, complete=False, live_mutations=0)
+    return _finish(report, args.scheduled_date, client, today)
 
 
 if __name__ == "__main__":
