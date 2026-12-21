@@ -5,6 +5,8 @@ import os
 import pathlib
 import re
 
+import user_context
+
 
 def absolute(value):
     path = pathlib.Path(value)
@@ -35,6 +37,9 @@ def positive(data, key):
 
 
 CONFIG = json.loads(absolute(os.environ['ASPECT_QUEUE_CONFIG']).read_text())
+if CONFIG.get('runtime_user') is not None:
+    user = CONFIG['runtime_user']
+    user_context.validate(user['uid'], user['home'], CONFIG['aspect'])
 T = absolute(CONFIG['scratch'])
 R = T / 'aspect-queue-runner'
 PY = str(absolute(CONFIG['python']))

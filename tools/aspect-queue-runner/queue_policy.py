@@ -1,5 +1,7 @@
 """Pure queue decisions for runner.py, with no installation settings or side effects."""
 
+import csv
+import hashlib
 import json
 import pathlib
 import re
@@ -86,9 +88,158 @@ def mapping_rows(path):
     ]
 
 
+def source_path(root, f):
+    """Resolve an exact identity-bound locator, otherwise the legacy worker path."""
+    locator = f.get('source_locator')
+    if locator is None:
+        if f.get('retained_locator_required'):
+            raise ValueError('retained source has no exact locator')
+        base = pathlib.Path(root)
+        path = base / f['id'] / f['name']
+        if path.parent != base / f['id']:
+            raise ValueError('invalid legacy source path')
+    else:
+        if not isinstance(locator, dict) or (
+            locator.get('source_id'),
+            locator.get('name'),
+            locator.get('bytes'),
+            locator.get('source_project_id'),
+            locator.get('source_parent_id'),
+        ) != (f['id'], f['name'], f['bytes'], f['project'], f['parent']):
+            raise ValueError('retained locator differs from the planned source identity')
+        base = pathlib.Path(locator['source_root'])
+        path = pathlib.Path(locator['local_path'])
+    if (
+        not base.is_absolute()
+        or not path.is_absolute()
+        or '..' in base.parts
+        or '..' in path.parts
+        or not path.is_relative_to(base)
+        or path == base
+        or path.name != f['name']
+    ):
+        raise ValueError('source path is outside its exact root or basename')
+    for node in (path, *path.parents):
+        if node.is_symlink():
+            raise ValueError('source path contains a symlink')
+        if node == base:
+            break
+    return path
+
+
+def load_source_locators(path, source_root):
+    """Read the retained metadata CSV, never search the tree by basename."""
+    root = pathlib.Path(source_root)
+    if not root.is_absolute() or '..' in root.parts:
+        raise ValueError('source_root must be absolute')
+    out, paths = {}, {}
+    with pathlib.Path(path).open(newline='') as stream:
+        for raw in csv.DictReader(stream):
+            keys = (
+                'source_id',
+                'name',
+                'bytes',
+                'source_project_id',
+                'source_parent_id',
+                'local_path',
+            )
+            if not all(text(raw.get(k)) for k in keys):
+                raise ValueError('incomplete retained locator')
+            row = {k: raw[k] for k in keys}
+            row['bytes'] = int(row['bytes'])
+            if row['bytes'] <= 0:
+                raise ValueError('retained locator bytes must be positive')
+            row['source_root'] = str(root)
+            f = dict(
+                id=row['source_id'],
+                name=row['name'],
+                bytes=row['bytes'],
+                project=row['source_project_id'],
+                parent=row['source_parent_id'],
+                source_locator=row,
+            )
+            resolved = str(source_path(root, f))
+            sid = row['source_id']
+            if sid in out or resolved in paths:
+                raise ValueError('duplicate source ID or retained path in locator CSV')
+            out[sid], paths[resolved] = row, sid
+    if not out:
+        raise ValueError('retained locator CSV is empty')
+    return out
+
+
+def retained_stage_matches(path, f, row):
+    """Legacy stage evidence applies to a retained path only when its bytes match."""
+    expected = row.get('local_sha256')
+    if not (
+        isinstance(expected, str)
+        and HEX64.fullmatch(expected)
+        and row.get('asset_id') == f['id']
+        and row.get('bytes') == f['bytes']
+        and row.get('source_range_and_etag')
+        and row.get('full_audio_video_decode')
+    ):
+        return False
+    try:
+        before = path.stat()
+        with path.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        after = path.stat()
+        fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+        return (
+            before.st_size == f['bytes']
+            and all(getattr(before, field) == getattr(after, field) for field in fields)
+            and digest == expected
+        )
+    except OSError:
+        return False
+
+
+def bind_source_locators(ledger, locators, cohort_root=None):
+    """Bind active rows only, without changing historical mappings or replaying anything."""
+    # A staging cohort already owns its worker and pinned download paths.
+    files = [
+        f
+        for c in ledger['cohorts']
+        if (
+            c['state'] == 'pending'
+            or (
+                c['state'] == 'staged'
+                and cohort_root is not None
+                and not (pathlib.Path(cohort_root) / c['cohort'] / 'upload-result.json').exists()
+            )
+        )
+        and not c.get('import', {}).get('mapping')
+        for f in c['files']
+    ]
+    files += [e['file'] for e in ledger.get('external', {}).values() if e['state'] == 'reserved']
+    updates = []
+    for f in files:
+        row = locators.get(f['id'])
+        if row is None and f.get('source_locator') is not None:
+            raise ValueError('existing retained locator is absent from the current crosswalk')
+        if row is not None:
+            candidate = dict(f, source_locator=row)
+            source_path(row['source_root'], candidate)
+            if f.get('source_locator') not in (None, row):
+                raise ValueError('existing retained locator changed')
+        updates.append((f, row))
+    for f, row in updates:
+        f['retained_locator_required'] = True
+        if row is not None:
+            f['source_locator'] = dict(row)
+
+
 def exact_row(row, f, root):
     """Reason the row is not an exact native mapping for planned file f, or None."""
-    expected = str(pathlib.Path(root) / row['source_id'] / f['name'])
+    planned = dict(f)
+    planned.setdefault('id', row['source_id'])
+    try:
+        expected = str(source_path(root, planned))
+    except (OSError, KeyError, TypeError, ValueError):
+        return 'external mapping has an invalid source locator'
+    if f.get('source_locator') and not row.get('path'):
+        return 'external mapping needs the explicit retained path'
     path = row.get('path') or str(
         pathlib.Path(root) / row['source_id'] / str(row.get('original_basename'))
     )
