@@ -194,6 +194,108 @@ def rollback(destination):
         os.close(fd)
 
 
+def owned_bytes(path):
+    info = path.lstat()
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.geteuid()
+        or info.st_mode & 0o022
+        or info.st_nlink != 1
+    ):
+        raise InstallRefusal("owned_regular_entry_required")
+    return path.read_bytes()
+
+
+def archived_binding(data, destination):
+    """Accept only the original four-argument facade and an intact produced runtime."""
+    prefix = b'#!/bin/sh\n[ "$#" -eq 0 ] || exit 2\nexec '
+    command = shlex.split(data.removeprefix(prefix).decode())
+    if (
+        len(command) != 4
+        or command[2:] != ["--config", str(destination)]
+        or data != prefix + shlex.join(command).encode() + b"\n"
+        or not Path(command[0]).is_absolute()
+        or not Path(command[0]).is_file()
+        or not os.access(command[0], os.X_OK)
+    ):
+        raise InstallRefusal("archived_wrapper_mismatch")
+    script = Path(command[1])
+    if script.parts[-2:] != ("scripts", "browser_jobs.py") or str(script.resolve()) != command[1]:
+        raise InstallRefusal("archived_runtime_path_invalid")
+    root = script.parents[1]
+    # Historical manifests predate some current modules. Check every listed
+    # artifact and require the entry script, without relaxing verified_runtime.
+    manifest = owned_bytes(root / "checksums.sha256")
+    checked = set()
+    for line in manifest.decode().splitlines():
+        checksum, name = line.split(None, 1)
+        path = root / name
+        if (
+            Path(name).is_absolute()
+            or ".." in Path(name).parts
+            or path.resolve() != path
+            or digest(owned_bytes(path)) != checksum
+        ):
+            raise InstallRefusal("archived_runtime_mismatch")
+        checked.add(path)
+    required = {
+        script,
+        script.with_name("chrome_job_window.py"),
+        script.with_name("job_transport.py"),
+    }
+    if not required <= checked or any(
+        path not in checked for path in script.parent.iterdir() if path.name != "__pycache__"
+    ):
+        raise InstallRefusal("archived_runtime_incomplete")
+    return command[0]
+
+
+def restore_recorded_entry(destination, before, after):
+    """Restore exact archived bytes authenticated by the existing rollback record."""
+    destination = Path(destination).absolute()
+    config_bytes = owned_bytes(destination)
+    config = json.loads(config_bytes)
+    if config["host"] != socket.gethostname():
+        raise InstallRefusal("assigned_host_required")
+    fd = os.open(config["bootstrap_lock"], os.O_RDWR | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        receipt = destination.with_suffix(".rollback.json")
+        receipt_bytes = owned_bytes(receipt)
+        record = json.loads(receipt_bytes)
+        entry = Path(record["entry"])
+        backup = Path(record["backup"])
+        archived = owned_bytes(before)
+        current = owned_bytes(entry)
+        if (
+            not entry.is_absolute()
+            or backup != Path(config["launcher"])
+            or record["original_sha256"] != config["launcher_sha256"]
+            or digest(owned_bytes(backup)) != record["original_sha256"]
+            or digest(archived) != record["installed_sha256"]
+            or current != owned_bytes(after)
+            or entry.samefile(after)
+            or archived == current
+            or archived_binding(archived, destination) != archived_binding(current, destination)
+        ):
+            raise InstallRefusal("recorded_entry_mismatch")
+        saved = Path(tempfile.mkdtemp(prefix="entry-recovery-", dir=destination.parent))
+        atomic(saved / "entry.sh", current, 0o700)
+        atomic(saved / "config.json", config_bytes, 0o600)
+        atomic(saved / "rollback.json", receipt_bytes, 0o600)
+        if (
+            owned_bytes(destination) != config_bytes
+            or owned_bytes(receipt) != receipt_bytes
+            or digest(owned_bytes(backup)) != record["original_sha256"]
+            or owned_bytes(entry) != current
+        ):
+            raise InstallRefusal("route_changed_during_restore")
+        atomic(entry, archived, 0o700)
+        return {"restored": True, "entry": str(entry), "saved": str(saved)}
+    finally:
+        os.close(fd)
+
+
 def upgrade(
     destination,
     runtime,
@@ -309,11 +411,26 @@ def main():
     parser.add_argument("--relay-v2-settings", type=Path)
     parser.add_argument("--enable-experimental-relay-v2", action="store_true")
     parser.add_argument("--browser-selection", type=Path)
+    parser.add_argument(
+        "--restore-recorded-entry",
+        nargs=2,
+        type=Path,
+        metavar=("BEFORE", "AFTER"),
+        help="Restore a recorded facade from independently archived before and after wrappers.",
+    )
     args = parser.parse_args()
+    if args.restore_recorded_entry and any(
+        value
+        for key, value in vars(args).items()
+        if key not in ("config", "restore_recorded_entry")
+    ):
+        parser.error("--restore-recorded-entry accepts only --config")
     if args.idle_standby and (not args.upgrade or args.rollback):
         parser.error("--idle-standby requires --upgrade without --rollback")
     try:
-        if args.rollback:
+        if args.restore_recorded_entry:
+            report = restore_recorded_entry(args.config, *args.restore_recorded_entry)
+        elif args.rollback:
             report = rollback(args.config)
         elif args.upgrade:
             relay_settings = (

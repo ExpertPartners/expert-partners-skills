@@ -102,6 +102,85 @@ class InstallerTests(unittest.TestCase):
             self.assertFalse(self.apply(settings, runtime, dest)["changed"])
             self.assertEqual(checked, [("Default", "worker@example.test")])
 
+    def displaced(self, root):
+        import shutil
+
+        root = Path(root).resolve()
+        settings, runtime, dest, original = self.fixture(root)
+        self.apply(settings, runtime, dest)
+        entry = Path(settings["launcher"])
+        before = Path(root) / "before.sh"
+        after = Path(root) / "after.sh"
+        shutil.copy2(entry, before)
+        other = Path(root) / "alternate release"
+        shutil.copytree(runtime, other)
+        entry.write_bytes(before.read_bytes().replace(bytes(runtime), bytes(other)))
+        shutil.copy2(entry, after)
+        return dest, entry, before, after, runtime, other, original
+
+    def test_restore_archived_entry_preserves_receipt_then_normal_upgrade(self):
+        with tempfile.TemporaryDirectory() as root:
+            dest, entry, before, after, runtime, other, original = self.displaced(root)
+            receipt = dest.with_suffix(".rollback.json")
+            prior = receipt.read_bytes()
+            with self.assertRaisesRegex(producer.InstallRefusal, "upgrade_drift"):
+                producer.upgrade(dest, runtime, sys.executable)
+            result = producer.restore_recorded_entry(dest, before, after)
+            self.assertEqual(entry.read_bytes(), before.read_bytes())
+            self.assertEqual(receipt.read_bytes(), prior)
+            saved = Path(result["saved"])
+            self.assertEqual((saved / "entry.sh").read_bytes(), after.read_bytes())
+            self.assertEqual((saved / "rollback.json").read_bytes(), prior)
+            self.assertEqual((saved / "config.json").read_bytes(), dest.read_bytes())
+            self.assertTrue(producer.upgrade(dest, other, sys.executable)["changed"])
+            producer.rollback(dest)
+            self.assertEqual(entry.read_bytes(), original)
+
+    def test_restore_cannot_be_combined_with_upgrade_or_rollback(self):
+        for action in ("--upgrade", "--rollback"):
+            argv = [
+                "installer",
+                "--config",
+                "fixture",
+                "--restore-recorded-entry",
+                "a",
+                "b",
+                action,
+            ]
+            with patch.object(sys, "argv", argv), patch.object(sys, "stderr"):
+                with self.assertRaises(SystemExit) as stop:
+                    producer.main()
+                self.assertEqual(stop.exception.code, 2)
+
+    def test_restore_refuses_unproven_or_changed_state(self):
+        for case in ("before", "after", "extra", "config", "backup", "runtime", "link"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as root:
+                dest, entry, before, after, runtime, _, _ = self.displaced(root)
+                receipt = dest.with_suffix(".rollback.json")
+                if case == "before":
+                    before.write_bytes(after.read_bytes())
+                elif case == "after":
+                    after.write_bytes(before.read_bytes())
+                elif case == "extra":
+                    entry.write_bytes(entry.read_bytes() + b"extra command\n")
+                    after.write_bytes(entry.read_bytes())
+                elif case == "config":
+                    entry.write_bytes(entry.read_bytes().replace(bytes(dest), b"/different"))
+                    after.write_bytes(entry.read_bytes())
+                elif case == "backup":
+                    Path(json.loads(dest.read_text())["launcher"]).write_bytes(b"changed")
+                elif case == "runtime":
+                    (runtime / "scripts/browser_jobs.py").write_bytes(b"changed")
+                elif case == "link":
+                    entry.unlink()
+                    entry.symlink_to(after)
+                saved = entry.read_bytes(), receipt.read_bytes(), dest.read_bytes()
+                with self.assertRaises(producer.InstallRefusal):
+                    producer.restore_recorded_entry(dest, before, after)
+                self.assertEqual(
+                    saved, (entry.read_bytes(), receipt.read_bytes(), dest.read_bytes())
+                )
+
     def test_upgrade_preserves_bootstrap_and_rollback(self):
         with tempfile.TemporaryDirectory() as root:
             settings, runtime, dest, original = self.fixture(root)
