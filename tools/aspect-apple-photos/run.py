@@ -62,8 +62,10 @@ def proof_asset_uuids(config, catalog):
     if "proof_assets" not in config:
         return None
     proof = config["proof_assets"]
-    if not isinstance(proof, dict) or set(proof) != {"photo", "video"}:
-        raise ValueError("proof_assets must select one photo and one video")
+    # A staged proof may select one media kind while the other kind's inventory
+    # is still unverified; it never widens selection beyond the named assets.
+    if not isinstance(proof, dict) or not proof or not set(proof) <= {"photo", "video"}:
+        raise ValueError("proof_assets must select one photo, one video, or one of each")
 
     observed = {}
     for asset in catalog:
@@ -76,6 +78,8 @@ def proof_asset_uuids(config, catalog):
     selected = set()
     source = config["source"]
     for media_type in ("photo", "video"):
+        if media_type not in proof:
+            continue
         target = proof[media_type]
         if (
             not isinstance(target, dict)

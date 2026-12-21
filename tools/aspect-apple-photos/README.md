@@ -67,7 +67,7 @@ A local resource whose SHA-256 and size match exactly one receipt is not uploade
 
 ### Scoped photo/video proof
 
-For an explicitly authorized one-photo/one-video proof run, `proof_assets` can restrict an enabled transfer to exactly two selections:
+For an explicitly authorized proof run, `proof_assets` can restrict an enabled transfer to one photo, one video, or one of each:
 
 ```json
 "proof_assets": {
@@ -76,7 +76,7 @@ For an explicitly authorized one-photo/one-video proof run, `proof_assets` can r
 }
 ```
 
-Each selection must occur exactly once in the current scan with the expected media type and unchanged fingerprint. The full resource inventory must be verified, each canonical resource key must match its source/UUID/role, and every selected resource must be a readable, nonempty local file with any declared size matching. The runner checks this before credentials or staging. Invalid or missing selections fail closed; retained-but-not-current assets cannot stand in for a scheduled arrival. Other pending or newly discovered assets remain in the catalog but are not processed. Without `proof_assets`, the ordinary bounded queue behavior is unchanged. The selector neither enables transfers nor validates unknown companions; videos with unverified companions and zero-byte subtype-100 resources remain pending.
+A photo-only stage lets a verified photo proceed while video inventory is still unverified. It is a partial receipt, not completion: each user's photo and video arrival and the same-resource next cycle remain required. Each selection must occur exactly once in the current scan with the expected media type and unchanged fingerprint. The full resource inventory must be verified, each canonical resource key must match its source/UUID/role, and every selected resource must be a readable, nonempty local file with any declared size matching. The runner checks this before credentials or staging. Invalid or missing selections fail closed; retained-but-not-current assets cannot stand in for a scheduled arrival. Other pending or newly discovered assets remain in the catalog but are not processed. Without `proof_assets`, the ordinary bounded queue behavior is unchanged. The selector neither enables transfers nor validates unknown companions; videos with unverified companions and zero-byte subtype-100 resources remain pending.
 
 ## Run and install
 

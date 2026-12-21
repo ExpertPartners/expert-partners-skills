@@ -223,7 +223,11 @@ class RunnerTests(unittest.TestCase):
         cases = [
             ({}, [image, video]),
             ([], [image, video]),
-            ({"photo": proof["photo"]}, [image, video]),
+            ({"audio": proof["photo"]}, [image, video]),
+            ({**proof, "extra": proof["photo"]}, [image, video]),
+            ({"photo": {**proof["photo"], "fingerprint": "changed"}}, [image, video]),
+            ({"video": proof["photo"]}, [image, video]),
+            ({"photo": proof["photo"]}, [{**image, "inventory_verified": False}, video]),
             ({**proof, "video": {"uuid": "image", "fingerprint": "image-v1"}}, [image, video]),
             (proof, [image]),
             (proof, [image, {**video, "fingerprint": "changed"}]),
@@ -410,6 +414,80 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(pending["video"]["status"], "imported")
         self.assertEqual(pending["video"]["asset"]["resources"][0]["expected_bytes"], 5)
         for uuid in ("old", "other-new"):
+            self.assertEqual(pending[uuid]["resources"], {})
+            self.assertNotEqual(pending[uuid].get("status"), "imported")
+        self.assertTrue(pending["old"]["backfill"])
+
+    def test_photo_only_stage_processes_only_selected_photo_and_no_repeat(self):
+        path = self.directory / "original.jpg"
+        path.write_bytes(b"test")
+        assets = [
+            adapter.describe(photo("old", path=str(path)), SOURCE),
+            adapter.describe(photo("proof-photo", path=str(path), fingerprint="photo-v1"), SOURCE),
+            adapter.describe(
+                photo("unverified-video", path=str(path), fingerprint="video-v1", ismovie=True),
+                SOURCE,
+            ),
+            adapter.describe(photo("other-new", path=str(path)), SOURCE),
+        ]
+        for asset in assets:
+            asset["inventory_verified"] = asset["media_type"] == "photo"
+        state = self.store.load()
+        state["catalog"] = adapter.discover({}, assets[:1], SOURCE)
+        state["config"].update(
+            transfer_enabled=True,
+            proof_assets={"photo": {"uuid": "proof-photo", "fingerprint": "photo-v1"}},
+        )
+        self.store.save(state)
+        sink = SyntheticSink()
+        for _ in range(2):
+            run.run(
+                RuntimeState(self.store.directory),
+                catalog_reader=lambda *_: assets,
+                sink_factory=lambda *_: sink,
+                credential_reader=lambda *_: "synthetic",
+                now=lambda: 1,
+            )
+        self.assertEqual([intent["identity"][1] for _, intent in sink.submissions], ["proof-photo"])
+        pending = self.store.load()["catalog"]["pending"]
+        self.assertEqual(pending["proof-photo"]["status"], "imported")
+        for uuid in ("old", "unverified-video", "other-new"):
+            self.assertEqual(pending[uuid]["resources"], {})
+            self.assertNotEqual(pending[uuid].get("status"), "imported")
+        self.assertTrue(pending["old"]["backfill"])
+
+    def test_real_reader_photo_only_stage_adopts_receipt_while_video_stays_pending(self):
+        _, _, module = self.proof_catalog()
+        state = self.store.load()
+        state["config"]["proof_assets"] = {"photo": {"uuid": "image", "fingerprint": "image-v1"}}
+        state["config"]["known_native_receipts"] = [
+            {
+                "sha256": hashlib.sha256(b"test").hexdigest(),
+                "bytes": 4,
+                "native_id": "00000000-0000-4000-8000-0000000000aa",
+                "verified_manifest_id": "manifest",
+                "name": "prior-photo.jpeg",
+            }
+        ]
+        self.store.save(state)
+        with closing(sqlite3.connect(self.directory / "proof.sqlite")) as db, db:
+            db.execute("INSERT INTO ZINTERNALRESOURCE VALUES(2,0,4,3)")
+        sink = SyntheticSink()
+        sink.known = "verified"
+        with patch.dict(sys.modules, {"osxphotos": module}):
+            for _ in range(2):
+                run.run(
+                    RuntimeState(self.store.directory),
+                    sink_factory=lambda *_: sink,
+                    credential_reader=lambda *_: "synthetic",
+                    now=lambda: 1,
+                )
+        self.assertEqual(len(sink.known_checks), 1)
+        self.assertEqual(sink.submissions, [])
+        pending = self.store.load()["catalog"]["pending"]
+        self.assertEqual(pending["image"]["status"], "imported")
+        self.assertFalse(pending["video"]["asset"]["inventory_verified"])
+        for uuid in ("video", "old", "other-new"):
             self.assertEqual(pending[uuid]["resources"], {})
             self.assertNotEqual(pending[uuid].get("status"), "imported")
         self.assertTrue(pending["old"]["backfill"])
