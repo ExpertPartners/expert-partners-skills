@@ -18,16 +18,46 @@ Run local image builds, front-end builds, and other resource-intensive commands 
 ```bash
 watch="$HOME/HQ-AI-Workspace-M4/Workbench/scripts/m4-storage-watch.py"
 /usr/bin/python3 "$watch" --status --colima
-/usr/bin/python3 "$watch" --colima --run-heavy /path/to/build-script
+/usr/bin/python3 "$watch" --colima --projected-write-gib 8 --run-heavy /path/to/build-script
 ```
 
-The watcher defers a new heavy job with exit status 75 when another job owns the M4, the disk is low, memory pressure rises, or CPU load is already high. Background and production owners use their existing job queue to retry after capacity recovers. The wrapper lowers host scheduling priority, gives each job its own temporary directory, and reaps processes in that job's process group before releasing the lock. Workers still close any other resources they open and persist receipts before releasing the assignment. Completed Docker experiments remove only their explicitly named temporary images and containers. The wrapper can expire unused BuildKit cache older than one day and return discarded guest blocks to the host. Production and rollback images, repository state, user processes, browser sessions, and credentials stay out of cleanup.
+The watcher defers a new heavy job with exit status 75 when another job owns the M4, the disk is low, memory pressure rises, or CPU load is already high. New heavy jobs also require a finite, nonnegative conservative upper bound for **all host writes**, including caches, outputs and sparse guest-disk growth. The example's 8 GiB is illustrative, not a measured budget for an arbitrary script. Unknown budgets defer; ordinary status, scheduled observation and nonheavy work do not require one. After the projected writes, at least the warning reserve (35 GiB by default, never below the unchanged 24 GiB heavy floor) must remain. Exact available bytes prevent rounded readings from admitting a job one byte below reserve. The projection is an admission contract, not an OS filesystem quota; a caller without a defensible upper bound must not supply a guessed budget. Existing active jobs are not changed or killed by this new admission check.
+
+Background and production owners use their existing job queue to retry after capacity recovers. The wrapper lowers host scheduling priority, assigns a private managed folder and reaps only that command's process group before releasing the lock. It preserves the job's `work` directory and unique/unregistered output, including failed or interrupted work. Workers still close other resources they open and persist their outputs before releasing the assignment. Completed Docker experiments remove only explicitly named temporary images and containers. The existing wrapper can expire unused BuildKit cache older than one day and return discarded guest blocks to the host. Production and rollback images, repository state, user processes, browser sessions, and credentials stay out of cleanup.
+
+### Confirmed disposable managed-job artifacts
+
+Only newly managed M4 jobs receive `M4_MANAGED_JOB_ID`, `M4_DISPOSABLE_DIR` and `M4_COMPLETION_RECEIPT`. Put explicitly disposable, job-owned cache/build artifacts in `M4_DISPOSABLE_DIR`; `TMPDIR` remains a separate preserved `work` directory. No sweep of existing jobs or other Scratch entries occurs.
+
+After saving durable local output outside Scratch in the existing workspace's Projects, Workbench or Backups, the command can write the following JSON to `M4_COMPLETION_RECEIPT`:
+
+```json
+{
+  "version": 1,
+  "job_id": "<M4_MANAGED_JOB_ID>",
+  "status": "complete",
+  "durable_outputs": [
+    {
+      "path": "/absolute/stable/output",
+      "identity": ["st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns"]
+    }
+  ]
+}
+```
+
+Replace the identity placeholders with numeric `stat` values. At successful foreground exit, after its process group is reaped, the wrapper checks output identity, ownership, local non-symlink/non-dataless paths and stable file metadata, then fsyncs the output and an atomic completion receipt under `m4-storage-watch/managed-jobs`. Only then may it remove that job's explicit disposable directory. Failed/missing/stale/mismatched completion, linked or special files, incomplete bounded metadata, unknown/active open handles, changed files or failed durable receipt writing retain the artifacts. The regular job work, durable output and peer jobs are not removed. A remote delivery without locally verifiable durable output does not silently qualify.
+
+### Growth across normal watcher cycles
+
+The existing scheduled cycle, including cycles whose load gate defers maintenance, retains its current and previous bounded allocation observations and their category net deltas in its existing state. It does not overwrite the only baseline. Selected stores cover Colima, Factory sessions/logs, the existing B-roll gallery, Codex native sessions and root SQLite files, Claude Code projects and newly managed Scratch jobs. Legacy Scratch, dependency trees, other caches, personal app stores and denied areas are not continuous coverage. Each category names its selection and producer provenance, timestamps, exact before/after host readings, completeness and denied/changed/dataless/mount/cap flags. Store provenance identifies where blocks are observed, not the process that wrote them.
+
+The walk has a shared 30,000-entry/two-second bound, deduplicates device/inode pairs across roots and counts regular-file allocated blocks, not sparse logical capacity. It skips symlinks and never traverses dataless directories or other mounts. Incomplete or incompatible endpoints produce an unknown delta, not a false zero or lower-bound growth claim. No filenames or file contents are retained by this observation. APFS clones can share extents, so allocated blocks are not exclusive APFS space and the walk is not an atomic filesystem snapshot. This is part of the existing schedule, not a new collector.
 
 The Factory, Codex, and Claude Code shell hooks catch direct build commands when their host settings load. Enclosing scripts and other launchers use the same wrapper at the job entry point. Existing jobs can finish on their original route.
 
 ### FR-15 temporary work on both Macs
 
-Use the installed M4 watcher with `--run-heavy COMMAND` for heavy work. For lightweight foreground temporary tasks on Ember, use `/usr/bin/python3 ~/.claude/plugins/marketplaces/expert-partners/tools/maintenance/m4-storage-watch.py --run-m2-temp COMMAND`. The same cleanup routine assigns a private directory under that Mac’s existing Scratch folder and terminates only that command’s process group at normal exit or handled interruption. Keep outputs outside the private directory. Detached services, forced kills and unrelated jobs are outside this guarantee. Existing browser and media procedures retain their own lifecycle.
+Use the installed M4 watcher with `--projected-write-gib GIB --run-heavy COMMAND` for heavy work. The managed-completion protocol above applies only to newly managed M4 jobs. For lightweight foreground temporary tasks on Ember, use `/usr/bin/python3 ~/.claude/plugins/marketplaces/expert-partners/tools/maintenance/m4-storage-watch.py --run-m2-temp COMMAND`. Its existing private-temporary-directory cleanup and owned process-group behavior are unchanged. Keep outputs outside that M2 temporary directory. Detached services, forced kills and unrelated jobs are outside this guarantee. Existing browser and media procedures retain their own lifecycle.
 
 On either Mac use that watcher’s `--compare-copies FIRST SECOND` to verify two candidate files byte for byte. It returns 0 for identical independent copies, 1 for different contents and 2 for uncertain or unsafe inputs. It rejects links, changes during comparison and the same file twice. Comparison never deletes anything. Retain originals, active and unsaved work, and recovery copies.
 
@@ -38,6 +68,7 @@ Removal is permanent because the Trash is on the same disk and would free nothin
 ```bash
 bash tools/maintenance/tests/test-m4-scratch-janitor.sh
 bash tools/hooks/tests/test-ai-copy-guard.sh
+python3 -m unittest tools.maintenance.tests.test_m4_idle_cache tools.maintenance.tests.test_m4_managed_prevention
 python3 tools/maintenance/m4-scratch-janitor.py --dry-run
 python3 tools/maintenance/install-m4-copy-prevention.py
 ```
